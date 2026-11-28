@@ -40,8 +40,8 @@ export interface Supplier {
 export interface ProductPhoto {
   fileId: string;
   mime: string;
-  /** Visuel créé automatiquement à partir de la photo principale : fond blanc ou image d'ambiance */
-  kind?: 'blanc' | 'ambiance';
+  /** Visuel créé automatiquement à partir de la photo principale : fond blanc, image d'ambiance, rendu 3D avec pack */
+  kind?: 'blanc' | 'ambiance' | '3d';
 }
 
 /** Création automatique des visuels (fond blanc + ambiance) à partir de la photo principale */

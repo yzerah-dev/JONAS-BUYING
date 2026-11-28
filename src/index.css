@@ -2896,9 +2896,12 @@ tr.picked td { background: var(--green-softer); }
 /* Visuels créés automatiquement (fond blanc, ambiance) */
 .gal-thumb { position: relative; }
 .gal-kind { position: absolute; left: 2px; right: 2px; bottom: 2px; font-size: 8.5px; font-weight: 800; line-height: 1.4; text-align: center; border-radius: 4px; color: #fff; background: rgba(12, 110, 86, 0.85); pointer-events: none; white-space: nowrap; overflow: hidden; }
-.gal-kind.ambiance { background: rgba(180, 83, 9, 0.85); }
+.gal-kind.k-ambiance { background: rgba(180, 83, 9, 0.85); }
+.gal-kind.k-3d { background: rgba(47, 111, 237, 0.88); }
 .gal-badge.gal-kind-big { left: auto; right: 8px; background: rgba(12, 110, 86, 0.9); color: #fff; }
-.gal-badge.gal-kind-big.ambiance { background: rgba(180, 83, 9, 0.9); }
+.gal-badge.gal-kind-big.k-ambiance { background: rgba(180, 83, 9, 0.9); }
+.gal-badge.gal-kind-big.k-3d { background: rgba(47, 111, 237, 0.9); }
+.gal-redo { margin-left: 6px; border: 0; background: none; padding: 0; color: var(--green-dark); font: inherit; font-weight: 700; text-decoration: underline; cursor: pointer; }
 .gal-vis { display: block; text-align: center; font-size: 12px; color: var(--green-dark); }
 .gal-vis.pending { color: var(--muted); }
 .gal-vis.pending::before { content: ''; display: inline-block; width: 10px; height: 10px; margin-right: 6px; border: 2px solid var(--green); border-right-color: transparent; border-radius: 50%; vertical-align: -1px; animation: spin 0.8s linear infinite; }

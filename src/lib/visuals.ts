@@ -1,9 +1,10 @@
-// Visuels produit automatiques : fond blanc + ambiance, à partir de la photo principale.
+// Visuels produit automatiques : fond blanc + ambiance + rendu 3D du produit dans son pack (selon la marque),
+// à partir de la photo principale.
 // Plateforme : fonction serveur /api/visuels (OpenAI — création d’images de ChatGPT — ou Photoroom, clé côté Vercel).
 // Démo (sans serveur) : aperçu dessiné dans le navigateur, pour voir le fonctionnement.
 import { remoteEnabled } from '../data/remote';
 import { supabase } from '../data/supabaseSync';
-import type { Product, ProductPhoto } from '../data/types';
+import type { Brand, Product, ProductPhoto } from '../data/types';
 import { getBlob, newFileId, putBlob, supplierScope } from './files';
 
 export type VisualsResult = { photos: ProductPhoto[]; demo: boolean } | 'not_configured' | 'unavailable' | { error: string };
@@ -127,15 +128,105 @@ async function demoVisuals(blob: Blob): Promise<{ white: Blob; mood: Blob }> {
   return { white: await canvasBlob(w), mood: await canvasBlob(m) };
 }
 
-/** Crée les deux visuels d'un produit et les range dans l'espace de son fournisseur */
-export async function createVisuals(p: Product): Promise<VisualsResult> {
-  const src = p.photo;
+/** Aperçu démo du rendu 3D : boîte en perspective aux couleurs du produit, photo en façade, marque sur le dessus */
+async function demo3d(blob: Blob, brand: string, packType: string): Promise<Blob> {
+  const bmp = await createImageBitmap(blob);
+  const S = 1200;
+  const c = document.createElement('canvas');
+  c.width = S;
+  c.height = S;
+  const ctx = c.getContext('2d')!;
+  const bg = ctx.createLinearGradient(0, 0, 0, S);
+  bg.addColorStop(0, '#f7f8f8');
+  bg.addColorStop(1, '#e6eae9');
+  ctx.fillStyle = bg;
+  ctx.fillRect(0, 0, S, S);
+  const [r, g, b] = averageColor(bmp);
+  const col = (k: number) => `rgb(${Math.round(r * k)}, ${Math.round(g * k)}, ${Math.round(b * k)})`;
+  // Boîte : face avant (photo), côté droit et dessus en perspective
+  const W = 520;
+  const H = 640;
+  const D = 200;
+  const x0 = (S - W - D * 0.7) / 2;
+  const y0 = (S - H + D * 0.5) / 2 + 40;
+  const dx = D * 0.7;
+  const dy = -D * 0.5;
+  ctx.save();
+  ctx.fillStyle = 'rgba(0,0,0,0.18)';
+  ctx.filter = 'blur(24px)';
+  ctx.beginPath();
+  ctx.ellipse(x0 + (W + dx) / 2, y0 + H + 10, (W + dx) * 0.55, 34, 0, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.restore();
+  // Côté
+  ctx.beginPath();
+  ctx.moveTo(x0 + W, y0);
+  ctx.lineTo(x0 + W + dx, y0 + dy);
+  ctx.lineTo(x0 + W + dx, y0 + H + dy);
+  ctx.lineTo(x0 + W, y0 + H);
+  ctx.closePath();
+  ctx.fillStyle = col(0.62);
+  ctx.fill();
+  // Dessus
+  ctx.beginPath();
+  ctx.moveTo(x0, y0);
+  ctx.lineTo(x0 + dx, y0 + dy);
+  ctx.lineTo(x0 + W + dx, y0 + dy);
+  ctx.lineTo(x0 + W, y0);
+  ctx.closePath();
+  ctx.fillStyle = col(0.92);
+  ctx.fill();
+  // Face avant : fond, photo, bandeau marque
+  ctx.fillStyle = '#fff';
+  ctx.fillRect(x0, y0, W, H);
+  const k = Math.min((W - 60) / bmp.width, (H - 200) / bmp.height);
+  ctx.drawImage(bmp, x0 + (W - bmp.width * k) / 2, y0 + 120, bmp.width * k, bmp.height * k);
+  ctx.fillStyle = col(0.75);
+  ctx.fillRect(x0, y0, W, 96);
+  ctx.fillStyle = '#fff';
+  ctx.font = '800 46px Inter, system-ui, sans-serif';
+  ctx.textAlign = 'center';
+  ctx.fillText(brand.toUpperCase().slice(0, 18), x0 + W / 2, y0 + 64);
+  ctx.fillStyle = col(0.75);
+  ctx.fillRect(x0, y0 + H - 44, W, 44);
+  ctx.fillStyle = '#fff';
+  ctx.font = '600 22px Inter, system-ui, sans-serif';
+  ctx.fillText(packType.slice(0, 40), x0 + W / 2, y0 + H - 15);
+  // Reflet
+  const gl = ctx.createLinearGradient(x0, y0, x0 + W, y0 + H);
+  gl.addColorStop(0, 'rgba(255,255,255,0.25)');
+  gl.addColorStop(0.5, 'rgba(255,255,255,0)');
+  ctx.fillStyle = gl;
+  ctx.fillRect(x0, y0, W, H);
+  return canvasBlob(c);
+}
+
+const IMG = /^image\/(png|jpe?g|webp)$/;
+
+/**
+ * Références pour le rendu 3D : le pack du produit (dernière version déposée par le designer), puis les packs et la
+ * charte de la marque (images seulement ; les PDF / AI ne sont pas lus par le service d'images) — 4 au plus.
+ */
+function references(p: Product, brand?: Brand) {
+  const packs = (p.pack.files ?? []).filter((f) => f.kind === 'pack' && IMG.test(f.type));
+  const last = Math.max(0, ...packs.map((f) => f.version ?? 1));
+  const own = packs.filter((f) => (f.version ?? 1) === last).map((f) => f.id);
+  const assets = brand?.assets ?? [];
+  const ofKind = (k: string) => assets.filter((a) => a.kind === k && IMG.test(a.type)).map((a) => a.fileId);
+  return [...own, ...ofKind('pack'), ...ofKind('charte')].slice(0, 4);
+}
+
+/** Crée les visuels d'un produit (fond blanc, ambiance, rendu 3D avec pack) et les range dans l'espace de son fournisseur */
+export async function createVisuals(p: Product, brand?: Brand, sourceId?: string): Promise<VisualsResult> {
+  const src = sourceId ? { fileId: sourceId } : p.photo;
   if (!src) return { error: 'pas de photo' };
   const blob = await getBlob(src.fileId);
   if (!blob) return { error: 'photo introuvable' };
   let white: Blob;
   let mood: Blob;
+  let render3d: Blob | undefined;
   let demo = false;
+  const brandName = brand?.name ?? '';
   if (remoteEnabled()) {
     const { data } = await supabase().auth.getSession();
     const token = data.session?.access_token;
@@ -143,15 +234,31 @@ export async function createVisuals(p: Product): Promise<VisualsResult> {
     const r = await fetch('/api/visuels', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
-      body: JSON.stringify({ photo: await sourceJpeg(blob), name: p.name, rayon: p.rayon }),
+      body: JSON.stringify({
+        photo: await sourceJpeg(blob),
+        name: p.name,
+        rayon: p.rayon,
+        brand: brandName,
+        packType: p.pack.type,
+        refs: (
+          await Promise.all(
+            references(p, brand).map(async (id) => {
+              const b = await getBlob(id).catch(() => undefined);
+              return b ? sourceJpeg(b, 1024).catch(() => null) : null;
+            }),
+          )
+        ).filter(Boolean),
+      }),
     });
     if (r.status === 503 || r.status === 404) return 'not_configured';
     if (!r.ok) return { error: `service indisponible (${r.status})` };
-    const j = (await r.json()) as { white: { data: string; type: string }; mood: { data: string; type: string } };
+    const j = (await r.json()) as { white: { data: string; type: string }; mood: { data: string; type: string }; render3d?: { data: string; type: string } };
     white = fromBase64(j.white.data, j.white.type);
     mood = fromBase64(j.mood.data, j.mood.type);
+    if (j.render3d) render3d = fromBase64(j.render3d.data, j.render3d.type);
   } else {
     ({ white, mood } = await demoVisuals(blob));
+    render3d = await demo3d(blob, brandName || p.name, p.pack.type);
     demo = true;
   }
   const scope = supplierScope(p.supplierId);
@@ -159,11 +266,14 @@ export async function createVisuals(p: Product): Promise<VisualsResult> {
   const mId = newFileId(scope, 'visuel-ambiance', 1);
   await putBlob(wId, white);
   await putBlob(mId, mood);
-  return {
-    demo,
-    photos: [
-      { fileId: wId, mime: white.type || 'image/jpeg', kind: 'blanc' },
-      { fileId: mId, mime: mood.type || 'image/jpeg', kind: 'ambiance' },
-    ],
-  };
+  const photos: ProductPhoto[] = [
+    { fileId: wId, mime: white.type || 'image/jpeg', kind: 'blanc' },
+    { fileId: mId, mime: mood.type || 'image/jpeg', kind: 'ambiance' },
+  ];
+  if (render3d) {
+    const tId = newFileId(scope, 'visuel-3d-pack', 2);
+    await putBlob(tId, render3d);
+    photos.push({ fileId: tId, mime: render3d.type || 'image/jpeg', kind: '3d' });
+  }
+  return { demo, photos };
 }

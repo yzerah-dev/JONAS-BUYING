@@ -1,5 +1,5 @@
 import { useEffect, useRef } from 'react';
-import { canEditProduct, currentUser, useStore } from '../data/store';
+import { allPhotos, canEditProduct, currentUser, useStore } from '../data/store';
 import { createVisuals } from '../lib/visuals';
 
 /** Produits déjà traités pendant cette session (pas de nouvel essai en boucle) */
@@ -16,16 +16,22 @@ export default function AutoVisuals() {
   const { state, dispatch } = useStore();
   const busy = useRef(false);
   const allowed = canEditProduct(currentUser(state));
-  const todo = allowed && !off ? state.products.filter((p) => p.visuals?.status === 'pending' && p.photo?.fileId === p.visuals.source && !tried.has(`${p.id}:${p.visuals.source}`)) : [];
-  const key = todo.map((p) => `${p.id}:${p.visuals!.source}`).join(',');
+  // Clé d'essai : produit + photo + date de la demande (« Recréer » relance une création pour la même photo)
+  const tryKey = (p: (typeof state.products)[number]) => `${p.id}:${p.visuals?.source}:${p.visuals?.at ?? ''}`;
+  const todo = allowed && !off ? state.products.filter((p) => p.visuals?.status === 'pending' && allPhotos(p).some((x) => x.fileId === p.visuals!.source && !x.kind) && !tried.has(tryKey(p))) : [];
+  const key = todo.map(tryKey).join(',');
 
   useEffect(() => {
     if (!key || busy.current) return;
     const p = todo[0];
     const source = p.visuals!.source;
     busy.current = true;
-    tried.add(`${p.id}:${source}`);
-    createVisuals(p)
+    tried.add(tryKey(p));
+    createVisuals(
+      p,
+      state.brands.find((b) => b.id === p.brandId),
+      source,
+    )
       .then((res) => {
         if (res === 'not_configured' || res === 'unavailable') {
           off = true;

@@ -2,10 +2,12 @@
 //  - « fond blanc » : produit détouré, centré sur fond blanc, ombre douce ;
 //  - « ambiance » : le même produit (inchangé) placé dans une scène générée selon son rayon.
 // Services (le premier dont la clé est présente dans les variables d'environnement Vercel, jamais dans le navigateur) :
-//  1. OpenAI (création d'images de ChatGPT, modifications d'image) : OPENAI_API_KEY
+//  1. OpenAI (création d'images de ChatGPT, modifications d'image) : OPENAI_API_KEY — fond blanc, ambiance,
+//     et rendu 3D du produit dans son pack selon la marque (références : pack du produit, packs et charte de la marque)
 //     — modèle OPENAI_IMAGE_MODEL (défaut gpt-image-1), qualité OPENAI_IMAGE_QUALITY (low | medium | high, défaut medium) ;
 //     fidélité à la photo d'origine au maximum, consigne de ne rien changer au produit (forme, couleurs, logo, texte).
-//  2. Photoroom (API Image Editing v2) : PHOTOROOM_API_KEY — garde le produit tel quel, ne génère que le décor.
+//  2. Photoroom (API Image Editing v2) : PHOTOROOM_API_KEY — garde le produit tel quel, ne génère que le décor
+//     (fond blanc et ambiance seulement : pas de rendu 3D).
 // Réservée aux utilisateurs connectés à JONAS BUYING (jeton Supabase vérifié).
 
 const SUPABASE_URL = process.env.SUPABASE_URL ?? process.env.VITE_SUPABASE_URL ?? 'https://ulwsixiywyikyjanbidk.supabase.co';
@@ -17,10 +19,12 @@ const OPENAI_URL = 'https://api.openai.com/v1/images/edits';
 const KEEP =
   'Keep the product from the input photo exactly identical: same shape, proportions, colours, pattern, materials, logo, printed text and packaging. Do not redraw, restyle, add or remove anything on the product itself. No added text, no watermark.';
 
-async function openaiEdit(key: string, image: Blob, prompt: string) {
+async function openaiEdit(key: string, images: Blob[], prompt: string) {
   const form = new FormData();
   form.append('model', process.env.OPENAI_IMAGE_MODEL || 'gpt-image-1');
-  form.append('image', image, 'photo.jpg');
+  // Plusieurs images : la photo du produit d'abord, puis les références (pack, charte de la marque)
+  if (images.length === 1) form.append('image', images[0], 'photo.jpg');
+  else images.forEach((im, i) => form.append('image[]', im, i ? `reference-${i}.jpg` : 'photo.jpg'));
   form.append('prompt', `${prompt}\n${KEEP}`);
   form.append('size', '1024x1024');
   form.append('quality', process.env.OPENAI_IMAGE_QUALITY || 'medium');
@@ -78,25 +82,47 @@ export async function POST(request: Request): Promise<Response> {
   const user = await userOf(token);
   if (!user?.id) return Response.json({ error: 'unauthorized' }, { status: 401 });
 
-  const body = (await request.json().catch(() => null)) as { photo?: { data?: unknown; type?: unknown }; name?: unknown; rayon?: unknown } | null;
+  const body = (await request.json().catch(() => null)) as {
+    photo?: { data?: unknown; type?: unknown };
+    name?: unknown;
+    rayon?: unknown;
+    brand?: unknown;
+    packType?: unknown;
+    refs?: { data?: unknown; type?: unknown }[];
+  } | null;
   const data = typeof body?.photo?.data === 'string' ? body.photo.data : '';
   const type = String(body?.photo?.type ?? '');
   if (!data || data.length > 3_000_000 || !/^image\/(jpeg|png|webp)$/.test(type)) return Response.json({ error: 'bad_photo' }, { status: 400 });
   const image = new Blob([Buffer.from(data, 'base64')], { type });
   const name = String(body?.name ?? 'product');
   const rayon = String(body?.rayon ?? '');
+  const brand = String(body?.brand ?? '').slice(0, 60);
+  const packType = String(body?.packType ?? '').slice(0, 60);
+  // Références du rendu 3D : pack du produit, packs et charte de la marque (4 au plus, images JPEG réduites)
+  const refs = (Array.isArray(body?.refs) ? body.refs : [])
+    .filter((r) => typeof r?.data === 'string' && (r.data as string).length < 1_500_000 && /^image\/(jpeg|png|webp)$/.test(String(r.type)))
+    .slice(0, 4)
+    .map((r) => new Blob([Buffer.from(r.data as string, 'base64')], { type: String(r.type) }));
 
   try {
     if (openai) {
-      const [white, mood] = await Promise.all([
+      const pack3d = [
+        `Photorealistic 3D product render: the product from the first image presented in its retail packaging${packType && !/d[ée]finir/i.test(packType) ? ` (${packType})` : ''}${brand ? ` for the brand ${brand}` : ''}.`,
+        refs.length
+          ? 'The other images are references: the product packaging artwork and/or the brand guidelines. Reproduce the packaging design, logo, colours and typography from them faithfully.'
+          : `Design a clean, premium packaging in a style consistent with the product${brand ? ` and the brand name ${brand}` : ''}.`,
+        'Three-quarter view, the product shown next to (or visible through) its pack, soft studio lighting, subtle reflection, light grey seamless background, high-end e-commerce render.',
+      ].join(' ');
+      const [white, mood, render3d] = await Promise.all([
         openaiEdit(
           openai,
-          image,
+          [image],
           `E-commerce packshot of ${name.slice(0, 80)}: the product alone, centred on a pure white (#FFFFFF) seamless background, soft natural shadow under it, studio lighting, the whole product visible with margins.`,
         ),
-        openaiEdit(openai, image, scene(rayon, name)),
+        openaiEdit(openai, [image], scene(rayon, name)),
+        openaiEdit(openai, [image, ...refs], pack3d),
       ]);
-      return Response.json({ white, mood, service: 'openai' });
+      return Response.json({ white, mood, render3d, service: 'openai' });
     }
     const common = { outputSize: '1200x1200', padding: '0.12', 'export.format': 'jpg' };
     const [white, mood] = await Promise.all([

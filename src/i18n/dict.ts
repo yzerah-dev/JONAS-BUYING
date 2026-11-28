@@ -827,10 +827,12 @@ export const fr = {
   'q.tab.answered': 'Prix envoyés ({n})',
   'ph.kind.blanc': 'Fond blanc',
   'ph.kind.ambiance': 'Ambiance',
-  'ph.vis.pending': 'Création automatique des visuels fond blanc et ambiance…',
+  'ph.vis.pending': 'Création automatique des visuels : fond blanc, ambiance, rendu 3D avec pack…',
   'ph.vis.failed': 'Visuels non créés : {e}',
-  'ph.vis.demo': 'Visuels fond blanc et ambiance créés automatiquement (aperçu démo)',
-  'ph.vis.done': 'Visuels fond blanc et ambiance créés automatiquement',
+  'ph.vis.demo': 'Visuels fond blanc, ambiance et rendu 3D créés automatiquement (aperçu démo)',
+  'ph.vis.done': 'Visuels fond blanc, ambiance et rendu 3D créés automatiquement',
+  'ph.kind.3d': 'Rendu 3D',
+  'ph.vis.redo': 'Recréer les visuels',
 };
 
 export type Key = keyof typeof fr;
@@ -1639,10 +1641,12 @@ export const en: Record<Key, string> = {
   'q.tab.answered': 'Prices sent ({n})',
   'ph.kind.blanc': 'White background',
   'ph.kind.ambiance': 'Lifestyle',
-  'ph.vis.pending': 'Creating white-background and lifestyle visuals automatically…',
+  'ph.vis.pending': 'Creating visuals automatically: white background, lifestyle, 3D render with pack…',
   'ph.vis.failed': 'Visuals not created: {e}',
-  'ph.vis.demo': 'White-background and lifestyle visuals created automatically (demo preview)',
-  'ph.vis.done': 'White-background and lifestyle visuals created automatically',
+  'ph.vis.demo': 'White-background, lifestyle and 3D visuals created automatically (demo preview)',
+  'ph.vis.done': 'White-background, lifestyle and 3D visuals created automatically',
+  'ph.kind.3d': '3D render',
+  'ph.vis.redo': 'Recreate visuals',
 };
 
 /**
