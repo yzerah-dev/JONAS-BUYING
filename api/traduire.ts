@@ -3,20 +3,18 @@
 import Anthropic from '@anthropic-ai/sdk';
 import { zodOutputFormat } from '@anthropic-ai/sdk/helpers/zod';
 import { z } from 'zod';
+import { membre } from './_membre';
 
-const SUPABASE_URL = process.env.SUPABASE_URL ?? process.env.VITE_SUPABASE_URL ?? 'https://ulwsixiywyikyjanbidk.supabase.co';
-const SUPABASE_ANON_KEY = process.env.SUPABASE_ANON_KEY ?? process.env.VITE_SUPABASE_ANON_KEY ?? 'sb_publishable_b0v4s7AH4nQ31AmeigQ6hA_NaHA3ZHC';
 const LANGS: Record<string, string> = { fr: 'français', en: 'anglais', zh: 'chinois simplifié' };
 const Out = z.object({ texts: z.array(z.string()) });
 
 export async function POST(request: Request): Promise<Response> {
   if (!process.env.ANTHROPIC_API_KEY) return Response.json({ error: 'not_configured' }, { status: 503 });
-  const token = (request.headers.get('authorization') ?? '').replace(/^Bearer\s+/i, '');
-  const u = token ? await fetch(`${SUPABASE_URL}/auth/v1/user`, { headers: { apikey: SUPABASE_ANON_KEY, Authorization: `Bearer ${token}` } }) : null;
-  if (!u?.ok) return Response.json({ error: 'unauthorized' }, { status: 401 });
+  const who = await membre(request, 'equipe+fournisseur');
+  if (who instanceof Response) return who;
   const body = (await request.json().catch(() => null)) as { texts?: unknown[]; to?: unknown } | null;
   const to = String(body?.to ?? '');
-  const texts = (body?.texts ?? []).map((t) => String(t ?? '').slice(0, 4000)).slice(0, 30);
+  const texts = (Array.isArray(body?.texts) ? body.texts : []).map((t) => String(t ?? '').slice(0, 4000)).slice(0, 30);
   if (!LANGS[to] || !texts.length) return Response.json({ error: 'bad_request' }, { status: 400 });
   const client = new Anthropic();
   try {

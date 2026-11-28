@@ -3,10 +3,9 @@
 import Anthropic from '@anthropic-ai/sdk';
 import { zodOutputFormat } from '@anthropic-ai/sdk/helpers/zod';
 import { z } from 'zod';
+import { membre } from './_membre';
 
 // Adresse et clé PUBLIQUE (publishable) de la base, les mêmes que dans .env.supabase : servent seulement à vérifier la connexion
-const SUPABASE_URL = process.env.SUPABASE_URL ?? process.env.VITE_SUPABASE_URL ?? 'https://ulwsixiywyikyjanbidk.supabase.co';
-const SUPABASE_ANON_KEY = process.env.SUPABASE_ANON_KEY ?? process.env.VITE_SUPABASE_ANON_KEY ?? 'sb_publishable_b0v4s7AH4nQ31AmeigQ6hA_NaHA3ZHC';
 
 const Result = z.object({
   currency: z.string(),
@@ -32,18 +31,12 @@ Extrais une ligne par article commandé (ignore totaux, frais, acomptes) :
 - pcb : pièces par carton (0 si non indiqué) ; cbmCarton : m³ par carton (0 si non indiqué)
 currency : la devise de la proforma (USD, EUR, CNY…).`;
 
-async function userOf(token: string) {
-  if (!token) return null;
-  const r = await fetch(`${SUPABASE_URL}/auth/v1/user`, { headers: { apikey: SUPABASE_ANON_KEY, Authorization: `Bearer ${token}` } });
-  return r.ok ? ((await r.json()) as { id?: string }) : null;
-}
-
 type Body = { text?: string; file?: { data: string; type: string } };
 
 export async function POST(request: Request): Promise<Response> {
   if (!process.env.ANTHROPIC_API_KEY) return Response.json({ error: 'not_configured' }, { status: 503 });
-  const token = (request.headers.get('authorization') ?? '').replace(/^Bearer\s+/i, '');
-  if (!(await userOf(token))?.id) return Response.json({ error: 'unauthorized' }, { status: 401 });
+  const who = await membre(request, 'equipe+fournisseur');
+  if (who instanceof Response) return who;
   const body = (await request.json().catch(() => null)) as Body | null;
   const content: Anthropic.ContentBlockParam[] = [];
   if (body?.file?.data && body.file.type === 'application/pdf') {

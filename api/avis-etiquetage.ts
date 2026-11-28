@@ -3,9 +3,8 @@
 import Anthropic from '@anthropic-ai/sdk';
 import { zodOutputFormat } from '@anthropic-ai/sdk/helpers/zod';
 import { z } from 'zod';
+import { membre } from './_membre';
 
-const SUPABASE_URL = process.env.SUPABASE_URL ?? process.env.VITE_SUPABASE_URL ?? 'https://ulwsixiywyikyjanbidk.supabase.co';
-const SUPABASE_ANON_KEY = process.env.SUPABASE_ANON_KEY ?? process.env.VITE_SUPABASE_ANON_KEY ?? 'sb_publishable_b0v4s7AH4nQ31AmeigQ6hA_NaHA3ZHC';
 const IMG = /^image\/(jpeg|png|webp|gif)$/;
 
 const Advice = z.object({
@@ -32,17 +31,10 @@ JONAS INTERNATIONAL (Paris) importe ces produits d'Asie : il est l'importateur r
 - "checks" : ce qu'il faut demander au fournisseur ou faire tester (rapports de test, déclaration de conformité, analyses migration, EN 71…).
 Sois concret et prudent : n'invente pas de caractéristiques invisibles ; si une information manque (matière, âge, usage), dis-le dans "checks". Réponds en français.`;
 
-async function userOf(token: string) {
-  if (!token) return null;
-  const r = await fetch(`${SUPABASE_URL}/auth/v1/user`, { headers: { apikey: SUPABASE_ANON_KEY, Authorization: `Bearer ${token}` } });
-  return r.ok ? ((await r.json()) as { id?: string }) : null;
-}
-
 export async function POST(request: Request): Promise<Response> {
   if (!process.env.ANTHROPIC_API_KEY) return Response.json({ error: 'not_configured' }, { status: 503 });
-  const token = (request.headers.get('authorization') ?? '').replace(/^Bearer\s+/i, '');
-  const user = await userOf(token);
-  if (!user?.id) return Response.json({ error: 'unauthorized' }, { status: 401 });
+  const who = await membre(request, 'equipe');
+  if (who instanceof Response) return who;
 
   const body = (await request.json().catch(() => null)) as { product?: Record<string, unknown>; photo?: { data?: unknown; type?: unknown } } | null;
   const product = Object.fromEntries(Object.entries(body?.product ?? {}).map(([k, v]) => [k, String(v ?? '').slice(0, 3000)]));

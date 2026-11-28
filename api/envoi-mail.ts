@@ -32,8 +32,15 @@ export async function POST(request: Request): Promise<Response> {
   if (!role || role === 'fournisseur' || role === 'transitaire') return Response.json({ error: 'forbidden' }, { status: 403 });
 
   const raw = await request.text();
-  if (raw.length > MAX_BYTES * 1.4) return Response.json({ error: 'too_large' }, { status: 413 });
-  const body = JSON.parse(raw || '{}') as { supplierId?: string; subject?: string; html?: string; replyTo?: string; attachments?: { filename?: string; content?: string }[] };
+  // Limite Vercel : 4,5 Mo par requête
+  if (raw.length > 4_400_000) return Response.json({ error: 'too_large' }, { status: 413 });
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(raw || '{}');
+  } catch {
+    return Response.json({ error: 'bad_request' }, { status: 400 });
+  }
+  const body = parsed as { supplierId?: string; subject?: string; html?: string; replyTo?: string; attachments?: { filename?: string; content?: string }[] };
   const supplierId = String(body.supplierId ?? '');
   const subject = String(body.subject ?? '').slice(0, 300);
   const html = String(body.html ?? '');
@@ -58,7 +65,8 @@ export async function POST(request: Request): Promise<Response> {
   });
   if (!r.ok) {
     const e = (await r.json().catch(() => ({}))) as { message?: string };
-    return Response.json({ error: e.message ?? `send_failed_${r.status}` }, { status: 502 });
+    console.error('envoi-mail', r.status, e.message);
+    return Response.json({ error: `send_failed_${r.status}` }, { status: 502 });
   }
   const j = (await r.json().catch(() => ({}))) as { id?: string };
   return Response.json({ ok: true, id: j.id, to });

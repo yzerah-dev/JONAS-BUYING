@@ -5,10 +5,10 @@
   "outputDirectory": "dist",
   "functions": {
     "api/textes-fr.ts": {
-      "maxDuration": 120
+      "maxDuration": 300
     },
     "api/lire-proforma.ts": {
-      "maxDuration": 120
+      "maxDuration": 300
     },
     "api/avis-etiquetage.ts": {
       "maxDuration": 120

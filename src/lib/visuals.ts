@@ -11,7 +11,7 @@ import { getBlob, newFileId, putBlob, supplierScope } from './files';
 export type VisualsResult = { photos: ProductPhoto[]; demo: boolean } | 'not_configured' | 'unavailable' | { error: string };
 
 /** Photo d'origine réduite (1600 px, JPEG) pour l'envoi au serveur */
-export async function sourceJpeg(blob: Blob, maxSide = 1600): Promise<{ data: string; type: string }> {
+export async function sourceJpeg(blob: Blob, maxSide = 1280): Promise<{ data: string; type: string }> {
   const bmp = await createImageBitmap(blob);
   const k = Math.min(1, maxSide / Math.max(bmp.width, bmp.height));
   const c = document.createElement('canvas');
@@ -21,7 +21,8 @@ export async function sourceJpeg(blob: Blob, maxSide = 1600): Promise<{ data: st
   ctx.fillStyle = '#fff';
   ctx.fillRect(0, 0, c.width, c.height);
   ctx.drawImage(bmp, 0, 0, c.width, c.height);
-  const url = c.toDataURL('image/jpeg', 0.9);
+  // Qualité 0,85 : photo + références restent sous la limite Vercel de 4,5 Mo par requête
+  const url = c.toDataURL('image/jpeg', 0.85);
   return { data: url.slice(url.indexOf(',') + 1), type: 'image/jpeg' };
 }
 
@@ -214,15 +215,19 @@ const PDF = (t: string, name: string) => t === 'application/pdf' || /\.(pdf|ai)$
 async function brandReferences(brand?: Brand): Promise<{ data: string; type: string }[]> {
   const assets = brand?.assets ?? [];
   const out: { data: string; type: string }[] = [];
+  // Budget total des références (base64) : la requête reste sous la limite Vercel de 4,5 Mo avec la photo
+  const room = () => 2_600_000 - out.reduce((t, x) => t + x.data.length, 0);
   const add = async (a: (typeof assets)[number]) => {
-    if (out.length >= 6) return;
+    if (out.length >= 6 || room() < 200_000) return;
     const blob = await getBlob(a.fileId).catch(() => undefined);
     if (!blob) return;
-    if (IMG.test(a.type)) out.push(await sourceJpeg(blob, 1024));
-    else if (PDF(a.type, a.name)) {
+    if (IMG.test(a.type)) {
+      const img = await sourceJpeg(blob, 1024);
+      if (img.data.length <= room()) out.push(img);
+    } else if (PDF(a.type, a.name)) {
       const { pdfPageImages } = await import('./proformaExtract');
       const pages = await pdfPageImages(await blob.arrayBuffer(), 3, 1024).catch(() => []);
-      out.push(...pages.slice(0, 6 - out.length));
+      for (const pg of pages) if (out.length < 6 && pg.data.length <= room()) out.push(pg);
     }
   };
   for (const a of assets.filter((x) => x.kind === 'charte')) await add(a).catch(() => undefined);

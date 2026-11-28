@@ -4,9 +4,8 @@
 import Anthropic from '@anthropic-ai/sdk';
 import { zodOutputFormat } from '@anthropic-ai/sdk/helpers/zod';
 import { z } from 'zod';
+import { membre } from './_membre';
 
-const SUPABASE_URL = process.env.SUPABASE_URL ?? process.env.VITE_SUPABASE_URL ?? 'https://ulwsixiywyikyjanbidk.supabase.co';
-const SUPABASE_ANON_KEY = process.env.SUPABASE_ANON_KEY ?? process.env.VITE_SUPABASE_ANON_KEY ?? 'sb_publishable_b0v4s7AH4nQ31AmeigQ6hA_NaHA3ZHC';
 const IMG = /^image\/(jpeg|png|webp|gif)$/;
 type Img = { data: string; type: string };
 
@@ -32,23 +31,16 @@ Réponds en français :
 - "texts" : chaque texte fautif lu sur le pack et sa correction.
 Ne dis « ok » que pour ce que tu lis réellement sur le visuel. Si le visuel est flou ou partiel, mets « a_verifier ».`;
 
-async function userOf(token: string) {
-  if (!token) return null;
-  const r = await fetch(`${SUPABASE_URL}/auth/v1/user`, { headers: { apikey: SUPABASE_ANON_KEY, Authorization: `Bearer ${token}` } });
-  return r.ok ? ((await r.json()) as { id?: string }) : null;
-}
-
 const okImg = (i: unknown): i is Img => !!i && typeof (i as Img).data === 'string' && IMG.test(String((i as Img).type)) && (i as Img).data.length < 2_500_000;
 const block = (i: Img) => ({ type: 'image' as const, source: { type: 'base64' as const, media_type: i.type as 'image/jpeg' | 'image/png' | 'image/webp' | 'image/gif', data: i.data } });
 
 export async function POST(request: Request): Promise<Response> {
   if (!process.env.ANTHROPIC_API_KEY) return Response.json({ error: 'not_configured' }, { status: 503 });
-  const token = (request.headers.get('authorization') ?? '').replace(/^Bearer\s+/i, '');
-  const user = await userOf(token);
-  if (!user?.id) return Response.json({ error: 'unauthorized' }, { status: 401 });
+  const who = await membre(request, 'equipe');
+  if (who instanceof Response) return who;
 
   const body = (await request.json().catch(() => null)) as { product?: Record<string, unknown>; advice?: unknown; pack?: unknown[]; packText?: unknown; photo?: unknown } | null;
-  const pack = (body?.pack ?? []).filter(okImg).slice(0, 4);
+  const pack = (Array.isArray(body?.pack) ? body.pack : []).filter(okImg).slice(0, 4);
   if (!pack.length) return Response.json({ error: 'no_pack' }, { status: 400 });
   const product = Object.fromEntries(Object.entries(body?.product ?? {}).map(([k, v]) => [k, String(v ?? '').slice(0, 3000)]));
   const photo = okImg(body?.photo) ? body!.photo : null;

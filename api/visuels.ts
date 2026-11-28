@@ -12,9 +12,8 @@
 //  2. Photoroom (API Image Editing v2) : PHOTOROOM_API_KEY — garde le produit tel quel, ne génère que le décor
 //     (fond blanc et ambiance seulement : pas de mockup de marque).
 // Réservée aux utilisateurs connectés à JONAS BUYING (jeton Supabase vérifié).
+import { membre } from './_membre';
 
-const SUPABASE_URL = process.env.SUPABASE_URL ?? process.env.VITE_SUPABASE_URL ?? 'https://ulwsixiywyikyjanbidk.supabase.co';
-const SUPABASE_ANON_KEY = process.env.SUPABASE_ANON_KEY ?? process.env.VITE_SUPABASE_ANON_KEY ?? 'sb_publishable_b0v4s7AH4nQ31AmeigQ6hA_NaHA3ZHC';
 const PHOTOROOM_URL = 'https://image-api.photoroom.com/v2/edit';
 const OPENAI_URL = 'https://api.openai.com/v1/images/edits';
 
@@ -33,6 +32,8 @@ async function openaiEdit(key: string, images: Blob[], prompt: string) {
   form.append('quality', process.env.OPENAI_IMAGE_QUALITY || 'medium');
   form.append('input_fidelity', 'high');
   form.append('output_format', 'jpeg');
+  // JPEG compressé : réponse sous la limite Vercel de 4,5 Mo
+  form.append('output_compression', '80');
   form.append('n', '1');
   const r = await fetch(OPENAI_URL, { method: 'POST', headers: { Authorization: `Bearer ${key}` }, body: form });
   if (!r.ok) throw new Error(`openai ${r.status}: ${(await r.text()).slice(0, 200)}`);
@@ -40,12 +41,6 @@ async function openaiEdit(key: string, images: Blob[], prompt: string) {
   const data = j.data?.[0]?.b64_json;
   if (!data) throw new Error('openai : pas d’image');
   return { data, type: 'image/jpeg' };
-}
-
-async function userOf(token: string) {
-  if (!token || !SUPABASE_ANON_KEY) return null;
-  const r = await fetch(`${SUPABASE_URL}/auth/v1/user`, { headers: { apikey: SUPABASE_ANON_KEY, Authorization: `Bearer ${token}` } });
-  return r.ok ? ((await r.json()) as { id?: string }) : null;
 }
 
 /** Scène d'ambiance selon le rayon du produit (décor seulement : le produit reste celui de la photo) */
@@ -81,9 +76,8 @@ export async function POST(request: Request): Promise<Response> {
   const openai = process.env.OPENAI_API_KEY;
   const key = process.env.PHOTOROOM_API_KEY;
   if (!openai && !key) return Response.json({ error: 'not_configured' }, { status: 503 });
-  const token = (request.headers.get('authorization') ?? '').replace(/^Bearer\s+/i, '');
-  const user = await userOf(token);
-  if (!user?.id) return Response.json({ error: 'unauthorized' }, { status: 401 });
+  const who = await membre(request, 'equipe');
+  if (who instanceof Response) return who;
 
   const body = (await request.json().catch(() => null)) as {
     photo?: { data?: unknown; type?: unknown };
@@ -149,6 +143,8 @@ export async function POST(request: Request): Promise<Response> {
     ]);
     return Response.json({ white, mood, service: 'photoroom' });
   } catch (e) {
-    return Response.json({ error: 'failed', detail: String((e as Error).message).slice(0, 300) }, { status: 502 });
+    // Détail du fournisseur d'images gardé dans les journaux Vercel, pas renvoyé au navigateur
+    console.error('visuels', (e as Error).message);
+    return Response.json({ error: 'failed' }, { status: 502 });
   }
 }

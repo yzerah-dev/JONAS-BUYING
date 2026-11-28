@@ -4,10 +4,9 @@
 import Anthropic from '@anthropic-ai/sdk';
 import { zodOutputFormat } from '@anthropic-ai/sdk/helpers/zod';
 import { z } from 'zod';
+import { membre } from './_membre';
 
 // Adresse et clé PUBLIQUE (publishable) de la base, les mêmes que dans .env.supabase : servent seulement à vérifier la connexion
-const SUPABASE_URL = process.env.SUPABASE_URL ?? process.env.VITE_SUPABASE_URL ?? 'https://ulwsixiywyikyjanbidk.supabase.co';
-const SUPABASE_ANON_KEY = process.env.SUPABASE_ANON_KEY ?? process.env.VITE_SUPABASE_ANON_KEY ?? 'sb_publishable_b0v4s7AH4nQ31AmeigQ6hA_NaHA3ZHC';
 const MAX_ITEMS = 60;
 
 const Result = z.object({
@@ -30,21 +29,14 @@ Une photo de l'article est souvent jointe (juste après son texte). Elle fait fo
 - n'ajoute que ce que l'on voit vraiment ; les caractéristiques invisibles (matière, dimensions, contenance) viennent uniquement du texte du fournisseur.
 Renvoie chaque article avec son "id" inchangé.`;
 
-async function userOf(token: string) {
-  if (!token || !SUPABASE_ANON_KEY) return null;
-  const r = await fetch(`${SUPABASE_URL}/auth/v1/user`, { headers: { apikey: SUPABASE_ANON_KEY, Authorization: `Bearer ${token}` } });
-  return r.ok ? ((await r.json()) as { id?: string }) : null;
-}
-
 export async function POST(request: Request): Promise<Response> {
   if (!process.env.ANTHROPIC_API_KEY) return Response.json({ error: 'not_configured' }, { status: 503 });
-  const token = (request.headers.get('authorization') ?? '').replace(/^Bearer\s+/i, '');
-  const user = await userOf(token);
-  if (!user?.id) return Response.json({ error: 'unauthorized' }, { status: 401 });
+  const who = await membre(request, 'equipe');
+  if (who instanceof Response) return who;
 
   const body = (await request.json().catch(() => null)) as { items?: { id?: unknown; en?: unknown; photo?: { data?: unknown; type?: unknown } }[] } | null;
   const IMG = /^image\/(jpeg|png|webp|gif)$/;
-  const items = (body?.items ?? [])
+  const items = (Array.isArray(body?.items) ? body.items : [])
     .map((i) => ({
       id: String(i.id ?? ''),
       en: String(i.en ?? '').slice(0, 4000),

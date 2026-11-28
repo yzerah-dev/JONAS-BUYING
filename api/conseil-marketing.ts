@@ -5,9 +5,8 @@
 import Anthropic from '@anthropic-ai/sdk';
 import { zodOutputFormat } from '@anthropic-ai/sdk/helpers/zod';
 import { z } from 'zod';
+import { membre } from './_membre';
 
-const SUPABASE_URL = process.env.SUPABASE_URL ?? process.env.VITE_SUPABASE_URL ?? 'https://ulwsixiywyikyjanbidk.supabase.co';
-const SUPABASE_ANON_KEY = process.env.SUPABASE_ANON_KEY ?? process.env.VITE_SUPABASE_ANON_KEY ?? 'sb_publishable_b0v4s7AH4nQ31AmeigQ6hA_NaHA3ZHC';
 const IMG = /^image\/(jpeg|png|webp|gif)$/;
 
 const Advice = z.object({
@@ -32,12 +31,6 @@ Ton rôle : conseiller l'acheteur sur les coloris et l'assortiment à commander 
 - "summary" : ton avis en 2 ou 3 phrases, concret, comme à un acheteur.
 Écris en français, de façon directe et professionnelle. N'invente pas de chiffres de ventes.`;
 
-async function userOf(token: string) {
-  if (!token || !SUPABASE_ANON_KEY) return null;
-  const r = await fetch(`${SUPABASE_URL}/auth/v1/user`, { headers: { apikey: SUPABASE_ANON_KEY, Authorization: `Bearer ${token}` } });
-  return r.ok ? ((await r.json()) as { id?: string }) : null;
-}
-
 type Img = { data: string; type: string };
 const image = (v: unknown): Img | null => {
   const o = v as { data?: unknown; type?: unknown } | null;
@@ -46,9 +39,8 @@ const image = (v: unknown): Img | null => {
 
 export async function POST(request: Request): Promise<Response> {
   if (!process.env.ANTHROPIC_API_KEY) return Response.json({ error: 'not_configured' }, { status: 503 });
-  const token = (request.headers.get('authorization') ?? '').replace(/^Bearer\s+/i, '');
-  const user = await userOf(token);
-  if (!user?.id) return Response.json({ error: 'unauthorized' }, { status: 401 });
+  const who = await membre(request, 'equipe');
+  if (who instanceof Response) return who;
 
   const body = (await request.json().catch(() => null)) as { product?: Record<string, unknown>; photo?: unknown; charte?: unknown[] } | null;
   const product = Object.fromEntries(Object.entries(body?.product ?? {}).map(([k, v]) => [k, String(v ?? '').slice(0, 3000)]));
