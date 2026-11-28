@@ -4,7 +4,7 @@ import { useState } from 'react';
 import { canQuote, currentUser, useStore } from '../data/store';
 import { QuoteCardGrid, QuoteTrackerWithActions, RequestPic } from '../components/QuoteBoard';
 import { RfqDialog } from '../components/QuoteDialogs';
-import { requestKey, requestSummary } from '../lib/quotes';
+import { eurPrice, requestKey, requestSummary } from '../lib/quotes';
 import { fdate, money, num } from '../lib/format';
 
 /** Une demande de prix (un produit) : toutes les offres des fournisseurs — tableau comparatif puis cartes avec photos */
@@ -21,9 +21,9 @@ export default function QuotationDetail() {
   }
   // En-tête : la demande la plus récente (quantité, prix cible)
   const head = quotes.slice().sort((a, b) => b.createdAt.localeCompare(a.createdAt))[0];
-  const s = requestSummary(quotes);
+  const s = requestSummary(quotes, state.settings.fx);
   const src = head.sourceProductId ? state.products.find((p) => p.id === head.sourceProductId) : undefined;
-  const sorted = quotes.slice().sort((a, b) => (a.price ?? Infinity) - (b.price ?? Infinity));
+  const sorted = quotes.slice().sort((a, b) => (a.price ? eurPrice(a, state.settings.fx) : Infinity) - (b.price ? eurPrice(b, state.settings.fx) : Infinity));
   return (
     <>
       <div className="page-head">

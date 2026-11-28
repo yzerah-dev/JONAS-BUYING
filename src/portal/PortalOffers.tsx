@@ -150,7 +150,7 @@ function NewOffer({ supplierId, currency, onClose, onSend }: { supplierId: strin
   const [note, setNote] = useState('');
   const ok = !!name.trim() && parsePrice(price) > 0;
   return (
-    <div className="palette-back" onMouseDown={onClose}>
+    <div className="palette-back" onMouseDown={onClose} onKeyDown={(e) => e.key === 'Escape' && onClose()}>
       <div className="card rc-dialog bk-dialog" role="dialog" aria-label={t('q.newTitle')} onMouseDown={(e) => e.stopPropagation()}>
         <header className="rc-head">
           <div>

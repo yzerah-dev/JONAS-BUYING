@@ -2,7 +2,7 @@ import { Fragment, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { Check, X } from 'lucide-react';
 import { CounterInline } from './QuoteDialogs';
-import { requestKey } from '../lib/quotes';
+import { bestQuote, eurPrice, requestKey } from '../lib/quotes';
 import { byId, useStore } from '../data/store';
 import type { Quotation } from '../data/types';
 import { dec, fdate, money } from '../lib/format';
@@ -51,6 +51,7 @@ export function QuoteTracker({
   bare?: boolean;
 }) {
   const { state } = useStore();
+  const fx = state.settings.fx;
   const [closedBox, setClosed] = useState(false);
   const closed = showClosed ?? closedBox;
   const byKey = new Map<string, Quotation[]>();
@@ -72,8 +73,8 @@ export function QuoteTracker({
       {!requests.length && <div className="card empty">Aucune demande de prix en cours.</div>}
       {requests.map((r) => {
         const head = r.quotes.slice().sort((a, b) => b.createdAt.localeCompare(a.createdAt))[0];
-        const priced = r.quotes.filter((q) => q.price && q.status !== 'refusee');
-        const best = priced.length > 1 ? priced.reduce((m, q) => (q.price! < m.price! ? q : m)) : undefined;
+        // Meilleur prix en équivalent euros (fournisseurs dans des devises différentes)
+        const best = bestQuote(r.quotes, fx);
         const answered = r.quotes.filter((q) => q.status !== 'demande').length;
         return (
           <section key={r.key} className="card qtt-req" aria-label={`Suivi des prix ${head.name}`}>
@@ -112,11 +113,11 @@ export function QuoteTracker({
               </div>
               {r.quotes
                 .slice()
-                .sort((a, b) => (a.price ?? Infinity) - (b.price ?? Infinity))
+                .sort((a, b) => (a.price ? eurPrice(a, fx) : Infinity) - (b.price ? eurPrice(b, fx) : Infinity))
                 .map((q) => {
                   const sup = byId(state.suppliers, q.supplierId);
-                  const ref = q.targetPrice || (best && best.id !== q.id ? best.price : undefined);
-                  const gap = q.price && ref ? (q.price / ref - 1) * 100 : undefined;
+                  // Écart au prix cible (dans la devise de l'offre), sinon au meilleur prix (comparé en euros)
+                  const gap = !q.price ? undefined : q.targetPrice ? (q.price / q.targetPrice - 1) * 100 : best && best.id !== q.id ? (eurPrice(q, fx) / eurPrice(best, fx) - 1) * 100 : undefined;
                   return (
                     <div key={q.id} className={`qtt-row ${q.status}`} role="row" data-testid={`track-${q.id}`}>
                       <span className="qtt-sup" role="cell">

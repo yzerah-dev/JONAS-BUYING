@@ -54,19 +54,23 @@ export function quoteRequests(quotes: Quotation[]): QuoteRequest[] {
 }
 
 /** Meilleur prix d'une demande (au moins deux prix reçus, même devise, offres non refusées) */
-export function bestQuote(quotes: Quotation[]): Quotation | undefined {
+/** Prix comparable entre fournisseurs : converti en euros au taux des paramètres (devises différentes) */
+export const eurPrice = (q: Quotation, fx?: Partial<Record<string, number>>) => (q.price ?? 0) * (fx?.[q.currency] ?? 1);
+
+export function bestQuote(quotes: Quotation[], fx?: Partial<Record<string, number>>): Quotation | undefined {
   const priced = quotes.filter((q) => q.price && q.status !== 'refusee');
-  if (priced.length < 2 || new Set(priced.map((q) => q.currency)).size > 1) return undefined;
-  return priced.reduce((m, q) => (q.price! < m.price! ? q : m));
+  if (priced.length < 2) return undefined;
+  return priced.reduce((m, q) => (eurPrice(q, fx) < eurPrice(m, fx) ? q : m));
 }
 
 /** Résumé chiffré d'une demande : réponses, meilleur prix, à décider */
-export function requestSummary(quotes: Quotation[]) {
+export function requestSummary(quotes: Quotation[], fx?: Partial<Record<string, number>>) {
   const answered = quotes.filter((q) => q.status !== 'demande').length;
   const toDecide = quotes.filter((q) => q.status === 'en_attente').length;
   const nego = quotes.filter((q) => q.status === 'negociation').length;
   const priced = quotes.filter((q) => q.price && q.status !== 'refusee');
-  const low = priced.length ? priced.reduce((m, q) => (q.price! < m.price! ? q : m)) : undefined;
+  // Moins cher en équivalent euros (devises différentes), affiché dans la devise du fournisseur
+  const low = priced.length ? priced.reduce((m, q) => (eurPrice(q, fx) < eurPrice(m, fx) ? q : m)) : undefined;
   const accepted = quotes.find((q) => q.status === 'acceptee');
   return { answered, toDecide, nego, low, accepted, lowLabel: low ? money(low.price!, low.currency) : undefined };
 }

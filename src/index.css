@@ -2903,8 +2903,8 @@ tr.picked td { background: var(--green-softer); }
 .gal-badge.gal-kind-big.k-mockup { background: rgba(47, 111, 237, 0.9); }
 .gal-redo { margin-left: 6px; border: 0; background: none; padding: 0; color: var(--green-dark); font: inherit; font-weight: 700; text-decoration: underline; cursor: pointer; }
 .gal-vis { display: block; text-align: center; font-size: 12px; color: var(--green-dark); }
-.gal-vis.pending { color: var(--muted); }
-.gal-vis.pending::before { content: ''; display: inline-block; width: 10px; height: 10px; margin-right: 6px; border: 2px solid var(--green); border-right-color: transparent; border-radius: 50%; vertical-align: -1px; animation: spin 0.8s linear infinite; }
+.gal-vis.pending, .gal-vis.running { color: var(--muted); }
+.gal-vis.pending::before, .gal-vis.running::before { content: ''; display: inline-block; width: 10px; height: 10px; margin-right: 6px; border: 2px solid var(--green); border-right-color: transparent; border-radius: 50%; vertical-align: -1px; animation: spin 0.8s linear infinite; }
 .gal-vis.failed { color: #b42318; }
 /* Marques : espace charte graphique, images produit, packs */
 .br-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 14px; }
@@ -2992,3 +2992,8 @@ tr.picked td { background: var(--green-softer); }
   .as-row { grid-template-columns: 38px minmax(0, 1fr) 64px 34px; }
   .as-row > span { display: none; }
 }
+/* Conteneurs en mer : choix au clavier (en plus du globe) */
+.ck-ships { position: absolute; top: 0; right: 0; z-index: 1; display: flex; flex-direction: column; gap: 4px; }
+.ck-ships button { border: 1px solid rgba(255, 255, 255, 0.25); background: rgba(255, 255, 255, 0.1); color: #fff; font: inherit; font-size: 11.5px; font-weight: 700; padding: 4px 9px; border-radius: 999px; cursor: pointer; }
+.ck-ships button.on { background: #f2b134; color: #10291f; border-color: #f2b134; }
+@media (max-width: 820px) { .ck-ships { position: static; flex-direction: row; flex-wrap: wrap; justify-content: center; } }

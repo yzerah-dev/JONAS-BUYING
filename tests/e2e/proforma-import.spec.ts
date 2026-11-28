@@ -227,7 +227,7 @@ test('proforma Excel .xls (en-tête sur deux lignes) : produits créés avec la 
   await dlg.getByRole('button', { name: 'Envoyer à JONAS' }).click();
   await expect(toast(page)).toContainText('envoyée à JONAS');
   // À la signature JONAS : réf. et code-barres JONAS lus sur la proforma repris (libres dans le catalogue)
-  await signAsDirection(page, 'PF-2026-NINGBO-01');
+  await signAsDirection(page, 'PF-2026-NINGBOHOME-01');
 
   const s = await state(page);
   const lug = s.products.find((p) => p.supplierRef === '71726')!;

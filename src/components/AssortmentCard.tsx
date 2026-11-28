@@ -31,7 +31,9 @@ export default function AssortmentCard({ p, readOnly }: { p: Product; readOnly?:
     hex: r.hex,
     ...(r.image ? { image: r.image } : {}),
   }));
-  const total = items.reduce((s, i) => s + i.perCarton, 0);
+  const shown = readOnly || !canEdit ? saved : items;
+  // Total et écart calculés sur ce qui est affiché (en lecture : l'assortiment enregistré, toujours à jour)
+  const total = shown.reduce((s, i) => s + i.perCarton, 0);
   const diff = total - p.pcb;
   const dirty = JSON.stringify(items) !== JSON.stringify(saved.map((i) => ({ name: i.name, perCarton: i.perCarton, hex: i.hex ?? '#e9efed', ...(i.image ? { image: i.image } : {}) })));
   const valid = items.every((i) => i.name);
@@ -44,7 +46,6 @@ export default function AssortmentCard({ p, readOnly }: { p: Product; readOnly?:
   // Répartition de la quantité commandée (ou prévue) en colis
   const ordered = productQuantities(state, p.id).ordered || p.targetQty || 0;
   const cartons = p.pcb ? Math.ceil(ordered / p.pcb) : 0;
-  const shown = readOnly || !canEdit ? saved : items;
 
   if (!canEdit && !saved.length) return null;
   return (
@@ -83,8 +84,8 @@ export default function AssortmentCard({ p, readOnly }: { p: Product; readOnly?:
         </div>
       ) : (
         <div className="as-view">
-          {shown.map((i) => (
-            <div key={i.name} className="as-item">
+          {shown.map((i, k) => (
+            <div key={`${i.name}-${k}`} className="as-item">
               <Thumb item={i} />
               <b>{i.name}</b>
               <span className="grow" />
@@ -97,8 +98,8 @@ export default function AssortmentCard({ p, readOnly }: { p: Product; readOnly?:
       {shown.length > 0 && (
         <>
           <div className="as-bar" aria-hidden>
-            {shown.map((i) => (
-              <span key={i.name} style={{ flex: Math.max(1, i.perCarton), background: i.hex || '#cfd8d5' }} title={`${i.name} · ${i.perCarton}`} />
+            {shown.map((i, k) => (
+              <span key={`${i.name}-${k}`} style={{ flex: Math.max(1, i.perCarton), background: i.hex || '#cfd8d5' }} title={`${i.name} · ${i.perCarton}`} />
             ))}
           </div>
           <div className={`as-total ${diff === 0 ? 'ok' : 'ko'}`}>

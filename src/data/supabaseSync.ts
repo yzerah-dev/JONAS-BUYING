@@ -30,7 +30,13 @@ export async function currentMember(): Promise<Member | null> {
 export async function loadDocs(): Promise<Doc[]> {
   const out: Doc[] = [];
   for (let from = 0; ; from += 1000) {
-    const { data, error } = await supabase().from('docs').select('collection, id, data').range(from, from + 999);
+    // Ordre stable : sans tri, une ligne modifiée pendant le chargement peut être sautée ou lue deux fois
+    const { data, error } = await supabase()
+      .from('docs')
+      .select('collection, id, data')
+      .order('collection')
+      .order('id')
+      .range(from, from + 999);
     if (error) throw error;
     out.push(...((data ?? []) as Doc[]));
     if (!data || data.length < 1000) break;
@@ -43,6 +49,13 @@ export async function pushDocs(upserts: Doc[], deletes: { collection: Collection
   // Journal : ajout seul (la base refuse toute modification d'une entrée existante)
   const journal = upserts.filter((d) => d.collection === 'journal');
   const others = upserts.filter((d) => d.collection !== 'journal');
+  // Données d'abord, journal ensuite : une action refusée par la base n'apparaît pas au journal
+  for (let i = 0; i < others.length; i += 500) {
+    const { error } = await supabase()
+      .from('docs')
+      .upsert(others.slice(i, i + 500), { onConflict: 'collection,id' });
+    if (error) throw error;
+  }
   if (journal.length) {
     // Insert simple (pas d'upsert : la base n'autorise que l'ajout). Si une entrée est déjà en base
     // (nouvel essai après une coupure), on les reprend une par une en ignorant les doublons.
@@ -53,10 +66,6 @@ export async function pushDocs(upserts: Doc[], deletes: { collection: Collection
         if (e && e.code !== '23505') throw e;
       }
     } else if (error) throw error;
-  }
-  for (let i = 0; i < others.length; i += 500) {
-    const { error } = await supabase().from('docs').upsert(others.slice(i, i + 500), { onConflict: 'collection,id' });
-    if (error) throw error;
   }
   for (const d of deletes) {
     const { error } = await supabase().from('docs').delete().eq('collection', d.collection).eq('id', d.id);
@@ -80,7 +89,9 @@ export function subscribeDocs(onChange: (c: { collection: Collection; id: string
 
 /** Fichiers partagés (bucket privé « files ») */
 export async function putRemoteFile(id: string, blob: Blob) {
-  const { error } = await supabase().storage.from('files').upload(id, blob, { upsert: true, contentType: blob.type || 'application/octet-stream' });
+  const { error } = await supabase()
+    .storage.from('files')
+    .upload(id, blob, { upsert: true, contentType: blob.type || 'application/octet-stream' });
   if (error) throw error;
 }
 export async function getRemoteFile(id: string): Promise<Blob | undefined> {

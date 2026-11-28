@@ -48,7 +48,8 @@ export interface ProductPhoto {
 export interface ProductVisuals {
   /** Photo d'origine (photo principale au moment de la demande) */
   source: string;
-  status: 'pending' | 'done' | 'failed';
+  /** running : création prise en charge par un poste (at = heure de prise en charge), les autres attendent */
+  status: 'pending' | 'running' | 'done' | 'failed';
   at?: string;
   /** Démo : aperçu dessiné dans le navigateur (pas le service de création d'images) */
   demo?: boolean;
@@ -459,7 +460,9 @@ export interface MarketingAdvice {
   target: string;
   colorways: { name: string; hex: string; share: number; perCarton: number; why: string; /** Image du produit dans ce coloris (créée automatiquement) */ image?: ProductPhoto }[];
   /** Images de chaque coloris : en cours de création, créées (démo : aperçu dessiné) ou échec */
-  images?: 'pending' | 'done' | 'failed';
+  images?: 'pending' | 'running' | 'done' | 'failed';
+  /** Prise en charge de la création des images (un seul poste à la fois) */
+  imagesAt?: string;
   imagesDemo?: boolean;
   /** Assortiment conseillé (carton mixte, nombre de modèles, ordre de priorité…) */
   assortment: string;

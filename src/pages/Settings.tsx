@@ -9,6 +9,7 @@ import { VALIDATION_LABELS, VALIDATION_STEPS, type Role, type ValidationStep } f
 import { Pill, Seg } from '../components/ui';
 import { ZOOMS, applyZoom, readZoom, type Zoom } from '../lib/zoom';
 import { toast } from '../components/ui-shared';
+import { remoteEnabled } from '../data/remote';
 import { initials } from '../lib/format';
 
 export default function Settings() {
@@ -16,6 +17,15 @@ export default function Settings() {
   const auth = useAuth();
   const admin = auth.can('users.manage');
   const internalRoles = ROLES.filter((r) => r !== 'fournisseur');
+  // Activer / désactiver un compte : dans l'application, et dans la base partagée (accès réellement coupé)
+  const toggleAccount = (userId: string, active: boolean) => {
+    dispatch({ type: 'toggleUser', userId });
+    if (remoteEnabled())
+      import('../data/supabaseSync')
+        .then(({ supabase }) => supabase().from('members').update({ active }).eq('app_user_id', userId))
+        .then((r) => r?.error && toast(`Compte non modifié dans la base : ${r.error.message}`))
+        .catch(() => toast('Compte non modifié dans la base : réessayez'));
+  };
 
   return (
     <>
@@ -108,7 +118,7 @@ export default function Settings() {
                     <td className="small">{sup ? sup.name : u.designerName ? `Packs de ${u.designerName}` : 'JONAS'}</td>
                     <td>
                       {admin && !self ? (
-                        <button className="btn sm" onClick={() => dispatch({ type: 'toggleUser', userId: u.id })}>
+                        <button className="btn sm" onClick={() => toggleAccount(u.id, !u.active)}>
                           {u.active ? 'Actif · désactiver' : 'Inactif · réactiver'}
                         </button>
                       ) : (

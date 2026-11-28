@@ -93,7 +93,7 @@ export default function ProductDetail() {
       </div>
 
       <div className="card pad row wrap gap-lg">
-        <ProductGallery product={p} />
+        <ProductGallery key={p.id} product={p} />
         {state.brands.some((b) => b.id === brand.id) ? (
           <Link to={`/marques/${brand.id}`} className="br-link" title="Charte graphique, images produit et packs de la marque">
             <BrandLogo brand={brand} size={20} />
@@ -187,7 +187,7 @@ export default function ProductDetail() {
           </div>
         </div>
       )}
-      {tab === 'marketing' && <MarketingCard p={p} />}
+      {tab === 'marketing' && <MarketingCard key={p.id} p={p} />}
       {tab === 'discussion' && <ProductChat p={p} />}
       {tab === 'design' && (
         <>

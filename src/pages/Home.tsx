@@ -268,6 +268,15 @@ function Logistics({ log }: { log: ReturnType<typeof logistics> }) {
             </Link>
           )}
           <div className="ck-globe-hint">Glisser pour tourner · cliquer un conteneur</div>
+          {log.atSea.length > 0 && (
+            <div className="ck-ships" role="group" aria-label="Conteneurs en mer">
+              {log.atSea.map((x) => (
+                <button key={x.id} type="button" aria-pressed={x.id === sel} className={x.id === sel ? 'on' : ''} onClick={() => setSel(x.id)}>
+                  {x.number ?? x.id}
+                </button>
+              ))}
+            </div>
+          )}
         </div>
       </Panel>
       <div className="ck-col">

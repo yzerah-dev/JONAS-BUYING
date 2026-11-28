@@ -148,7 +148,7 @@ export type Action =
   /** Assortiment du colis (coloris / modèles et pièces de chacun par carton) */
   | { type: 'setAssortment'; productId: string; items: AssortmentItem[] }
   /** Images du produit dans chaque coloris conseillé (dans l'ordre des coloris), ou échec */
-  | { type: 'setColorwayImages'; productId: string; at: string; images: (ProductPhoto | null)[]; status: 'done' | 'failed'; demo?: boolean }
+  | { type: 'setColorwayImages'; productId: string; at: string; images: (ProductPhoto | null)[]; status: 'pending' | 'running' | 'done' | 'failed'; demo?: boolean }
   | { type: 'setPackCheck'; productId: string; check: PackCheck }
   | { type: 'sendProductMessage'; productId: string; message: ChatMessage }
   | { type: 'readProductChat'; productId: string; at: string }
@@ -460,6 +460,8 @@ const OPEN_STATUSES: Container['status'][] = ['a_booker', 'booking_demande', 'bo
 
 export function isAllowed(s: State, a: Action): boolean {
   const u = currentUser(s);
+  // Compte désactivé : plus aucune action (y compris fournisseurs et transitaires)
+  if (a.type !== 'reset' && a.type !== 'login' && !u.active) return false;
   switch (a.type) {
     case 'reset':
     case 'login':
@@ -617,13 +619,21 @@ export function isAllowed(s: State, a: Action): boolean {
       const pf = s.proformas.find((x) => x.id === a.id);
       return !!pf?.order && !pf.versions?.length && pf.status === 'a_signer' && (can(u, 'proforma.edit') || can(u, 'proforma.sign'));
     }
-    case 'updateSupplier':
+    case 'updateSupplier': {
+      // Conditions de paiement : seulement Finance / signataires (comme « setSupplierTerms »), acompte entre 0 et 100 %
+      const before = s.suppliers.find((x) => x.id === a.supplier.id);
+      const terms = a.supplier.terms;
+      // Comparé aux conditions en vigueur (celles par défaut si la fiche n'en a pas encore)
+      const termsChanged = !!terms && JSON.stringify(terms) !== JSON.stringify(before?.terms ?? DEFAULT_TERMS);
+      if (termsChanged && !(can(u, 'finance.pay') || can(u, 'proforma.sign'))) return false;
+      if (terms && (terms.depositPct < 0 || terms.depositPct > 100 || terms.balanceDays < 0)) return false;
       return (
         canAddSupplier(u) &&
         !!a.supplier.name.trim() &&
         s.suppliers.some((x) => x.id === a.supplier.id) &&
         !s.suppliers.some((x) => x.id !== a.supplier.id && x.name.trim().toLowerCase() === a.supplier.name.trim().toLowerCase())
       );
+    }
     case 'addSupplier':
       return canAddSupplier(u) && !!a.supplier.id && !!a.supplier.name.trim() && !s.suppliers.some((x) => x.id === a.supplier.id);
     case 'logSupplierMail':
@@ -1150,10 +1160,12 @@ export function viewState(s: State): State {
 }
 
 /** Code court d'un fournisseur dans les numéros qu'il crée (il ne voit pas ceux des autres) : « TOPUNI » */
+/** Code fournisseur des numéros créés depuis le portail : l'identifiant entier (unique), pas tronqué —
+ * « ningbohome » et « ningbofutur » donnaient tous deux NINGBO et leurs numéros se télescopaient */
 export const supplierCode = (supplierId: string) =>
   supplierId
     .replace(/[^a-z0-9]/gi, '')
-    .slice(0, 6)
+    .slice(0, 16)
     .toUpperCase() || 'FOUR';
 
 /** Numéro d'un nouveau conteneur prévisionnel ; depuis le portail, propre au fournisseur pour ne jamais en écraser un autre */
@@ -1168,6 +1180,12 @@ export function nextContainerId(s: State, supplierId: string, taken: string[] = 
   let n = [...ids].reduce((m, id) => Math.max(m, Number(id.match(/^PLAN-(\d+)$/)?.[1] ?? 0)), 30) + 1;
   while (ids.has(`PLAN-${String(n).padStart(3, '0')}`)) n++;
   return `PLAN-${String(n).padStart(3, '0')}`;
+}
+
+/** N° de bon de commande : le suivant du plus grand existant (jamais réutilisé après une suppression) */
+export function nextPoNumber(s: State) {
+  const max = allPfs(s).reduce((m, p) => Math.max(m, Number(p.poNumber?.match(/^PO-JONAS-(\d+)$/)?.[1] ?? 0)), 27000 + s.proformas.length - 1);
+  return `PO-JONAS-${max + 1}`;
 }
 
 export function nextProformaId(s: State) {
@@ -1370,6 +1388,8 @@ function applyAction(s: State, a: Action): State {
       return mapP(s, a.productId, (p) => {
         // Conseil remplacé entre-temps : résultat ignoré
         if (!p.marketing || p.marketing.at !== a.at) return p;
+        if (a.status === 'running') return { ...p, marketing: { ...p.marketing, images: 'running', imagesAt: new Date().toISOString() } };
+        if (a.status === 'pending') return { ...p, marketing: { ...p.marketing, images: 'pending' } };
         const colorways = p.marketing.colorways.map((c, i) => (a.images[i] ? { ...c, image: a.images[i]! } : c));
         return { ...p, marketing: { ...p.marketing, colorways, images: a.status, ...(a.demo ? { imagesDemo: true } : {}) } };
       });
@@ -1422,7 +1442,7 @@ function applyAction(s: State, a: Action): State {
         supplierId: a.supplierId,
         currency: terms.currency,
         title: a.title.trim(),
-        poNumber: `PO-JONAS-${27000 + s.proformas.length}`,
+        poNumber: nextPoNumber(s),
         date: TODAY,
         status: 'a_signer',
         etd: a.etd,
@@ -2270,8 +2290,10 @@ function applyAction(s: State, a: Action): State {
       });
     case 'setVisuals':
       return mapP(s, a.productId, (p) => {
-        // La photo principale a changé entre-temps : on ignore ce résultat (une nouvelle création suivra)
-        if (p.visuals?.source && p.visuals.source !== a.visuals.source) return p;
+        // Résultat pour une photo qui n'est plus la source demandée : ignoré (une nouvelle création suivra).
+        // Une nouvelle demande (« Recréer », prise en charge) peut, elle, changer de photo source.
+        const request = a.visuals.status === 'pending' || a.visuals.status === 'running';
+        if (!request && p.visuals?.source && p.visuals.source !== a.visuals.source) return p;
         const kinds = new Set((a.photos ?? []).map((x) => x.kind));
         // Les nouveaux visuels remplacent les anciens du même type, à la fin de la galerie (après les photos déposées)
         const rest = allPhotos(p).filter((x) => !(x.kind && kinds.has(x.kind)));
@@ -2610,9 +2632,16 @@ function describe(s: State, a: Action): { target?: string; text: string } | null
         text: `Contrôle du pack v${a.check.version} : ${a.check.verdict === 'conforme' ? 'conforme' : a.check.verdict === 'a_corriger' ? 'à corriger' : 'non conforme'}`,
       };
     case 'setAssortment':
-      return { target: a.productId, text: a.items.length ? `Assortiment du colis : ${a.items.map((x) => `${x.name} ${x.perCarton}`).join(' · ')} (${a.items.reduce((t, x) => t + x.perCarton, 0)} pcs)` : 'Assortiment du colis retiré' };
+      return {
+        target: a.productId,
+        text: a.items.length
+          ? `Assortiment du colis : ${a.items.map((x) => `${x.name} ${x.perCarton}`).join(' · ')} (${a.items.reduce((t, x) => t + x.perCarton, 0)} pcs)`
+          : 'Assortiment du colis retiré',
+      };
     case 'setColorwayImages':
-      return a.status === 'done' ? { target: a.productId, text: `Images des coloris créées (${a.images.filter(Boolean).length})${a.demo ? ' · aperçu démo' : ''}` } : { target: a.productId, text: 'Images des coloris : création impossible' };
+      return a.status === 'done'
+        ? { target: a.productId, text: `Images des coloris créées (${a.images.filter(Boolean).length})${a.demo ? ' · aperçu démo' : ''}` }
+        : { target: a.productId, text: 'Images des coloris : création impossible' };
     case 'setMarketingAdvice':
       return { target: a.productId, text: `Conseil du directeur marketing ${a.advice.brand} : ${a.advice.colorways.map((c) => `${c.name} ${c.share} %`).join(', ')}` };
     case 'setLabelAdvice':

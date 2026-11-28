@@ -45,7 +45,10 @@ export function QuoteCardGrid({ quotes, back }: { quotes: Quotation[]; back: str
   const best = new Set<string>();
   const keys = new Set(quotes.map(requestKey));
   for (const k of keys) {
-    const b = bestQuote(state.quotations.filter((q) => requestKey(q) === k && q.status === 'en_attente'));
+    const b = bestQuote(
+      state.quotations.filter((q) => requestKey(q) === k && q.status === 'en_attente'),
+      state.settings.fx,
+    );
     if (b) best.add(b.id);
   }
   return (

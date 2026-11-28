@@ -167,7 +167,7 @@ for (const kind of ['xls', 'xlsx'] as const) {
     await expect(dlg.locator('.np-line-wrap').nth(1).locator('.np-pic img')).toBeVisible();
     await dlg.getByRole('button', { name: 'Envoyer à JONAS' }).click();
     await expect(toast(page)).toContainText('envoyée à JONAS');
-    await signAsDirection(page, 'PF-2026-NINGBO-01');
+    await signAsDirection(page, 'PF-2026-NINGBOHOME-01');
 
     const size = async (ref: string) =>
       page.evaluate(async (ref) => {

@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useReducer, useRef, useState, type ReactNode } from 'react';
 import { STORAGE_KEY, StoreContext, load, reducer, syncDevStatus, type Action, type State } from './store';
 import { processMailEvents } from '../lib/mail/outbox';
-import { applyRemoteChange, diffState, fromDocs, remoteEnabled, type Collection } from './remote';
+import { applyRemoteChange, diffState, fromDocs, remoteEnabled, type Collection, type Doc } from './remote';
 import { currentMember, loadDocs, pushDocs, subscribeDocs, supabase } from './supabaseSync';
 import { authMessage, cleanAuthUrl, LINK_FAILED, readAuthReturn } from '../lib/authReturn';
 
@@ -60,8 +60,13 @@ function LocalStoreProvider({ children }: { children: ReactNode }) {
 
 type Internal = Action | { type: '__replace'; state: State } | { type: '__remote'; change: { collection: Collection; id: string; data: unknown | null } };
 
-/** États produits par la base (chargement, temps réel) : à ne pas renvoyer au serveur */
+/** États chargés depuis la base (chargement complet) : à ne pas renvoyer au serveur */
 const fromServer = new WeakSet<State>();
+/**
+ * Changements reçus en temps réel depuis le dernier envoi : appliqués aussi à la base de comparaison, pour n'envoyer
+ * que les changements locaux (une action locale traitée dans le même rendu qu'un écho n'est plus perdue).
+ */
+const remoteLog: { collection: Collection; id: string; data: unknown | null }[] = [];
 
 function remoteReducer(s: State, a: Internal): State {
   if (a.type === '__replace') {
@@ -69,9 +74,8 @@ function remoteReducer(s: State, a: Internal): State {
     return a.state;
   }
   if (a.type === '__remote') {
-    const next = applyRemoteChange(s, a.change);
-    fromServer.add(next);
-    return next;
+    remoteLog.push(a.change);
+    return applyRemoteChange(s, a.change);
   }
   // En base partagée : pas de remise à zéro ni de changement d'utilisateur (vraie connexion)
   if (a.type === 'reset' || a.type === 'login') return s;
@@ -84,6 +88,7 @@ function RemoteStoreProvider({ children }: { children: ReactNode }) {
   const [error, setError] = useState('');
   const synced = useRef<State | null>(null);
   const queue = useRef<Promise<void>>(Promise.resolve());
+  const retry = useRef<{ upserts: Doc[]; deletes: { collection: Collection; id: string }[] }>({ upserts: [], deletes: [] });
 
   // Connexion puis chargement de la base visible par cet utilisateur
   const started = useRef(false);
@@ -142,13 +147,27 @@ function RemoteStoreProvider({ children }: { children: ReactNode }) {
     if (phase !== 'ready' || !synced.current) return;
     if (fromServer.has(state)) {
       synced.current = state;
+      remoteLog.length = 0;
       return;
     }
-    const { upserts, deletes } = diffState(synced.current, state);
-    processMailEvents(synced.current, state, { remote: true, log: (m) => dispatch({ type: 'logSupplierMail', ...m }) });
+    let base = synced.current;
+    for (const c of remoteLog.splice(0)) base = applyRemoteChange(base, c);
+    const diff = diffState(base, state);
+    if (diff.upserts.length || diff.deletes.length) processMailEvents(base, state, { remote: true, log: (m) => dispatch({ type: 'logSupplierMail', ...m }) });
     synced.current = state;
+    // Envois en échec pour une raison passagère (réseau) : renvoyés avec le prochain changement
+    const upserts = [...retry.current.upserts.filter((r) => !diff.upserts.some((u) => u.collection === r.collection && u.id === r.id)), ...diff.upserts];
+    const deletes = [...retry.current.deletes, ...diff.deletes];
+    retry.current = { upserts: [], deletes: [] };
     if (!upserts.length && !deletes.length) return;
-    queue.current = queue.current.then(() => pushDocs(upserts, deletes)).catch((e) => setError(`Enregistrement refusé : ${(e as Error).message}`));
+    queue.current = queue.current
+      .then(() => pushDocs(upserts, deletes))
+      .catch((e) => {
+        const err = e as { message?: string; code?: string };
+        // Refus de la base (droits, garde-fou) : définitif ; coupure réseau : on garde pour un nouvel essai
+        if (!err.code) retry.current = { upserts: [...retry.current.upserts, ...upserts], deletes: [...retry.current.deletes, ...deletes] };
+        setError(`Enregistrement refusé : ${err.message ?? 'erreur'}`);
+      });
   }, [state, phase]);
 
   if (phase === 'newpw')

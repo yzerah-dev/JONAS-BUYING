@@ -100,14 +100,14 @@ export default function MarketingCard({ p }: { p: Product }) {
             <Target size={15} /> {a.target}
           </div>
           <div className="mk-bar" role="img" aria-label={`Répartition : ${a.colorways.map((c) => `${c.name} ${c.share} %`).join(', ')}`}>
-            {a.colorways.map((c) => (
-              <span key={c.name} style={{ flex: Math.max(1, c.share), background: c.hex }} title={`${c.name} · ${c.share} %`} />
+            {a.colorways.map((c, k) => (
+              <span key={`${c.name}-${k}`} style={{ flex: Math.max(1, c.share), background: c.hex }} title={`${c.name} · ${c.share} %`} />
             ))}
           </div>
           <div className="mk-colors">
-            {a.colorways.map((c) => (
-              <div key={c.name} className="mk-color">
-                <ColorImage photo={c.image} hex={c.hex} name={c.name} onOpen={() => setZoom(withImages.findIndex((x) => x.name === c.name))} />
+            {a.colorways.map((c, k) => (
+              <div key={`${c.name}-${k}`} className="mk-color">
+                <ColorImage photo={c.image} hex={c.hex} name={c.name} onOpen={() => setZoom(withImages.indexOf(c))} />
                 {c.image && <span className="mk-dot" style={{ background: c.hex }} />}
                 <div className="grow">
                   <div className="mk-cname">
@@ -122,7 +122,7 @@ export default function MarketingCard({ p }: { p: Product }) {
               </div>
             ))}
           </div>
-          {a.images === 'pending' && <div className="mk-status">Création automatique de l’image du produit dans chaque coloris…</div>}
+          {(a.images === 'pending' || a.images === 'running') && <div className="mk-status">Création automatique de l’image du produit dans chaque coloris…</div>}
           {a.images === 'failed' && <div className="mk-status failed">Images des coloris non créées (service d’images indisponible).</div>}
           {a.images === 'done' && a.imagesDemo && <div className="mk-status done">Images des coloris : aperçu démo (recoloration simple). Le vrai rendu vient de ChatGPT.</div>}
           <div className="mk-assort">

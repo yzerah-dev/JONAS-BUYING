@@ -40,12 +40,16 @@ const ok = (v: unknown): v is Body => {
 /** Pièces par carton : total exactement égal au colisage (répartition au plus fort reste d'après les parts) */
 export function fitCarton(colorways: Body['colorways'], pcb: number): Body['colorways'] {
   const n = Math.max(1, Math.round(pcb || 1));
-  const total = colorways.reduce((t, c) => t + Math.max(0, c.share), 0) || colorways.length;
-  const raw = colorways.map((c) => (Math.max(0, c.share || 100 / colorways.length) / total) * n);
+  // Parts valides (> 0) ; aucune part valide : parts égales. Un coloris à 0 % n'a aucune pièce.
+  const valid = colorways.map((c) => (Number.isFinite(c.share) && c.share > 0 ? c.share : 0));
+  const weights = valid.some((v) => v > 0) ? valid : colorways.map(() => 1);
+  const total = weights.reduce((t, v) => t + v, 0);
+  const raw = weights.map((w) => (w / total) * n);
   const out = raw.map(Math.floor);
   let left = n - out.reduce((t, x) => t + x, 0);
   raw
     .map((x, i) => ({ i, r: x - Math.floor(x) }))
+    .filter(({ i }) => weights[i] > 0)
     .sort((a, b) => b.r - a.r)
     .forEach(({ i }) => {
       if (left > 0) {
@@ -53,8 +57,12 @@ export function fitCarton(colorways: Body['colorways'], pcb: number): Body['colo
         left--;
       }
     });
-  const shares = colorways.map((c) => Math.round((Math.max(0, c.share) / total) * 100));
-  return colorways.map((c, i) => ({ ...c, hex: /^#?[0-9a-f]{6}$/i.test(c.hex) ? (c.hex.startsWith('#') ? c.hex : `#${c.hex}`) : '#cccccc', share: shares[i], perCarton: out[i] }));
+  return colorways.map((c, i) => ({
+    ...c,
+    hex: /^#?[0-9a-f]{6}$/i.test(c.hex) ? (c.hex.startsWith('#') ? c.hex : `#${c.hex}`) : '#cccccc',
+    share: Math.round((weights[i] / total) * 100),
+    perCarton: out[i],
+  }));
 }
 
 /** Charte de la marque en images (images, et pages des PDF / AI) — 3 au plus */

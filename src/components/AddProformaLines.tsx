@@ -30,7 +30,7 @@ export default function AddProformaLines({ pf }: { pf: Proforma }) {
         <Plus size={16} /> Ajouter des produits
       </button>
       {open && (
-        <div className="palette-back" onMouseDown={close}>
+        <div className="palette-back" onMouseDown={close} onKeyDown={(e) => e.key === 'Escape' && close()}>
           <div className="card rc-dialog bk-dialog np-dialog" role="dialog" aria-label="Ajouter des produits" onMouseDown={(e) => e.stopPropagation()}>
             <header className="rc-head">
               <div>

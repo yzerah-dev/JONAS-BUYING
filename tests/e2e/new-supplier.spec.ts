@@ -65,7 +65,8 @@ test('modifier un fournisseur : nom, contact et conditions', async ({ page }) =>
   await expect(dlg).toContainText('Ce fournisseur existe déjà.');
   await dlg.getByLabel('Raison sociale *').fill('XIAMEN TIDE LIVING CO., LTD');
   await dlg.getByLabel('Nom du contact 1').fill('Mr. Chen Wei');
-  await dlg.getByLabel('Acompte (%)').fill('20');
+  // Acheteur : conditions de paiement en lecture (Finance et signataires seulement)
+  await expect(dlg.getByLabel('Acompte (%)')).toBeDisabled();
   await dlg.getByRole('button', { name: 'Enregistrer' }).click();
   await expect(toast(page)).toContainText('Fournisseur modifié : XIAMEN TIDE LIVING CO., LTD');
   await expect(page.locator('.page-head')).toContainText('XIAMEN TIDE LIVING CO., LTD');
@@ -73,5 +74,6 @@ test('modifier un fournisseur : nom, contact et conditions', async ({ page }) =>
     const k = Object.keys(localStorage).find((x) => x.startsWith('jonas-buying-state'))!;
     return JSON.parse(localStorage.getItem(k)!).suppliers.find((s: { id: string }) => s.id === 'tide');
   });
-  expect(sup).toMatchObject({ id: 'tide', name: 'XIAMEN TIDE LIVING CO., LTD', contact: { name: 'Mr. Chen Wei' }, terms: { depositPct: 20 } });
+  expect(sup).toMatchObject({ id: 'tide', name: 'XIAMEN TIDE LIVING CO., LTD', contact: { name: 'Mr. Chen Wei' } });
+  expect(sup.terms?.depositPct ?? 30).toBe(30);
 });

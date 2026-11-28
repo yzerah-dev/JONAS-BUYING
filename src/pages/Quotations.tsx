@@ -93,7 +93,7 @@ export default function Quotations() {
           <div className="qtg-grid">
             {shown.map((r) => {
               const head = r.quotes.slice().sort((a, b) => b.createdAt.localeCompare(a.createdAt))[0];
-              const s = requestSummary(r.quotes);
+              const s = requestSummary(r.quotes, state.settings.fx);
               return (
                 <Link key={r.key} to={`/offres/${encodeURIComponent(r.key)}`} className="card qtg-card" aria-label={`Offres ${head.name}`}>
                   <RequestPic quotes={r.quotes} className="qtg-hero" />

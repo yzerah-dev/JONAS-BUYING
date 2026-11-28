@@ -39,6 +39,8 @@ export default function ProductGallery({ product }: { product: Product }) {
   const add = useAddPhotos(product);
   const setList = (list: ProductPhoto[]) => dispatch({ type: 'setProductPhotos', productId: product.id, photos: list });
   const idx = Math.min(sel, photos.length - 1);
+  // « Recréer » : à partir de la photo d'origine si elle est encore là, sinon de la première photo déposée (pas un visuel)
+  const redoSource = photos.find((x) => x.fileId === product.visuals?.source && !x.kind)?.fileId ?? photos.find((x) => !x.kind)?.fileId;
 
   return (
     <div className="gallery-box">
@@ -122,14 +124,14 @@ export default function ProductGallery({ product }: { product: Product }) {
       {canEdit && !photos.length && <small className="muted">{t('ph.dropHint')}</small>}
       {product.visuals && product.photo && (
         <small className={`gal-vis ${product.visuals.status}`} role="status">
-          {product.visuals.status === 'pending'
+          {product.visuals.status === 'pending' || product.visuals.status === 'running'
             ? t('ph.vis.pending')
             : product.visuals.status === 'failed'
               ? t('ph.vis.failed', { e: product.visuals.error ?? '' })
               : product.visuals.demo
                 ? t('ph.vis.demo')
                 : t('ph.vis.done')}
-          {canEdit && product.visuals.status !== 'pending' && (
+          {canEdit && redoSource && product.visuals.status !== 'pending' && product.visuals.status !== 'running' && (
             <button
               type="button"
               className="gal-redo"
@@ -137,7 +139,7 @@ export default function ProductGallery({ product }: { product: Product }) {
                 dispatch({
                   type: 'setVisuals',
                   productId: product.id,
-                  visuals: { source: photos.some((x) => x.fileId === product.visuals!.source) ? product.visuals!.source : product.photo!.fileId, status: 'pending', at: new Date().toISOString() },
+                  visuals: { source: redoSource!, status: 'pending', at: new Date().toISOString() },
                 })
               }
             >

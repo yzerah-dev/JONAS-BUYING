@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { createPortal } from 'react-dom';
 import { Pencil, Plus, X } from 'lucide-react';
-import { DEFAULT_TERMS, canAddSupplier, currentUser, newSupplierId, useStore } from '../data/store';
+import { DEFAULT_TERMS, canAddSupplier, currentUser, newSupplierId, useAuth, useStore } from '../data/store';
 import type { Currency, Supplier } from '../data/types';
 import { toast } from './ui-shared';
 
@@ -55,6 +55,9 @@ export function EditSupplierButton({ supplier }: { supplier: Supplier }) {
 }
 
 function NewSupplierDialog({ onClose, onCreated, edit }: { onClose: () => void; onCreated?: (id: string) => void; edit?: Supplier }) {
+  // Conditions de paiement d'un fournisseur existant : Finance et signataires seulement (comme dans la fiche)
+  const auth = useAuth();
+  const lockTerms = !!edit && !(auth.can('finance.pay') || auth.can('proforma.sign'));
   const { state, dispatch } = useStore();
   const known0 = !edit || COUNTRIES.some((x) => x.name === edit.country);
   const [name, setName] = useState(edit?.name ?? '');
@@ -216,7 +219,7 @@ function NewSupplierDialog({ onClose, onCreated, edit }: { onClose: () => void; 
           <h3 className="pb-sec bk-wide">Conditions (reprises par chaque nouvelle proforma)</h3>
           <label htmlFor="ns-cur">
             Devise
-            <select id="ns-cur" className="input" value={currency} onChange={(e) => setCurrency(e.target.value as Currency)}>
+            <select id="ns-cur" className="input" disabled={lockTerms} value={currency} onChange={(e) => setCurrency(e.target.value as Currency)}>
               <option value="USD">USD</option>
               <option value="EUR">EUR</option>
               <option value="CNY">CNY</option>
@@ -224,11 +227,11 @@ function NewSupplierDialog({ onClose, onCreated, edit }: { onClose: () => void; 
           </label>
           <label htmlFor="ns-dep">
             Acompte (%)
-            <input id="ns-dep" className="input" type="number" min={0} max={100} value={depositPct} onChange={(e) => setDepositPct(Number(e.target.value))} />
+            <input id="ns-dep" className="input" disabled={lockTerms} type="number" min={0} max={100} value={depositPct} onChange={(e) => setDepositPct(Number(e.target.value))} />
           </label>
           <label htmlFor="ns-bal">
             Solde à J+ (jours après départ)
-            <input id="ns-bal" className="input" type="number" min={0} value={balanceDays} onChange={(e) => setBalanceDays(Number(e.target.value))} />
+            <input id="ns-bal" className="input" disabled={lockTerms} type="number" min={0} value={balanceDays} onChange={(e) => setBalanceDays(Number(e.target.value))} />
           </label>
         </div>
         <div className="row" style={{ justifyContent: 'flex-end', gap: 8, padding: '12px 16px 16px' }}>

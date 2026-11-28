@@ -289,7 +289,7 @@ export function PortalProductDetail() {
           </section>
         </div>
       </div>
-      <AssortmentCard p={p} readOnly />
+      <AssortmentCard key={p.id} p={p} readOnly />
       <section className="card pad mt" aria-label={t('pp.orders')}>
         <div className="card-title">
           <FileText size={18} className="green" /> {t('pp.orders')}
