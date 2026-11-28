@@ -445,7 +445,10 @@ export interface MarketingAdvice {
   summary: string;
   /** Client cible et positionnement */
   target: string;
-  colorways: { name: string; hex: string; share: number; perCarton: number; why: string }[];
+  colorways: { name: string; hex: string; share: number; perCarton: number; why: string; /** Image du produit dans ce coloris (créée automatiquement) */ image?: ProductPhoto }[];
+  /** Images de chaque coloris : en cours de création, créées (démo : aperçu dessiné) ou échec */
+  images?: 'pending' | 'done' | 'failed';
+  imagesDemo?: boolean;
   /** Assortiment conseillé (carton mixte, nombre de modèles, ordre de priorité…) */
   assortment: string;
   trends: string[];

@@ -144,6 +144,8 @@ export type Action =
   | { type: 'setContainerNumber'; containerId: string; number: string; seal?: string }
   | { type: 'setLabelAdvice'; productId: string; advice: LabelAdvice }
   | { type: 'setMarketingAdvice'; productId: string; advice: MarketingAdvice }
+  /** Images du produit dans chaque coloris conseillé (dans l'ordre des coloris), ou échec */
+  | { type: 'setColorwayImages'; productId: string; at: string; images: (ProductPhoto | null)[]; status: 'done' | 'failed'; demo?: boolean }
   | { type: 'setPackCheck'; productId: string; check: PackCheck }
   | { type: 'sendProductMessage'; productId: string; message: ChatMessage }
   | { type: 'readProductChat'; productId: string; at: string }
@@ -770,6 +772,7 @@ export function isAllowed(s: State, a: Action): boolean {
       return isSupplier(u) ? p.supplierId === u.supplierId : true;
     }
     case 'setPackCheck':
+    case 'setColorwayImages':
     case 'setMarketingAdvice':
     case 'setLabelAdvice':
       // Avis d'étiquetage, contrôle du pack : toute l'équipe JONAS (pas les fournisseurs ni les transitaires)
@@ -1348,7 +1351,15 @@ function applyAction(s: State, a: Action): State {
         };
       });
     case 'setMarketingAdvice':
-      return mapP(s, a.productId, (p) => ({ ...p, marketing: a.advice }));
+      // Nouveau conseil : les images de chaque coloris sont à créer (automatiquement) si le produit a une photo
+      return mapP(s, a.productId, (p) => ({ ...p, marketing: { ...a.advice, ...(p.photo && a.advice.colorways.length ? { images: 'pending' as const } : {}) } }));
+    case 'setColorwayImages':
+      return mapP(s, a.productId, (p) => {
+        // Conseil remplacé entre-temps : résultat ignoré
+        if (!p.marketing || p.marketing.at !== a.at) return p;
+        const colorways = p.marketing.colorways.map((c, i) => (a.images[i] ? { ...c, image: a.images[i]! } : c));
+        return { ...p, marketing: { ...p.marketing, colorways, images: a.status, ...(a.demo ? { imagesDemo: true } : {}) } };
+      });
     case 'setLabelAdvice':
       return mapP(s, a.productId, (p) => ({ ...p, labelAdvice: a.advice }));
     case 'setPackCheck':
@@ -2585,6 +2596,8 @@ function describe(s: State, a: Action): { target?: string; text: string } | null
         target: ref(a.productId),
         text: `Contrôle du pack v${a.check.version} : ${a.check.verdict === 'conforme' ? 'conforme' : a.check.verdict === 'a_corriger' ? 'à corriger' : 'non conforme'}`,
       };
+    case 'setColorwayImages':
+      return a.status === 'done' ? { target: a.productId, text: `Images des coloris créées (${a.images.filter(Boolean).length})${a.demo ? ' · aperçu démo' : ''}` } : { target: a.productId, text: 'Images des coloris : création impossible' };
     case 'setMarketingAdvice':
       return { target: a.productId, text: `Conseil du directeur marketing ${a.advice.brand} : ${a.advice.colorways.map((c) => `${c.name} ${c.share} %`).join(', ')}` };
     case 'setLabelAdvice':

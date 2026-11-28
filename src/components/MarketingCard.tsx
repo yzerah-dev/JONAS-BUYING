@@ -5,13 +5,29 @@ import type { Product } from '../data/types';
 import { marketingAdvice } from '../lib/marketingAdvice';
 import { fstamp } from '../lib/format';
 import { BrandLogo } from './ui';
+import PhotoLightbox from './PhotoLightbox';
+import { useBlobUrl } from '../lib/blobUrl';
+import { getBlob } from '../lib/files';
+import type { ProductPhoto } from '../data/types';
 import { toast } from './ui-shared';
+
+function ColorImage({ photo, hex, name, onOpen }: { photo?: ProductPhoto; hex: string; name: string; onOpen: () => void }) {
+  const url = useBlobUrl(photo?.fileId);
+  return url ? (
+    <button type="button" className="mk-img" onClick={onOpen} aria-label={`Voir le produit en ${name}`}>
+      <img src={url} alt={`Produit en ${name}`} />
+    </button>
+  ) : (
+    <span className="mk-swatch" style={{ background: hex }} />
+  );
+}
 
 /** Directeur marketing de la marque (Claude) : coloris conseillés, répartition, assortiment par carton */
 export default function MarketingCard({ p }: { p: Product }) {
   const { state, dispatch } = useStore();
   const auth = useAuth();
   const [busy, setBusy] = useState(false);
+  const [zoom, setZoom] = useState<number | null>(null);
   const brand = brandOf(state.brands, p.brandId);
   const a = p.marketing;
   const can = auth.allowed({
@@ -32,15 +48,30 @@ export default function MarketingCard({ p }: { p: Product }) {
       setBusy(false);
     }
   };
-  const send = () => {
+  const send = async () => {
     if (!a) return;
+    // Images de chaque coloris jointes au message
+    const files = (
+      await Promise.all(
+        a.colorways.map(async (c) => {
+          if (!c.image) return null;
+          const b = await getBlob(c.image.fileId).catch(() => undefined);
+          return b ? { fileId: c.image.fileId, name: `${p.ref}-${c.name.replace(/[^\w-]+/g, '-')}.jpg`, size: b.size, type: c.image.mime } : null;
+        }),
+      )
+    ).filter((x): x is NonNullable<typeof x> => !!x);
     const lines = a.colorways.map((c) => `- ${c.name} : ${c.perCarton} pcs / carton (${c.share} %)`);
     const text = `Assortiment pour ${p.ref} · ${p.name} (carton de ${p.pcb} pcs) :\n${lines.join('\n')}${a.assortment ? `\n${a.assortment}` : ''}\nMerci de confirmer les coloris et de nous envoyer les références couleur (Pantone) et une photo de chaque coloris.`;
     const at = new Date().toISOString();
-    dispatch({ type: 'sendProductMessage', productId: p.id, message: { id: `m-${Date.now().toString(36)}`, at, by: currentUser(state).name, side: 'jonas', text } });
+    dispatch({
+      type: 'sendProductMessage',
+      productId: p.id,
+      message: { id: `m-${Date.now().toString(36)}`, at, by: currentUser(state).name, side: 'jonas', text, ...(files.length ? { files } : {}) },
+    });
     toast('Assortiment envoyé au fournisseur dans la discussion du produit');
   };
   const total = a?.colorways.reduce((t, c) => t + c.perCarton, 0) ?? 0;
+  const withImages = (a?.colorways ?? []).filter((c) => c.image);
   return (
     <div className="card pad mk">
       <div className="mk-head">
@@ -76,7 +107,8 @@ export default function MarketingCard({ p }: { p: Product }) {
           <div className="mk-colors">
             {a.colorways.map((c) => (
               <div key={c.name} className="mk-color">
-                <span className="mk-swatch" style={{ background: c.hex }} />
+                <ColorImage photo={c.image} hex={c.hex} name={c.name} onOpen={() => setZoom(withImages.findIndex((x) => x.name === c.name))} />
+                {c.image && <span className="mk-dot" style={{ background: c.hex }} />}
                 <div className="grow">
                   <div className="mk-cname">
                     <b>{c.name}</b> <small className="muted">{c.hex.toUpperCase()}</small>
@@ -90,6 +122,9 @@ export default function MarketingCard({ p }: { p: Product }) {
               </div>
             ))}
           </div>
+          {a.images === 'pending' && <div className="mk-status">Création automatique de l’image du produit dans chaque coloris…</div>}
+          {a.images === 'failed' && <div className="mk-status failed">Images des coloris non créées (service d’images indisponible).</div>}
+          {a.images === 'done' && a.imagesDemo && <div className="mk-status done">Images des coloris : aperçu démo (recoloration simple). Le vrai rendu vient de ChatGPT.</div>}
           <div className="mk-assort">
             <b>
               Assortiment · carton de {p.pcb} pcs {total === p.pcb ? '' : `(${total} réparties)`}
@@ -122,6 +157,9 @@ export default function MarketingCard({ p }: { p: Product }) {
               </div>
             )}
           </div>
+          {zoom !== null && zoom >= 0 && (
+            <PhotoLightbox photos={withImages.map((c) => c.image!)} index={zoom} alt={`${p.ref} · ${withImages[zoom]?.name ?? ''}`} onIndex={setZoom} onClose={() => setZoom(null)} />
+          )}
           <div className="mk-foot">
             <small className="muted">
               Conseil du {fstamp(a.at)} · demandé par {a.by}
@@ -130,7 +168,7 @@ export default function MarketingCard({ p }: { p: Product }) {
             <span className="grow" />
             {canSend && (
               <button type="button" className="btn sm" onClick={send}>
-                <Send size={14} /> Envoyer l’assortiment au fournisseur
+                <Send size={14} /> Envoyer l’assortiment au fournisseur{withImages.length ? ` (+ ${withImages.length} image(s))` : ''}
               </button>
             )}
           </div>

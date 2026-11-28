@@ -11,7 +11,7 @@ import { getBlob, newFileId, putBlob, supplierScope } from './files';
 export type VisualsResult = { photos: ProductPhoto[]; demo: boolean } | 'not_configured' | 'unavailable' | { error: string };
 
 /** Photo d'origine réduite (1600 px, JPEG) pour l'envoi au serveur */
-async function sourceJpeg(blob: Blob, maxSide = 1600): Promise<{ data: string; type: string }> {
+export async function sourceJpeg(blob: Blob, maxSide = 1600): Promise<{ data: string; type: string }> {
   const bmp = await createImageBitmap(blob);
   const k = Math.min(1, maxSide / Math.max(bmp.width, bmp.height));
   const c = document.createElement('canvas');
@@ -25,14 +25,14 @@ async function sourceJpeg(blob: Blob, maxSide = 1600): Promise<{ data: string; t
   return { data: url.slice(url.indexOf(',') + 1), type: 'image/jpeg' };
 }
 
-const fromBase64 = (data: string, type: string) => {
+export const fromBase64 = (data: string, type: string) => {
   const bin = atob(data);
   const bytes = new Uint8Array(bin.length);
   for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
   return new Blob([bytes], { type });
 };
 
-const canvasBlob = (c: HTMLCanvasElement) => new Promise<Blob>((ok, ko) => c.toBlob((b) => (b ? ok(b) : ko(new Error('canvas'))), 'image/jpeg', 0.9));
+export const canvasBlob = (c: HTMLCanvasElement) => new Promise<Blob>((ok, ko) => c.toBlob((b) => (b ? ok(b) : ko(new Error('canvas'))), 'image/jpeg', 0.9));
 
 /** Couleur moyenne de la photo (teinte du décor de l'aperçu démo) */
 function averageColor(bmp: ImageBitmap): [number, number, number] {

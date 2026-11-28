@@ -12,6 +12,7 @@ import { Forbidden } from './Guard';
 import Assistant from './Assistant';
 import AutoFrench from './AutoFrench';
 import AutoVisuals from './AutoVisuals';
+import AutoColorways from './AutoColorways';
 import MailOutbox from './MailOutbox';
 
 // Menu principal (maquette) puis modules complémentaires
@@ -121,6 +122,7 @@ export default function Layout() {
         {allowedHere ? <Outlet /> : <Forbidden />}
         <AutoFrench />
         <AutoVisuals />
+        <AutoColorways />
       </main>
       <Assistant />
       <Toaster />

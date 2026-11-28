@@ -24,6 +24,9 @@
     },
     "api/conseil-marketing.ts": {
       "maxDuration": 120
+    },
+    "api/coloris.ts": {
+      "maxDuration": 300
     }
   }
 }
