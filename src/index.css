@@ -2903,3 +2903,35 @@ tr.picked td { background: var(--green-softer); }
 .gal-vis.pending { color: var(--muted); }
 .gal-vis.pending::before { content: ''; display: inline-block; width: 10px; height: 10px; margin-right: 6px; border: 2px solid var(--green); border-right-color: transparent; border-radius: 50%; vertical-align: -1px; animation: spin 0.8s linear infinite; }
 .gal-vis.failed { color: #b42318; }
+/* Marques : espace charte graphique, images produit, packs */
+.br-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 14px; }
+.br-card { display: flex; flex-direction: column; border-radius: 18px; overflow: hidden; background: #fff; border: 1px solid var(--line); box-shadow: var(--shadow); color: inherit; text-decoration: none; transition: transform 0.15s, box-shadow 0.15s; }
+.br-card:hover { transform: translateY(-2px); box-shadow: 0 8px 22px rgba(16, 40, 32, 0.12); }
+.br-cover { aspect-ratio: 16 / 10; display: grid; place-items: center; background: linear-gradient(135deg, #eef6f3, #fbf6ec); overflow: hidden; }
+.br-cover img { width: 100%; height: 100%; object-fit: cover; }
+.br-card-body { display: grid; gap: 6px; padding: 12px 14px 14px; justify-items: start; }
+.br-counts { display: flex; gap: 6px; }
+.br-counts span { display: inline-flex; align-items: center; gap: 4px; padding: 3px 8px; border-radius: 999px; background: #f2f5f4; color: var(--muted); font-size: 12px; font-weight: 700; }
+.br-counts span.on { background: var(--green-soft); color: var(--green-dark); }
+.br-title { padding: 6px 14px; border-radius: 12px; background: #fff; border: 1px solid var(--line); }
+.br-sections { display: grid; gap: 14px; }
+.br-section { position: relative; padding: 16px 18px; }
+.br-section.over { outline: 3px dashed var(--green); outline-offset: -3px; }
+.br-sec-head { display: flex; align-items: center; gap: 12px; margin-bottom: 12px; flex-wrap: wrap; }
+.br-sec-head h2 { font-size: 17px; margin: 0; }
+.br-sec-head h2 small { font-size: 12px; color: var(--muted); font-weight: 600; margin-left: 4px; }
+.br-sec-ico { width: 38px; height: 38px; border-radius: 12px; display: grid; place-items: center; background: var(--green-soft); color: var(--green-dark); flex-shrink: 0; }
+.br-empty { border: 2px dashed var(--line); border-radius: 14px; padding: 22px; text-align: center; color: var(--muted); font-size: 13px; }
+.br-files { display: grid; grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); gap: 12px; }
+.br-file { display: grid; grid-template-rows: auto auto auto; border: 1px solid var(--line); border-radius: 14px; overflow: hidden; background: #fff; }
+.br-thumb { position: relative; aspect-ratio: 4 / 3; border: 0; padding: 0; background: #f4f6f8; display: grid; place-items: center; cursor: pointer; color: var(--muted); }
+.br-thumb img { width: 100%; height: 100%; object-fit: contain; background: #fff; }
+.br-ext { position: absolute; bottom: 8px; left: 8px; padding: 2px 7px; border-radius: 6px; background: var(--green-dark); color: #fff; font-size: 10.5px; font-weight: 800; }
+.br-file-info { display: grid; padding: 8px 10px 0; min-width: 0; font-size: 12.5px; }
+.br-file-info b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.br-file-info small { color: var(--muted); font-size: 11px; }
+.br-file-act { display: flex; justify-content: flex-end; gap: 2px; padding: 2px 6px 6px; }
+.br-over { position: absolute; inset: 0; display: grid; place-items: center; background: rgba(225, 244, 236, 0.85); border-radius: inherit; font-weight: 800; color: var(--green-dark); pointer-events: none; }
+.br-link { display: grid; justify-items: center; gap: 4px; text-decoration: none; color: inherit; padding: 6px 10px; border-radius: 12px; }
+.br-link:hover { background: var(--green-softer); }
+.br-link small { font-size: 11px; color: var(--green-dark); font-weight: 700; }

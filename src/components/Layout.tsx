@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { Navigate, NavLink, Outlet, useLocation } from 'react-router-dom';
-import { BarChart3, CalendarCheck, Box, Boxes, Euro, History, Layers, ListChecks, Search, Settings, Tag, Truck } from 'lucide-react';
+import { BarChart3, CalendarCheck, Box, Boxes, Euro, History, Layers, ListChecks, Palette, Search, Settings, Tag, Truck } from 'lucide-react';
 import NotificationBell from './NotificationBell';
 import SearchPalette from './SearchPalette';
 import { currentUser, pendingQuotes, useStore } from '../data/store';
@@ -27,6 +27,7 @@ const NAV: { to: string; label: string; icon: typeof Layers; module: Module }[] 
 const NAV_MORE: typeof NAV = [
   { to: '/produits', label: 'Total – Produits', icon: Boxes, module: 'produits' },
   { to: '/listes', label: 'Listes produit', icon: ListChecks, module: 'produits' },
+  { to: '/marques', label: 'Marques', icon: Palette, module: 'produits' },
   { to: '/fournisseurs', label: 'Fournisseurs', icon: Truck, module: 'fournisseurs' },
   { to: '/finance', label: 'Factures & Finance', icon: Euro, module: 'finance' },
 ];
@@ -41,6 +42,7 @@ function moduleOf(path: string): Module {
     offres: 'proformas',
     produits: 'produits',
     listes: 'produits',
+    marques: 'produits',
     developpement: 'design',
     design: 'design',
     conteneurs: 'conteneurs',

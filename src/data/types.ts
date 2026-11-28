@@ -67,6 +67,19 @@ export interface Brand {
   id: string;
   name: string;
   tagline: string; // ex. PARIS
+  /** Espace de la marque : charte graphique, images produit, packs (fichiers déposés par l'équipe) */
+  assets?: BrandAsset[];
+}
+
+export type BrandAssetKind = 'charte' | 'produit' | 'pack';
+export interface BrandAsset {
+  fileId: string;
+  kind: BrandAssetKind;
+  name: string;
+  size: number;
+  type: string;
+  uploadedAt: string;
+  uploadedBy: string;
 }
 
 /** Circuit de validation du pack : un pack uploadé part directement chez la Direction, puis Moinard, puis le fournisseur */

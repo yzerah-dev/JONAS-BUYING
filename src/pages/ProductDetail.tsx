@@ -91,7 +91,14 @@ export default function ProductDetail() {
 
       <div className="card pad row wrap gap-lg">
         <ProductGallery product={p} />
-        <BrandLogo brand={brand} size={20} />
+        {state.brands.some((b) => b.id === brand.id) ? (
+          <Link to={`/marques/${brand.id}`} className="br-link" title="Charte graphique, images produit et packs de la marque">
+            <BrandLogo brand={brand} size={20} />
+            <small>Espace marque · {(brand.assets ?? []).length} fichier(s)</small>
+          </Link>
+        ) : (
+          <BrandLogo brand={brand} size={20} />
+        )}
         <div className="col" style={{ gap: 8 }}>
           <h2 style={{ fontSize: 26, color: 'var(--green-dark)' }}>{p.name}</h2>
           <div className="muted">

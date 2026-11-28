@@ -21,6 +21,8 @@ import type {
   Product,
   ProductPhoto,
   ProductVisuals,
+  BrandAsset,
+  BrandAssetKind,
   ProductPatch,
   Proforma,
   Forwarder,
@@ -241,6 +243,9 @@ export type Action =
   /** Fiches produit modifiées (formulaire ou import Excel) ; marques créées au passage */
   | { type: 'setList'; key: ListKey; values: string[] }
   | { type: 'setBrands'; brands: Brand[] }
+  /** Espace marque : dépôt de fichiers (charte graphique, images produit, packs) et retrait */
+  | { type: 'addBrandAssets'; brandId: string; kind: BrandAssetKind; files: Omit<BrandAsset, 'kind' | 'uploadedAt' | 'uploadedBy'>[] }
+  | { type: 'removeBrandAsset'; brandId: string; fileId: string }
   /** Renomme une valeur de liste partout (liste et produits qui l'utilisent) ; vers une valeur existante : fusion */
   | { type: 'renameListValue'; key: ListKey; from: string; to: string }
   | { type: 'updateProducts'; items: { productId: string; patch: ProductPatch }[]; brands?: Brand[]; source?: 'fiche' | 'excel' }
@@ -486,6 +491,10 @@ export function isAllowed(s: State, a: Action): boolean {
       );
     case 'addPackFiles':
       return canPackFiles(s, u, a.productId, a.kind);
+    case 'addBrandAssets':
+      return canBrandAssets(u) && s.brands.some((b) => b.id === a.brandId) && a.files.length > 0;
+    case 'removeBrandAsset':
+      return canBrandAssets(u) && !!s.brands.find((b) => b.id === a.brandId)?.assets?.some((x) => x.fileId === a.fileId);
     case 'removePackFile': {
       const p = s.products.find((x) => x.id === a.productId);
       const f = p?.pack.files?.find((x) => x.id === a.fileId);
@@ -2182,7 +2191,23 @@ function applyAction(s: State, a: Action): State {
       return { ...s, products, settings: { ...s.settings, lists: { ...(s.settings.lists ?? {}), [a.key]: list } } };
     }
     case 'setBrands':
-      return { ...s, brands: a.brands.map((b) => ({ ...b, name: b.name.trim(), tagline: b.tagline.trim() })) };
+      // Les fichiers de l'espace marque sont conservés (la liste des marques ne les porte pas toujours)
+      return {
+        ...s,
+        brands: a.brands.map((b) => {
+          const assets = b.assets ?? s.brands.find((x) => x.id === b.id)?.assets;
+          return { ...b, name: b.name.trim(), tagline: b.tagline.trim(), ...(assets ? { assets } : {}) };
+        }),
+      };
+    case 'addBrandAssets': {
+      const stamp = nowStamp();
+      return {
+        ...s,
+        brands: s.brands.map((b) => (b.id === a.brandId ? { ...b, assets: [...(b.assets ?? []), ...a.files.map((f) => ({ ...f, kind: a.kind, uploadedAt: stamp, uploadedBy: me }))] } : b)),
+      };
+    }
+    case 'removeBrandAsset':
+      return { ...s, brands: s.brands.map((b) => (b.id === a.brandId ? { ...b, assets: (b.assets ?? []).filter((x) => x.fileId !== a.fileId) } : b)) };
     case 'setProductText':
       return mapP(s, a.productId, (p) => {
         const en = a.description.en?.trim();
@@ -2364,6 +2389,12 @@ function describe(s: State, a: Action): { target?: string; text: string } | null
       return { text: `Liste « ${LIST_LABELS[a.key]} » : ${a.values.length} valeur(s)` };
     case 'renameListValue':
       return { text: `${LIST_LABELS[a.key]} : « ${a.from} » renommé en « ${a.to} » (${listUsage(s, a.key, a.from)} produit(s))` };
+    case 'addBrandAssets':
+      return { target: a.brandId, text: `${s.brands.find((b) => b.id === a.brandId)?.name} · ${BRAND_ASSET_LABEL[a.kind]} : ${a.files.length} fichier(s) déposé(s)` };
+    case 'removeBrandAsset': {
+      const f = s.brands.find((b) => b.id === a.brandId)?.assets?.find((x) => x.fileId === a.fileId);
+      return { target: a.brandId, text: `${s.brands.find((b) => b.id === a.brandId)?.name} : fichier retiré (${f?.name ?? ''})` };
+    }
     case 'setBrands':
       return { text: `Marques : ${a.brands.map((b) => b.name).join(', ') || 'aucune'}` };
     case 'updateProducts': {
@@ -2889,6 +2920,10 @@ export function lineCbm(p: Product, qty: number) {
 export type PackState = 'ok' | 'en_cours' | 'a_faire';
 
 /** Créer un fournisseur : l'équipe achats (pilote, Direction, acheteurs) */
+/** Espace marque : équipe JONAS qui travaille les produits et les packs (acheteurs, Direction, Pilote, designers) */
+export const canBrandAssets = (u: User) => u.active && !isSupplier(u) && u.role !== 'transitaire' && (canEditProduct(u) || can(u, 'pack.design'));
+export const BRAND_ASSET_LABEL: Record<BrandAssetKind, string> = { charte: 'Charte graphique', produit: 'Images produit', pack: 'Packs' };
+
 export const canAddSupplier = (u: User) => u.active && !isSupplier(u) && u.role !== 'transitaire' && (u.role === 'pilote' || can(u, 'proforma.edit') || can(u, 'proforma.sign'));
 
 /** Identifiant libre pour un nouveau fournisseur, tiré de son nom */

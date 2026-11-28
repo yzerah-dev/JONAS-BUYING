@@ -23,6 +23,8 @@ const Finance = lazy(() => import('./pages/Finance'));
 const Settings = lazy(() => import('./pages/Settings'));
 const Journal = lazy(() => import('./pages/Journal'));
 const Booking = lazy(() => import('./pages/Booking'));
+const Brands = lazy(() => import('./pages/Brands'));
+const BrandDetail = lazy(() => import('./pages/Brands').then((m) => ({ default: m.BrandDetail })));
 const Quotations = lazy(() => import('./pages/Quotations'));
 const QuotationDetail = lazy(() => import('./pages/QuotationDetail'));
 const PortalOffers = lazy(() => import('./portal/PortalOffers'));
@@ -65,6 +67,8 @@ export default function App() {
             <Route path="journal" element={page(<Journal />)} />
             <Route path="booking" element={page(<Booking />)} />
             <Route path="offres" element={page(<Quotations />)} />
+            <Route path="marques" element={page(<Brands />)} />
+            <Route path="marques/:id" element={page(<BrandDetail />)} />
             <Route path="offres/:key" element={page(<QuotationDetail />)} />
           </Route>
           <Route path="portail" element={<PortalLayout />}>
