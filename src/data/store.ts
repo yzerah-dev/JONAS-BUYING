@@ -21,6 +21,7 @@ import type {
   Product,
   ProductPhoto,
   ProductVisuals,
+  MarketingAdvice,
   BrandAsset,
   BrandAssetKind,
   ProductPatch,
@@ -142,6 +143,7 @@ export type Action =
   | { type: 'addContainerDoc'; containerId: string; doc: string; file?: { fileId: string; name: string; size: number; type: string } }
   | { type: 'setContainerNumber'; containerId: string; number: string; seal?: string }
   | { type: 'setLabelAdvice'; productId: string; advice: LabelAdvice }
+  | { type: 'setMarketingAdvice'; productId: string; advice: MarketingAdvice }
   | { type: 'setPackCheck'; productId: string; check: PackCheck }
   | { type: 'sendProductMessage'; productId: string; message: ChatMessage }
   | { type: 'readProductChat'; productId: string; at: string }
@@ -768,6 +770,7 @@ export function isAllowed(s: State, a: Action): boolean {
       return isSupplier(u) ? p.supplierId === u.supplierId : true;
     }
     case 'setPackCheck':
+    case 'setMarketingAdvice':
     case 'setLabelAdvice':
       // Avis d'étiquetage, contrôle du pack : toute l'équipe JONAS (pas les fournisseurs ni les transitaires)
       return !isSupplier(u) && !isForwarder(u) && s.products.some((p) => p.id === a.productId);
@@ -1344,6 +1347,8 @@ function applyAction(s: State, a: Action): State {
           ],
         };
       });
+    case 'setMarketingAdvice':
+      return mapP(s, a.productId, (p) => ({ ...p, marketing: a.advice }));
     case 'setLabelAdvice':
       return mapP(s, a.productId, (p) => ({ ...p, labelAdvice: a.advice }));
     case 'setPackCheck':
@@ -2580,6 +2585,8 @@ function describe(s: State, a: Action): { target?: string; text: string } | null
         target: ref(a.productId),
         text: `Contrôle du pack v${a.check.version} : ${a.check.verdict === 'conforme' ? 'conforme' : a.check.verdict === 'a_corriger' ? 'à corriger' : 'non conforme'}`,
       };
+    case 'setMarketingAdvice':
+      return { target: a.productId, text: `Conseil du directeur marketing ${a.advice.brand} : ${a.advice.colorways.map((c) => `${c.name} ${c.share} %`).join(', ')}` };
     case 'setLabelAdvice':
       return { target: ref(a.productId), text: `Avis d'étiquetage : ${a.advice.category}` };
     case 'setContainerNumber':

@@ -21,6 +21,9 @@
     },
     "api/visuels.ts": {
       "maxDuration": 300
+    },
+    "api/conseil-marketing.ts": {
+      "maxDuration": 120
     }
   }
 }

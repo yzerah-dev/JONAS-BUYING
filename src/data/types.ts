@@ -216,6 +216,8 @@ export interface Product {
   labelAdvice?: LabelAdvice;
   /** Contrôle réglementaire du pack déposé (dernière version) par Claude */
   packCheck?: PackCheck;
+  /** Conseil du directeur marketing de la marque (Claude) : coloris et assortiment */
+  marketing?: MarketingAdvice;
   /** Discussion JONAS ↔ fournisseur sur ce produit (comme une conversation WhatsApp) */
   chat?: ChatMessage[];
   /** Dernière lecture de la discussion, côté JONAS et côté fournisseur */
@@ -433,6 +435,23 @@ export interface PackCheck {
 }
 
 /** Message de la discussion d'un produit */
+/** Conseil du directeur marketing de la marque : coloris à commander et assortiment par carton */
+export interface MarketingAdvice {
+  at: string;
+  by: string;
+  brand: string;
+  withPhoto: boolean;
+  /** Avis en quelques phrases */
+  summary: string;
+  /** Client cible et positionnement */
+  target: string;
+  colorways: { name: string; hex: string; share: number; perCarton: number; why: string }[];
+  /** Assortiment conseillé (carton mixte, nombre de modèles, ordre de priorité…) */
+  assortment: string;
+  trends: string[];
+  avoid: string[];
+}
+
 export interface ChatMessage {
   id: string;
   at: string;
