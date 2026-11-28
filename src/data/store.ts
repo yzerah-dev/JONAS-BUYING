@@ -21,6 +21,7 @@ import type {
   Product,
   ProductPhoto,
   ProductVisuals,
+  AssortmentItem,
   MarketingAdvice,
   BrandAsset,
   BrandAssetKind,
@@ -144,6 +145,8 @@ export type Action =
   | { type: 'setContainerNumber'; containerId: string; number: string; seal?: string }
   | { type: 'setLabelAdvice'; productId: string; advice: LabelAdvice }
   | { type: 'setMarketingAdvice'; productId: string; advice: MarketingAdvice }
+  /** Assortiment du colis (coloris / modèles et pièces de chacun par carton) */
+  | { type: 'setAssortment'; productId: string; items: AssortmentItem[] }
   /** Images du produit dans chaque coloris conseillé (dans l'ordre des coloris), ou échec */
   | { type: 'setColorwayImages'; productId: string; at: string; images: (ProductPhoto | null)[]; status: 'done' | 'failed'; demo?: boolean }
   | { type: 'setPackCheck'; productId: string; check: PackCheck }
@@ -771,6 +774,8 @@ export function isAllowed(s: State, a: Action): boolean {
       if (a.type === 'sendProductMessage' && !a.message.text.trim() && !a.message.file && !a.message.files?.length) return false;
       return isSupplier(u) ? p.supplierId === u.supplierId : true;
     }
+    case 'setAssortment':
+      return canEditProduct(u) && s.products.some((p) => p.id === a.productId) && a.items.every((i) => !!i.name.trim() && Number.isInteger(i.perCarton) && i.perCarton >= 0);
     case 'setPackCheck':
     case 'setColorwayImages':
     case 'setMarketingAdvice':
@@ -1353,6 +1358,14 @@ function applyAction(s: State, a: Action): State {
     case 'setMarketingAdvice':
       // Nouveau conseil : les images de chaque coloris sont à créer (automatiquement) si le produit a une photo
       return mapP(s, a.productId, (p) => ({ ...p, marketing: { ...a.advice, ...(p.photo && a.advice.colorways.length ? { images: 'pending' as const } : {}) } }));
+    case 'setAssortment':
+      return mapP(s, a.productId, (p) => {
+        const items = a.items.map((i) => ({ ...i, name: i.name.trim() }));
+        if (items.length) return { ...p, assortment: items };
+        const { assortment: _old, ...rest } = p;
+        void _old;
+        return rest;
+      });
     case 'setColorwayImages':
       return mapP(s, a.productId, (p) => {
         // Conseil remplacé entre-temps : résultat ignoré
@@ -2596,6 +2609,8 @@ function describe(s: State, a: Action): { target?: string; text: string } | null
         target: ref(a.productId),
         text: `Contrôle du pack v${a.check.version} : ${a.check.verdict === 'conforme' ? 'conforme' : a.check.verdict === 'a_corriger' ? 'à corriger' : 'non conforme'}`,
       };
+    case 'setAssortment':
+      return { target: a.productId, text: a.items.length ? `Assortiment du colis : ${a.items.map((x) => `${x.name} ${x.perCarton}`).join(' · ')} (${a.items.reduce((t, x) => t + x.perCarton, 0)} pcs)` : 'Assortiment du colis retiré' };
     case 'setColorwayImages':
       return a.status === 'done' ? { target: a.productId, text: `Images des coloris créées (${a.images.filter(Boolean).length})${a.demo ? ' · aperçu démo' : ''}` } : { target: a.productId, text: 'Images des coloris : création impossible' };
     case 'setMarketingAdvice':

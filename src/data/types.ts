@@ -218,6 +218,8 @@ export interface Product {
   packCheck?: PackCheck;
   /** Conseil du directeur marketing de la marque (Claude) : coloris et assortiment */
   marketing?: MarketingAdvice;
+  /** Assortiment du colis : coloris / modèles et nombre de pièces de chacun dans un carton */
+  assortment?: AssortmentItem[];
   /** Discussion JONAS ↔ fournisseur sur ce produit (comme une conversation WhatsApp) */
   chat?: ChatMessage[];
   /** Dernière lecture de la discussion, côté JONAS et côté fournisseur */
@@ -435,6 +437,16 @@ export interface PackCheck {
 }
 
 /** Message de la discussion d'un produit */
+/** Une ligne de l'assortiment du colis : coloris ou modèle, et combien il y en a dans un carton */
+export interface AssortmentItem {
+  name: string;
+  perCarton: number;
+  /** Couleur (pastille) */
+  hex?: string;
+  /** Image du produit dans ce coloris */
+  image?: ProductPhoto;
+}
+
 /** Conseil du directeur marketing de la marque : coloris à commander et assortiment par carton */
 export interface MarketingAdvice {
   at: string;

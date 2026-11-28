@@ -800,6 +800,23 @@ export const zh: Record<Key, string> = {
   'ph.vis.done': '已自动生成白底图、场景图和品牌样机图',
   'ph.kind.mockup': '品牌样机图',
   'ph.vis.redo': '重新生成',
+  'as.title': '每箱配色/款式',
+  'as.sub': '每箱的颜色或款式，以及每种的件数。',
+  'as.name': '颜色/款式',
+  'as.qty': '件/箱',
+  'as.add': '添加颜色',
+  'as.total': '合计：每箱 {n} / {pcb} 件',
+  'as.ok': '整箱正确',
+  'as.missing': '缺少 {n} 件',
+  'as.over': '多出 {n} 件',
+  'as.fromAdvice': '采用营销建议',
+  'as.setPcb': '装箱数 = {n} 件',
+  'as.empty': '无配色：每箱只有一个款式。',
+  'as.save': '保存',
+  'as.saved': '配色已保存',
+  'as.remove': '删除',
+  'as.color': '颜色',
+  'as.cartons': '订购 {q} 件：{c} 箱 · {lines}',
 };
 
 /** Valeurs issues des données (français) traduites en chinois */

@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import AssortmentCard from '../components/AssortmentCard';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { ArrowLeft, FileText, LayoutGrid, List, Package, Search } from 'lucide-react';
 import { brandOf } from '../data/store';
@@ -288,6 +289,7 @@ export function PortalProductDetail() {
           </section>
         </div>
       </div>
+      <AssortmentCard p={p} readOnly />
       <section className="card pad mt" aria-label={t('pp.orders')}>
         <div className="card-title">
           <FileText size={18} className="green" /> {t('pp.orders')}

@@ -34,6 +34,7 @@ import ProductInfoView from '../components/ProductInfoView';
 import { BrandLogo, ContainerStatusPill, PackPill, Pill, ProformaStatusPill, Progress, Tabs, ValidationCircuit, PA } from '../components/ui';
 import LabelAdviceCard from '../components/LabelAdviceCard';
 import MarketingCard from '../components/MarketingCard';
+import AssortmentCard from '../components/AssortmentCard';
 import ProductChat from '../components/ProductChat';
 import { RfqDialog } from '../components/QuoteDialogs';
 import { unreadCount } from '../lib/chat';
@@ -162,7 +163,12 @@ export default function ProductDetail() {
         ]}
       />
 
-      {tab === 'info' && <ProductInfoView product={p} />}
+      {tab === 'info' && (
+        <>
+          <ProductInfoView product={p} />
+          <AssortmentCard key={p.id} p={p} />
+        </>
+      )}
       {tab === 'overview' && (
         <div className="split3">
           <div className="col gap-lg">
