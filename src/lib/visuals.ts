@@ -4,7 +4,8 @@
 // Démo (sans serveur) : aperçu dessiné dans le navigateur, pour voir le fonctionnement.
 import { remoteEnabled } from '../data/remote';
 import { supabase } from '../data/supabaseSync';
-import type { Brand, Product, ProductPhoto } from '../data/types';
+import type { Brand, Product, ProductPhoto, Settings } from '../data/types';
+import { promptsFor } from './visualPrompts';
 import { getBlob, newFileId, putBlob, supplierScope } from './files';
 
 export type VisualsResult = { photos: ProductPhoto[]; demo: boolean } | 'not_configured' | 'unavailable' | { error: string };
@@ -230,7 +231,7 @@ async function brandReferences(brand?: Brand): Promise<{ data: string; type: str
 }
 
 /** Crée les visuels d'un produit (fond blanc, ambiance, mockup dans la charte de sa marque) et les range dans l'espace de son fournisseur */
-export async function createVisuals(p: Product, brand?: Brand, sourceId?: string): Promise<VisualsResult> {
+export async function createVisuals(p: Product, brand?: Brand, sourceId?: string, settings?: Settings): Promise<VisualsResult> {
   const src = sourceId ? { fileId: sourceId } : p.photo;
   if (!src) return { error: 'pas de photo' };
   const blob = await getBlob(src.fileId);
@@ -252,6 +253,8 @@ export async function createVisuals(p: Product, brand?: Brand, sourceId?: string
         name: p.name,
         rayon: p.rayon,
         brand: brandName,
+        // Consignes rédigées à l'avance (Paramètres + marque), champs automatiques remplacés
+        ...(settings ? { prompts: promptsFor(p, settings, brand) } : {}),
         packType: p.pack.type,
         refs: brand ? await brandReferences(brand) : [],
       }),

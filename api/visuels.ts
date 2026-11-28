@@ -2,6 +2,9 @@
 //  - « fond blanc » : produit détouré, centré sur fond blanc, ombre douce ;
 //  - « ambiance » : le même produit (inchangé) placé dans une scène générée selon son rayon.
 // Services (le premier dont la clé est présente dans les variables d'environnement Vercel, jamais dans le navigateur) :
+//  Consignes (prompts) : rédigées à l'avance par l'équipe dans JONAS BUYING (Paramètres → Visuels automatiques, et par
+//  marque), envoyées avec la demande ; à défaut, textes par défaut ci-dessous. La consigne « ne pas modifier le produit »
+//  est toujours ajoutée.
 //  1. OpenAI (création d'images de ChatGPT, modifications d'image) : OPENAI_API_KEY — fond blanc, ambiance,
 //     et mockup du produit habillé dans la charte graphique de sa marque (références : charte et packs de l'espace marque)
 //     — modèle OPENAI_IMAGE_MODEL (défaut gpt-image-1), qualité OPENAI_IMAGE_QUALITY (low | medium | high, défaut medium) ;
@@ -89,6 +92,8 @@ export async function POST(request: Request): Promise<Response> {
     brand?: unknown;
     packType?: unknown;
     refs?: { data?: unknown; type?: unknown }[];
+    /** Consignes rédigées à l'avance dans JONAS BUYING (Paramètres + marque), champs déjà remplacés */
+    prompts?: { blanc?: unknown; ambiance?: unknown; mockup?: unknown };
   } | null;
   const data = typeof body?.photo?.data === 'string' ? body.photo.data : '';
   const type = String(body?.photo?.type ?? '');
@@ -96,6 +101,10 @@ export async function POST(request: Request): Promise<Response> {
   const image = new Blob([Buffer.from(data, 'base64')], { type });
   const name = String(body?.name ?? 'product');
   const rayon = String(body?.rayon ?? '');
+  const custom = (k: 'blanc' | 'ambiance' | 'mockup') => {
+    const v = body?.prompts?.[k];
+    return typeof v === 'string' && v.trim() ? v.trim().slice(0, 4000) : '';
+  };
   const brand = String(body?.brand ?? '').slice(0, 60);
   const packType = String(body?.packType ?? '').slice(0, 60);
   // Références du mockup : charte graphique de la marque (images, pages des PDF), puis ses packs (6 au plus, JPEG réduits)
@@ -107,21 +116,28 @@ export async function POST(request: Request): Promise<Response> {
   try {
     if (openai) {
       const pack = packType && !/d[ée]finir/i.test(packType) ? packType : 'retail packaging adapted to the product';
-      const mockupPrompt = [
-        `Create a photorealistic packaging mockup for the product shown in the first image${brand ? `, designed in the visual identity of the brand ${brand}` : ''}.`,
-        refs.length
-          ? `The other images are the brand guidelines (logo, colour palette, typography, graphic elements) and examples of the brand's existing packaging. Apply them faithfully: use the brand logo exactly as shown, the brand colours, fonts and graphic style, so the pack looks like an official product of this brand.`
-          : `Use a clean, premium design consistent with the brand name ${brand}.`,
-        `Packaging type: ${pack}. Product name on the pack: ${name.slice(0, 60)}.`,
-        'Show the finished pack with the product, three-quarter view, soft studio lighting, light neutral background, high-end e-commerce mockup. Do not invent another brand, logo or slogan.',
-      ].join(' ');
+      // Mockup : consigne rédigée à l'avance (sinon texte par défaut) + rôle des images de référence
+      const refsNote = refs.length
+        ? `\nLes images après la première sont la charte graphique de la marque${brand ? ` ${brand}` : ''} (logo, couleurs, typographies, éléments graphiques) et des exemples de ses packs : à appliquer fidèlement.`
+        : '';
+      const mockupPrompt = custom('mockup')
+        ? custom('mockup') + refsNote
+        : [
+            `Create a photorealistic packaging mockup for the product shown in the first image${brand ? `, designed in the visual identity of the brand ${brand}` : ''}.`,
+            refs.length
+              ? `The other images are the brand guidelines (logo, colour palette, typography, graphic elements) and examples of the brand's existing packaging. Apply them faithfully: use the brand logo exactly as shown, the brand colours, fonts and graphic style, so the pack looks like an official product of this brand.`
+              : `Use a clean, premium design consistent with the brand name ${brand}.`,
+            `Packaging type: ${pack}. Product name on the pack: ${name.slice(0, 60)}.`,
+            'Show the finished pack with the product, three-quarter view, soft studio lighting, light neutral background, high-end e-commerce mockup. Do not invent another brand, logo or slogan.',
+          ].join(' ');
       const [white, mood, mockup] = await Promise.all([
         openaiEdit(
           openai,
           [image],
-          `E-commerce packshot of ${name.slice(0, 80)}: the product alone, centred on a pure white (#FFFFFF) seamless background, soft natural shadow under it, studio lighting, the whole product visible with margins.`,
+          custom('blanc') ||
+            `E-commerce packshot of ${name.slice(0, 80)}: the product alone, centred on a pure white (#FFFFFF) seamless background, soft natural shadow under it, studio lighting, the whole product visible with margins.`,
         ),
-        openaiEdit(openai, [image], scene(rayon, name)),
+        openaiEdit(openai, [image], custom('ambiance') || scene(rayon, name)),
         brand ? openaiEdit(openai, [image, ...refs], mockupPrompt) : Promise.resolve(undefined),
       ]);
       return Response.json({ white, mood, ...(mockup ? { mockup } : {}), service: 'openai' });
@@ -129,7 +145,7 @@ export async function POST(request: Request): Promise<Response> {
     const common = { outputSize: '1200x1200', padding: '0.12', 'export.format': 'jpg' };
     const [white, mood] = await Promise.all([
       edit(key!, image, { ...common, 'background.color': 'FFFFFF', 'shadow.mode': 'ai.soft' }),
-      edit(key!, image, { ...common, 'background.prompt': scene(rayon, name), 'shadow.mode': 'ai.soft', 'lighting.mode': 'ai.auto' }),
+      edit(key!, image, { ...common, 'background.prompt': custom('ambiance') || scene(rayon, name), 'shadow.mode': 'ai.soft', 'lighting.mode': 'ai.auto' }),
     ]);
     return Response.json({ white, mood, service: 'photoroom' });
   } catch (e) {

@@ -31,6 +31,7 @@ export default function AutoVisuals() {
       p,
       state.brands.find((b) => b.id === p.brandId),
       source,
+      state.settings,
     )
       .then((res) => {
         if (res === 'not_configured' || res === 'unavailable') {

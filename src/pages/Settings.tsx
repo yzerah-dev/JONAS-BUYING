@@ -1,4 +1,5 @@
 import ProductLists from '../components/ProductLists';
+import { VisualPromptsCard } from '../components/VisualPrompts';
 import { useState } from 'react';
 import { CompanyStamp } from '../components/ProformaVersions';
 import { Check, Lock, RotateCcw, Users } from 'lucide-react';
@@ -191,6 +192,7 @@ export default function Settings() {
       <ZoomCard />
 
       <CompanyCard />
+      <VisualPromptsCard />
       <ProductLists />
 
       <div className="card pad mb">

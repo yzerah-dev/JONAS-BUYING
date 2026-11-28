@@ -246,6 +246,9 @@ export type Action =
   /** Espace marque : dépôt de fichiers (charte graphique, images produit, packs) et retrait */
   | { type: 'addBrandAssets'; brandId: string; kind: BrandAssetKind; files: Omit<BrandAsset, 'kind' | 'uploadedAt' | 'uploadedBy'>[] }
   | { type: 'removeBrandAsset'; brandId: string; fileId: string }
+  /** Consignes ChatGPT des visuels : générales (Paramètres) et propres à une marque */
+  | { type: 'setVisualPrompt'; kind: 'blanc' | 'ambiance' | 'mockup'; text: string }
+  | { type: 'setBrandPrompt'; brandId: string; text: string }
   /** Renomme une valeur de liste partout (liste et produits qui l'utilisent) ; vers une valeur existante : fusion */
   | { type: 'renameListValue'; key: ListKey; from: string; to: string }
   | { type: 'updateProducts'; items: { productId: string; patch: ProductPatch }[]; brands?: Brand[]; source?: 'fiche' | 'excel' }
@@ -493,6 +496,10 @@ export function isAllowed(s: State, a: Action): boolean {
       return canPackFiles(s, u, a.productId, a.kind);
     case 'addBrandAssets':
       return canBrandAssets(u) && s.brands.some((b) => b.id === a.brandId) && a.files.length > 0;
+    case 'setVisualPrompt':
+      return canEditProduct(u) && a.text.length <= 2500;
+    case 'setBrandPrompt':
+      return canBrandAssets(u) && s.brands.some((b) => b.id === a.brandId) && a.text.length <= 1500;
     case 'removeBrandAsset':
       return canBrandAssets(u) && !!s.brands.find((b) => b.id === a.brandId)?.assets?.some((x) => x.fileId === a.fileId);
     case 'removePackFile': {
@@ -2195,8 +2202,10 @@ function applyAction(s: State, a: Action): State {
       return {
         ...s,
         brands: a.brands.map((b) => {
-          const assets = b.assets ?? s.brands.find((x) => x.id === b.id)?.assets;
-          return { ...b, name: b.name.trim(), tagline: b.tagline.trim(), ...(assets ? { assets } : {}) };
+          const old = s.brands.find((x) => x.id === b.id);
+          const assets = b.assets ?? old?.assets;
+          const mockupPrompt = b.mockupPrompt ?? old?.mockupPrompt;
+          return { ...b, name: b.name.trim(), tagline: b.tagline.trim(), ...(assets ? { assets } : {}), ...(mockupPrompt ? { mockupPrompt } : {}) };
         }),
       };
     case 'addBrandAssets': {
@@ -2206,6 +2215,22 @@ function applyAction(s: State, a: Action): State {
         brands: s.brands.map((b) => (b.id === a.brandId ? { ...b, assets: [...(b.assets ?? []), ...a.files.map((f) => ({ ...f, kind: a.kind, uploadedAt: stamp, uploadedBy: me }))] } : b)),
       };
     }
+    case 'setVisualPrompt': {
+      const visualPrompts = { ...(s.settings.visualPrompts ?? {}) };
+      if (a.text.trim()) visualPrompts[a.kind] = a.text.trim();
+      else delete visualPrompts[a.kind];
+      return { ...s, settings: { ...s.settings, visualPrompts } };
+    }
+    case 'setBrandPrompt':
+      return {
+        ...s,
+        brands: s.brands.map((b) => {
+          if (b.id !== a.brandId) return b;
+          const { mockupPrompt: _old, ...rest } = b;
+          void _old;
+          return a.text.trim() ? { ...rest, mockupPrompt: a.text.trim() } : rest;
+        }),
+      };
     case 'removeBrandAsset':
       return { ...s, brands: s.brands.map((b) => (b.id === a.brandId ? { ...b, assets: (b.assets ?? []).filter((x) => x.fileId !== a.fileId) } : b)) };
     case 'setProductText':
@@ -2389,6 +2414,10 @@ function describe(s: State, a: Action): { target?: string; text: string } | null
       return { text: `Liste « ${LIST_LABELS[a.key]} » : ${a.values.length} valeur(s)` };
     case 'renameListValue':
       return { text: `${LIST_LABELS[a.key]} : « ${a.from} » renommé en « ${a.to} » (${listUsage(s, a.key, a.from)} produit(s))` };
+    case 'setVisualPrompt':
+      return { text: `Consigne ChatGPT « ${a.kind === 'blanc' ? 'Fond blanc' : a.kind === 'ambiance' ? 'Ambiance' : 'Mockup marque'} » ${a.text.trim() ? 'modifiée' : 'remise par défaut'}` };
+    case 'setBrandPrompt':
+      return { target: a.brandId, text: `${s.brands.find((b) => b.id === a.brandId)?.name} : consigne ChatGPT de la marque ${a.text.trim() ? 'modifiée' : 'retirée'}` };
     case 'addBrandAssets':
       return { target: a.brandId, text: `${s.brands.find((b) => b.id === a.brandId)?.name} · ${BRAND_ASSET_LABEL[a.kind]} : ${a.files.length} fichier(s) déposé(s)` };
     case 'removeBrandAsset': {

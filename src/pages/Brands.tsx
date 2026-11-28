@@ -8,6 +8,7 @@ import { toast } from '../components/ui-shared';
 import PhotoLightbox from '../components/PhotoLightbox';
 import { fsize, getBlob, newFileId, putBlob, saveBlob } from '../lib/files';
 import { useBlobUrl } from '../lib/blobUrl';
+import { BrandPromptCard } from '../components/VisualPrompts';
 import { fdate } from '../lib/format';
 
 const KINDS: { kind: BrandAssetKind; icon: typeof Palette; hint: string; accept?: string }[] = [
@@ -232,6 +233,7 @@ export function BrandDetail() {
         {KINDS.map((k) => (
           <Section key={k.kind} brand={brand} {...k} canEdit={canEdit} />
         ))}
+        <BrandPromptCard key={brand.id} brand={brand} />
       </div>
     </>
   );

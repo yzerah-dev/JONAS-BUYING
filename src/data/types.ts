@@ -69,6 +69,8 @@ export interface Brand {
   tagline: string; // ex. PARIS
   /** Espace de la marque : charte graphique, images produit, packs (fichiers déposés par l'équipe) */
   assets?: BrandAsset[];
+  /** Consigne ChatGPT propre à la marque, ajoutée au mockup (ton, éléments obligatoires, à éviter…) */
+  mockupPrompt?: string;
 }
 
 export type BrandAssetKind = 'charte' | 'produit' | 'pack';
@@ -643,6 +645,8 @@ export interface Settings {
   companyRev?: number;
   /** Listes déroulantes de la fiche produit (valeurs proposées) */
   lists?: Partial<Record<ListKey, string[]>>;
+  /** Consignes (prompts) de la création d'images ChatGPT, rédigées à l'avance (sinon textes par défaut) */
+  visualPrompts?: Partial<Record<'blanc' | 'ambiance' | 'mockup', string>>;
 }
 
 /** Listes de valeurs de la fiche produit, gérées dans Paramètres */

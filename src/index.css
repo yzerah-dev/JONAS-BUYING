@@ -2938,3 +2938,10 @@ tr.picked td { background: var(--green-softer); }
 .br-link { display: grid; justify-items: center; gap: 4px; text-decoration: none; color: inherit; padding: 6px 10px; border-radius: 12px; }
 .br-link:hover { background: var(--green-softer); }
 .br-link small { font-size: 11px; color: var(--green-dark); font-weight: 700; }
+/* Consignes ChatGPT des visuels automatiques */
+.vp-list { display: grid; gap: 14px; }
+.vp-field { display: grid; gap: 6px; }
+.vp-head { display: flex; align-items: center; gap: 8px; }
+.vp-text { width: 100%; min-height: 84px; resize: vertical; font: inherit; font-size: 13.5px; line-height: 1.45; padding: 10px 12px; }
+.vp-preview-btn { border: 0; background: none; padding: 2px 0; color: var(--green-dark); font: inherit; font-size: 12px; font-weight: 700; cursor: pointer; text-decoration: underline; }
+.vp-preview { white-space: pre-wrap; font-family: inherit; font-size: 12.5px; background: var(--green-softer); border: 1px solid var(--line); border-radius: 10px; padding: 10px 12px; margin: 4px 0 0; }
