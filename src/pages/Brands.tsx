@@ -222,9 +222,9 @@ export function BrandDetail() {
         <button className="btn" onClick={() => navigate('/marques')}>
           <ChevronLeft size={16} /> Marques
         </button>
-        <div className="br-title">
+        <h1 className="br-title" aria-label={`Marque ${brand.name}`}>
           <BrandLogo brand={brand} size={24} />
-        </div>
+        </h1>
         <span className="page-sub">
           {products} produit(s) · {(brand.assets ?? []).length} fichier(s) — glissez-déposez vos fichiers dans la bonne rubrique
         </span>
