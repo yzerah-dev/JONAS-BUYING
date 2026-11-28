@@ -224,8 +224,10 @@ test('noms de fichiers → produits : réf. JONAS, suffixes, EAN, réf. fourniss
 const photoCount = (page: import('@playwright/test').Page, ref: string) =>
   page.evaluate((ref) => {
     const k = Object.keys(localStorage).find((x) => x.startsWith('jonas-buying-state'))!;
-    const p = (JSON.parse(localStorage.getItem(k)!).products as { ref: string; photo?: { fileId: string }; photos?: unknown[] }[]).find((x) => x.ref === ref)!;
-    return { total: (p.photo ? 1 : 0) + (p.photos?.length ?? 0), main: p.photo?.fileId ?? '' };
+    const p = (JSON.parse(localStorage.getItem(k)!).products as { ref: string; photo?: { fileId: string; kind?: string }; photos?: { kind?: string }[] }[]).find((x) => x.ref === ref)!;
+    // Photos déposées seulement (les visuels fond blanc / ambiance créés automatiquement sont comptés à part)
+    const all = [...(p.photo ? [p.photo] : []), ...(p.photos ?? [])];
+    return { total: all.filter((x) => !x.kind).length, visuals: all.filter((x) => x.kind).length, main: p.photo?.fileId ?? '' };
   }, ref);
 
 test('galerie de la fiche produit : plusieurs photos, glisser-déposer, photo principale, suppression', async ({ page }) => {
@@ -239,7 +241,7 @@ test('galerie de la fiche produit : plusieurs photos, glisser-déposer, photo pr
     { name: 'dos.png', mimeType: 'image/png', buffer: GREY },
   ]);
   await expect(toast(page)).toContainText('2 photo(s) ajoutée(s) pour CP-T001');
-  await expect(page.locator('main .gal-thumb img')).toHaveCount(2);
+  await expect(page.locator('main .gal-thumb:not(:has(.gal-kind)) img')).toHaveCount(2);
   await expect(page.locator('main .gal-main img.product-pic')).toBeVisible();
   const first = await photoCount(page, 'CP-T001');
   expect(first.total).toBe(2);
@@ -254,7 +256,7 @@ test('galerie de la fiche produit : plusieurs photos, glisser-déposer, photo pr
   await expect(page.locator('main .gal-over')).toBeVisible();
   await page.locator('main .gal-main').dispatchEvent('drop', { dataTransfer: dt });
   await expect(toast(page)).toContainText('1 photo(s) ajoutée(s) pour CP-T001');
-  await expect(page.locator('main .gal-thumb img')).toHaveCount(3);
+  await expect(page.locator('main .gal-thumb:not(:has(.gal-kind)) img')).toHaveCount(3);
 
   // La 2e photo devient la principale
   await page.getByRole('button', { name: 'Photo 2' }).click();

@@ -11,6 +11,7 @@ import UserSwitcher from './UserSwitcher';
 import { Forbidden } from './Guard';
 import Assistant from './Assistant';
 import AutoFrench from './AutoFrench';
+import AutoVisuals from './AutoVisuals';
 import MailOutbox from './MailOutbox';
 
 // Menu principal (maquette) puis modules complémentaires
@@ -117,6 +118,7 @@ export default function Layout() {
       <main className="main" ref={mainRef}>
         {allowedHere ? <Outlet /> : <Forbidden />}
         <AutoFrench />
+        <AutoVisuals />
       </main>
       <Assistant />
       <Toaster />

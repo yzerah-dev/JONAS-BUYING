@@ -20,6 +20,7 @@ import type {
   CustomsStatus,
   Product,
   ProductPhoto,
+  ProductVisuals,
   ProductPatch,
   Proforma,
   Forwarder,
@@ -233,6 +234,8 @@ export type Action =
   | { type: 'setProductPhotos'; productId: string; photos: ProductPhoto[] }
   /** Import de photos en lot : ajoutées à la galerie de chaque produit (principale si le produit n'en a pas) */
   | { type: 'addProductPhotos'; items: { productId: string; photos: ProductPhoto[] }[] }
+  /** Visuels créés automatiquement (fond blanc + ambiance), ou échec de la création */
+  | { type: 'setVisuals'; productId: string; visuals: ProductVisuals; photos?: ProductPhoto[] }
   /** Désignation (français, courte) et description (anglais du fournisseur / français JONAS) */
   | { type: 'setProductText'; productId: string; name: string; description: { en?: string; fr?: string } }
   /** Fiches produit modifiées (formulaire ou import Excel) ; marques créées au passage */
@@ -464,6 +467,8 @@ export function isAllowed(s: State, a: Action): boolean {
       return canEditPhotos(s, u, a.productId);
     case 'addProductPhotos':
       return a.items.length > 0 && a.items.every((i) => canEditPhotos(s, u, i.productId));
+    case 'setVisuals':
+      return canEditPhotos(s, u, a.productId) && (a.photos ?? []).every((x) => !!x.kind);
     case 'setProductText':
       return !!a.name.trim() && canEditProduct(u) && s.products.some((p) => p.id === a.productId);
     case 'updateProducts':
@@ -1042,9 +1047,10 @@ function withMaterialized(products: Product[], mat: { created: Product[]; photos
     const photo = !p.photo && mat.photos.get(p.id);
     const pa = mat.prices.get(p.id);
     if (!photo && !pa) return p;
-    return { ...p, ...(photo ? { photo } : {}), ...(pa ? { paSupplier: pa, pa: Math.round(pa.price * mat.fx * 100) / 100 } : {}) };
+    const next = { ...p, ...(photo ? { photo } : {}), ...(pa ? { paSupplier: pa, pa: Math.round(pa.price * mat.fx * 100) / 100 } : {}) };
+    return photo ? withVisualsDue(next) : next;
   });
-  return [...out, ...mat.created];
+  return [...out, ...mat.created.map(withVisualsDue)];
 }
 
 /**
@@ -2183,6 +2189,18 @@ function applyAction(s: State, a: Action): State {
         const fr = a.description.fr?.trim();
         return { ...p, name: a.name.trim(), description: en || fr ? { ...(en ? { en } : {}), ...(fr ? { fr } : {}) } : undefined };
       });
+    case 'setVisuals':
+      return mapP(s, a.productId, (p) => {
+        // La photo principale a changé entre-temps : on ignore ce résultat (une nouvelle création suivra)
+        if (p.visuals?.source && p.visuals.source !== a.visuals.source) return p;
+        const kinds = new Set((a.photos ?? []).map((x) => x.kind));
+        // Les nouveaux visuels remplacent les anciens du même type, à la fin de la galerie (après les photos déposées)
+        const rest = allPhotos(p).filter((x) => !(x.kind && kinds.has(x.kind)));
+        const list = [...rest, ...(a.photos ?? [])];
+        const seen = new Set<string>();
+        const uniq = list.filter((x) => !seen.has(x.fileId) && seen.add(x.fileId));
+        return { ...p, photo: uniq[0], photos: uniq.length > 1 ? uniq.slice(1) : undefined, visuals: a.visuals };
+      });
     case 'addProductPhotos': {
       const add = new Map(a.items.map((i) => [i.productId, i.photos]));
       return { ...s, products: s.products.map((p) => (add.has(p.id) ? withPhotos(p, [...allPhotos(p), ...add.get(p.id)!]) : p)) };
@@ -2334,6 +2352,12 @@ function describe(s: State, a: Action): { target?: string; text: string } | null
       return { target: a.productId, text: a.photo ? 'Photo du produit ajoutée' : 'Photo du produit retirée' };
     case 'setProductPhotos':
       return { target: a.productId, text: `Photos du produit : ${a.photos.length}` };
+    case 'setVisuals':
+      return a.visuals.status === 'done'
+        ? { target: a.productId, text: `Visuels créés automatiquement : fond blanc et ambiance${a.visuals.demo ? ' (aperçu démo)' : ''}` }
+        : a.visuals.status === 'failed'
+          ? { target: a.productId, text: `Création des visuels impossible${a.visuals.error ? ` : ${a.visuals.error}` : ''}` }
+          : null;
     case 'setProductText':
       return { target: a.productId, text: `Désignation et description mises à jour : ${a.name.trim()}` };
     case 'setList':
@@ -2833,7 +2857,16 @@ export const allPhotos = (p: Pick<Product, 'photo' | 'photos'>): ProductPhoto[] 
 function withPhotos(p: Product, list: ProductPhoto[]): Product {
   const seen = new Set<string>();
   const uniq = list.filter((x) => !seen.has(x.fileId) && seen.add(x.fileId));
-  return { ...p, photo: uniq[0], photos: uniq.length > 1 ? uniq.slice(1) : undefined };
+  return withVisualsDue({ ...p, photo: uniq[0], photos: uniq.length > 1 ? uniq.slice(1) : undefined });
+}
+/**
+ * Nouvelle photo principale (déposée, pas un visuel créé) : les visuels fond blanc + ambiance sont à créer,
+ * automatiquement (AutoVisuals). Les produits dont la photo ne change pas ne sont pas concernés.
+ */
+export function withVisualsDue(p: Product): Product {
+  const main = p.photo;
+  if (!main || main.kind || p.visuals?.source === main.fileId) return p;
+  return { ...p, visuals: { source: main.fileId, status: 'pending' } };
 }
 /** Photos d'un produit : équipe JONAS (hors finance et transitaires) ; un fournisseur pour ses produits */
 function canEditPhotos(s: State, u: User, productId: string) {

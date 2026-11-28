@@ -40,6 +40,19 @@ export interface Supplier {
 export interface ProductPhoto {
   fileId: string;
   mime: string;
+  /** Visuel créé automatiquement à partir de la photo principale : fond blanc ou image d'ambiance */
+  kind?: 'blanc' | 'ambiance';
+}
+
+/** Création automatique des visuels (fond blanc + ambiance) à partir de la photo principale */
+export interface ProductVisuals {
+  /** Photo d'origine (photo principale au moment de la demande) */
+  source: string;
+  status: 'pending' | 'done' | 'failed';
+  at?: string;
+  /** Démo : aperçu dessiné dans le navigateur (pas le service de création d'images) */
+  demo?: boolean;
+  error?: string;
 }
 
 export interface SupplierTerms {
@@ -167,6 +180,8 @@ export interface Product {
   emoji: string;
   /** Photo principale du produit (stockage des fichiers) ; à défaut, le pictogramme */
   photo?: ProductPhoto;
+  /** Visuels créés automatiquement (fond blanc, ambiance) : état de la création */
+  visuals?: ProductVisuals;
   /** Autres photos (galerie : dos, détail, packaging…) */
   photos?: ProductPhoto[];
   /** Prix d'achat dans la devise du fournisseur, tel que sur la proforma (jamais converti) */

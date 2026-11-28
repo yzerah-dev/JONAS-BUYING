@@ -11,9 +11,11 @@ import PhotoLightbox from './PhotoLightbox';
 
 function Thumb({ photo, alt, active, onClick }: { photo: ProductPhoto; alt: string; active: boolean; onClick: () => void }) {
   const url = useBlobUrl(photo.fileId);
+  const { t } = useT();
   return (
-    <button type="button" className={`gal-thumb ${active ? 'active' : ''}`} onClick={onClick} aria-label={alt} aria-pressed={active}>
+    <button type="button" className={`gal-thumb ${active ? 'active' : ''}`} onClick={onClick} aria-label={photo.kind ? `${alt} · ${t(`ph.kind.${photo.kind}`)}` : alt} aria-pressed={active}>
       {url && <img src={url} alt="" />}
+      {photo.kind && <span className={`gal-kind ${photo.kind}`}>{t(`ph.kind.${photo.kind}`)}</span>}
     </button>
   );
 }
@@ -62,6 +64,7 @@ export default function ProductGallery({ product }: { product: Product }) {
         {url ? <img className="product-pic" src={url} alt={product.name} /> : <span className="gal-emoji">{product.emoji}</span>}
         {over && <div className="gal-over">{t('ph.dropHere')}</div>}
         {idx === 0 && photos.length > 1 && <span className="gal-badge">{t('ph.main')}</span>}
+        {cur?.kind && <span className={`gal-badge gal-kind-big ${cur.kind}`}>{t(`ph.kind.${cur.kind}`)}</span>}
       </div>
       {(photos.length > 1 || canEdit) && (
         <div className="gal-strip">
@@ -117,6 +120,17 @@ export default function ProductGallery({ product }: { product: Product }) {
         </div>
       )}
       {canEdit && !photos.length && <small className="muted">{t('ph.dropHint')}</small>}
+      {product.visuals && product.photo && (
+        <small className={`gal-vis ${product.visuals.status}`} role="status">
+          {product.visuals.status === 'pending'
+            ? t('ph.vis.pending')
+            : product.visuals.status === 'failed'
+              ? t('ph.vis.failed', { e: product.visuals.error ?? '' })
+              : product.visuals.demo
+                ? t('ph.vis.demo')
+                : t('ph.vis.done')}
+        </small>
+      )}
       {zoom && photos.length > 0 && <PhotoLightbox photos={photos} index={idx} alt={`${product.ref} · ${product.name}`} onIndex={setSel} onClose={() => setZoom(false)} />}
     </div>
   );

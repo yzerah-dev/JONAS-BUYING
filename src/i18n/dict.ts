@@ -825,6 +825,12 @@ export const fr = {
   'q.rfq.sub': 'Demandes de prix de JONAS : donnez votre prix, répondez aux contre-offres',
   'q.tab.nego': 'En négociation ({n})',
   'q.tab.answered': 'Prix envoyés ({n})',
+  'ph.kind.blanc': 'Fond blanc',
+  'ph.kind.ambiance': 'Ambiance',
+  'ph.vis.pending': 'Création automatique des visuels fond blanc et ambiance…',
+  'ph.vis.failed': 'Visuels non créés : {e}',
+  'ph.vis.demo': 'Visuels fond blanc et ambiance créés automatiquement (aperçu démo)',
+  'ph.vis.done': 'Visuels fond blanc et ambiance créés automatiquement',
 };
 
 export type Key = keyof typeof fr;
@@ -1631,6 +1637,12 @@ export const en: Record<Key, string> = {
   'q.rfq.sub': 'Price requests from JONAS: give your price, answer counter-offers',
   'q.tab.nego': 'Negotiating ({n})',
   'q.tab.answered': 'Prices sent ({n})',
+  'ph.kind.blanc': 'White background',
+  'ph.kind.ambiance': 'Lifestyle',
+  'ph.vis.pending': 'Creating white-background and lifestyle visuals automatically…',
+  'ph.vis.failed': 'Visuals not created: {e}',
+  'ph.vis.demo': 'White-background and lifestyle visuals created automatically (demo preview)',
+  'ph.vis.done': 'White-background and lifestyle visuals created automatically',
 };
 
 /**

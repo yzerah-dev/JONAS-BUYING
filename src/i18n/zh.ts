@@ -792,6 +792,12 @@ export const zh: Record<Key, string> = {
   'q.rfq.sub': 'JONAS 的询价：填写价格、回复还价',
   'q.tab.nego': '议价中（{n}）',
   'q.tab.answered': '已报价（{n}）',
+  'ph.kind.blanc': '白底图',
+  'ph.kind.ambiance': '场景图',
+  'ph.vis.pending': '正在自动生成白底图和场景图…',
+  'ph.vis.failed': '未能生成图片：{e}',
+  'ph.vis.demo': '已自动生成白底图和场景图（演示预览）',
+  'ph.vis.done': '已自动生成白底图和场景图',
 };
 
 /** Valeurs issues des données (français) traduites en chinois */
