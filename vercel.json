@@ -20,7 +20,7 @@
       "maxDuration": 60
     },
     "api/visuels.ts": {
-      "maxDuration": 120
+      "maxDuration": 300
     }
   }
 }

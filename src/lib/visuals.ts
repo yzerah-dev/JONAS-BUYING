@@ -1,5 +1,5 @@
 // Visuels produit automatiques : fond blanc + ambiance, à partir de la photo principale.
-// Plateforme : fonction serveur /api/visuels (Photoroom, clé côté Vercel).
+// Plateforme : fonction serveur /api/visuels (OpenAI — création d’images de ChatGPT — ou Photoroom, clé côté Vercel).
 // Démo (sans serveur) : aperçu dessiné dans le navigateur, pour voir le fonctionnement.
 import { remoteEnabled } from '../data/remote';
 import { supabase } from '../data/supabaseSync';
