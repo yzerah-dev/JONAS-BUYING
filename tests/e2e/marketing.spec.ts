@@ -41,7 +41,7 @@ test('onglet Marketing : conseil coloris affiché, assortiment envoyé au fourni
   await page.reload();
   await loginAs(page, 'David');
   await go(page, 'produits/CP-T001');
-  await page.getByRole('button', { name: 'Marketing' }).click();
+  await page.getByRole('button', { name: 'Marketing', exact: true }).click();
   const card = page.locator('.mk');
   await expect(card).toContainText('Directeur marketing · CAMILLE');
   await expect(card.locator('.mk-color')).toHaveCount(3);
@@ -115,7 +115,7 @@ test('images de chaque coloris créées automatiquement après le conseil, joint
     localStorage.setItem(k, JSON.stringify(s));
   });
   await page.reload();
-  await page.getByRole('button', { name: 'Marketing' }).click();
+  await page.getByRole('button', { name: 'Marketing', exact: true }).click();
   const card = page.locator('.mk');
   await expect(card.locator('.mk-img img')).toHaveCount(3);
   await expect(card.locator('.mk-status')).toContainText('aperçu démo');
