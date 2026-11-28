@@ -1,5 +1,5 @@
-// Visuels produit automatiques : fond blanc + ambiance + rendu 3D du produit dans son pack (selon la marque),
-// à partir de la photo principale.
+// Visuels produit automatiques, à partir de la photo principale : fond blanc, ambiance, et mockup du produit
+// habillé dans la charte graphique de sa marque (ChatGPT, d'après la charte et les packs de l'espace marque).
 // Plateforme : fonction serveur /api/visuels (OpenAI — création d’images de ChatGPT — ou Photoroom, clé côté Vercel).
 // Démo (sans serveur) : aperçu dessiné dans le navigateur, pour voir le fonctionnement.
 import { remoteEnabled } from '../data/remote';
@@ -128,9 +128,10 @@ async function demoVisuals(blob: Blob): Promise<{ white: Blob; mood: Blob }> {
   return { white: await canvasBlob(w), mood: await canvasBlob(m) };
 }
 
-/** Aperçu démo du rendu 3D : boîte en perspective aux couleurs du produit, photo en façade, marque sur le dessus */
-async function demo3d(blob: Blob, brand: string, packType: string): Promise<Blob> {
+/** Aperçu démo du mockup : boîte en perspective aux couleurs de la marque (sinon du produit), photo en façade, nom de la marque */
+async function demoMockup(blob: Blob, brand: string, packType: string, brandImage?: Blob): Promise<Blob> {
   const bmp = await createImageBitmap(blob);
+  const tone = brandImage ? await createImageBitmap(brandImage).catch(() => bmp) : bmp;
   const S = 1200;
   const c = document.createElement('canvas');
   c.width = S;
@@ -141,7 +142,7 @@ async function demo3d(blob: Blob, brand: string, packType: string): Promise<Blob
   bg.addColorStop(1, '#e6eae9');
   ctx.fillStyle = bg;
   ctx.fillRect(0, 0, S, S);
-  const [r, g, b] = averageColor(bmp);
+  const [r, g, b] = averageColor(tone);
   const col = (k: number) => `rgb(${Math.round(r * k)}, ${Math.round(g * k)}, ${Math.round(b * k)})`;
   // Boîte : face avant (photo), côté droit et dessus en perspective
   const W = 520;
@@ -203,20 +204,32 @@ async function demo3d(blob: Blob, brand: string, packType: string): Promise<Blob
 
 const IMG = /^image\/(png|jpe?g|webp)$/;
 
+const PDF = (t: string, name: string) => t === 'application/pdf' || /\.(pdf|ai)$/i.test(name);
+
 /**
- * Références pour le rendu 3D : le pack du produit (dernière version déposée par le designer), puis les packs et la
- * charte de la marque (images seulement ; les PDF / AI ne sont pas lus par le service d'images) — 4 au plus.
+ * Références du mockup, dans l'ordre : la charte graphique de la marque (images, et pages des PDF / AI convertis en
+ * images), puis les packs de référence de la marque — 6 images au plus, réduites.
  */
-function references(p: Product, brand?: Brand) {
-  const packs = (p.pack.files ?? []).filter((f) => f.kind === 'pack' && IMG.test(f.type));
-  const last = Math.max(0, ...packs.map((f) => f.version ?? 1));
-  const own = packs.filter((f) => (f.version ?? 1) === last).map((f) => f.id);
+async function brandReferences(brand?: Brand): Promise<{ data: string; type: string }[]> {
   const assets = brand?.assets ?? [];
-  const ofKind = (k: string) => assets.filter((a) => a.kind === k && IMG.test(a.type)).map((a) => a.fileId);
-  return [...own, ...ofKind('pack'), ...ofKind('charte')].slice(0, 4);
+  const out: { data: string; type: string }[] = [];
+  const add = async (a: (typeof assets)[number]) => {
+    if (out.length >= 6) return;
+    const blob = await getBlob(a.fileId).catch(() => undefined);
+    if (!blob) return;
+    if (IMG.test(a.type)) out.push(await sourceJpeg(blob, 1024));
+    else if (PDF(a.type, a.name)) {
+      const { pdfPageImages } = await import('./proformaExtract');
+      const pages = await pdfPageImages(await blob.arrayBuffer(), 3, 1024).catch(() => []);
+      out.push(...pages.slice(0, 6 - out.length));
+    }
+  };
+  for (const a of assets.filter((x) => x.kind === 'charte')) await add(a).catch(() => undefined);
+  for (const a of assets.filter((x) => x.kind === 'pack')) await add(a).catch(() => undefined);
+  return out;
 }
 
-/** Crée les visuels d'un produit (fond blanc, ambiance, rendu 3D avec pack) et les range dans l'espace de son fournisseur */
+/** Crée les visuels d'un produit (fond blanc, ambiance, mockup dans la charte de sa marque) et les range dans l'espace de son fournisseur */
 export async function createVisuals(p: Product, brand?: Brand, sourceId?: string): Promise<VisualsResult> {
   const src = sourceId ? { fileId: sourceId } : p.photo;
   if (!src) return { error: 'pas de photo' };
@@ -224,7 +237,7 @@ export async function createVisuals(p: Product, brand?: Brand, sourceId?: string
   if (!blob) return { error: 'photo introuvable' };
   let white: Blob;
   let mood: Blob;
-  let render3d: Blob | undefined;
+  let mockup: Blob | undefined;
   let demo = false;
   const brandName = brand?.name ?? '';
   if (remoteEnabled()) {
@@ -240,25 +253,21 @@ export async function createVisuals(p: Product, brand?: Brand, sourceId?: string
         rayon: p.rayon,
         brand: brandName,
         packType: p.pack.type,
-        refs: (
-          await Promise.all(
-            references(p, brand).map(async (id) => {
-              const b = await getBlob(id).catch(() => undefined);
-              return b ? sourceJpeg(b, 1024).catch(() => null) : null;
-            }),
-          )
-        ).filter(Boolean),
+        refs: brand ? await brandReferences(brand) : [],
       }),
     });
     if (r.status === 503 || r.status === 404) return 'not_configured';
     if (!r.ok) return { error: `service indisponible (${r.status})` };
-    const j = (await r.json()) as { white: { data: string; type: string }; mood: { data: string; type: string }; render3d?: { data: string; type: string } };
+    const j = (await r.json()) as { white: { data: string; type: string }; mood: { data: string; type: string }; mockup?: { data: string; type: string } };
     white = fromBase64(j.white.data, j.white.type);
     mood = fromBase64(j.mood.data, j.mood.type);
-    if (j.render3d) render3d = fromBase64(j.render3d.data, j.render3d.type);
+    if (j.mockup) mockup = fromBase64(j.mockup.data, j.mockup.type);
   } else {
     ({ white, mood } = await demoVisuals(blob));
-    render3d = await demo3d(blob, brandName || p.name, p.pack.type);
+    if (brand) {
+      const img = (brand.assets ?? []).find((a) => a.kind === 'charte' && IMG.test(a.type)) ?? (brand.assets ?? []).find((a) => IMG.test(a.type));
+      mockup = await demoMockup(blob, brandName, p.pack.type, img ? await getBlob(img.fileId).catch(() => undefined) : undefined);
+    }
     demo = true;
   }
   const scope = supplierScope(p.supplierId);
@@ -270,10 +279,10 @@ export async function createVisuals(p: Product, brand?: Brand, sourceId?: string
     { fileId: wId, mime: white.type || 'image/jpeg', kind: 'blanc' },
     { fileId: mId, mime: mood.type || 'image/jpeg', kind: 'ambiance' },
   ];
-  if (render3d) {
-    const tId = newFileId(scope, 'visuel-3d-pack', 2);
-    await putBlob(tId, render3d);
-    photos.push({ fileId: tId, mime: render3d.type || 'image/jpeg', kind: '3d' });
+  if (mockup) {
+    const tId = newFileId(scope, 'visuel-mockup-marque', 2);
+    await putBlob(tId, mockup);
+    photos.push({ fileId: tId, mime: mockup.type || 'image/jpeg', kind: 'mockup' });
   }
   return { demo, photos };
 }

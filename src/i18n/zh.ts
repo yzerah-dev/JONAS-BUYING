@@ -794,11 +794,11 @@ export const zh: Record<Key, string> = {
   'q.tab.answered': '已报价（{n}）',
   'ph.kind.blanc': '白底图',
   'ph.kind.ambiance': '场景图',
-  'ph.vis.pending': '正在自动生成白底图、场景图和带包装的 3D 效果图…',
+  'ph.vis.pending': '正在自动生成白底图、场景图和按品牌规范的样机图…',
   'ph.vis.failed': '未能生成图片：{e}',
-  'ph.vis.demo': '已自动生成白底图、场景图和 3D 效果图（演示预览）',
-  'ph.vis.done': '已自动生成白底图、场景图和 3D 效果图',
-  'ph.kind.3d': '3D 效果图',
+  'ph.vis.demo': '已自动生成白底图、场景图和品牌样机图（演示预览）',
+  'ph.vis.done': '已自动生成白底图、场景图和品牌样机图',
+  'ph.kind.mockup': '品牌样机图',
   'ph.vis.redo': '重新生成',
 };
 

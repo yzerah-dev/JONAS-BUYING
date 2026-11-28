@@ -3,11 +3,11 @@
 //  - « ambiance » : le même produit (inchangé) placé dans une scène générée selon son rayon.
 // Services (le premier dont la clé est présente dans les variables d'environnement Vercel, jamais dans le navigateur) :
 //  1. OpenAI (création d'images de ChatGPT, modifications d'image) : OPENAI_API_KEY — fond blanc, ambiance,
-//     et rendu 3D du produit dans son pack selon la marque (références : pack du produit, packs et charte de la marque)
+//     et mockup du produit habillé dans la charte graphique de sa marque (références : charte et packs de l'espace marque)
 //     — modèle OPENAI_IMAGE_MODEL (défaut gpt-image-1), qualité OPENAI_IMAGE_QUALITY (low | medium | high, défaut medium) ;
 //     fidélité à la photo d'origine au maximum, consigne de ne rien changer au produit (forme, couleurs, logo, texte).
 //  2. Photoroom (API Image Editing v2) : PHOTOROOM_API_KEY — garde le produit tel quel, ne génère que le décor
-//     (fond blanc et ambiance seulement : pas de rendu 3D).
+//     (fond blanc et ambiance seulement : pas de mockup de marque).
 // Réservée aux utilisateurs connectés à JONAS BUYING (jeton Supabase vérifié).
 
 const SUPABASE_URL = process.env.SUPABASE_URL ?? process.env.VITE_SUPABASE_URL ?? 'https://ulwsixiywyikyjanbidk.supabase.co';
@@ -98,31 +98,33 @@ export async function POST(request: Request): Promise<Response> {
   const rayon = String(body?.rayon ?? '');
   const brand = String(body?.brand ?? '').slice(0, 60);
   const packType = String(body?.packType ?? '').slice(0, 60);
-  // Références du rendu 3D : pack du produit, packs et charte de la marque (4 au plus, images JPEG réduites)
+  // Références du mockup : charte graphique de la marque (images, pages des PDF), puis ses packs (6 au plus, JPEG réduits)
   const refs = (Array.isArray(body?.refs) ? body.refs : [])
     .filter((r) => typeof r?.data === 'string' && (r.data as string).length < 1_500_000 && /^image\/(jpeg|png|webp)$/.test(String(r.type)))
-    .slice(0, 4)
+    .slice(0, 6)
     .map((r) => new Blob([Buffer.from(r.data as string, 'base64')], { type: String(r.type) }));
 
   try {
     if (openai) {
-      const pack3d = [
-        `Photorealistic 3D product render: the product from the first image presented in its retail packaging${packType && !/d[ée]finir/i.test(packType) ? ` (${packType})` : ''}${brand ? ` for the brand ${brand}` : ''}.`,
+      const pack = packType && !/d[ée]finir/i.test(packType) ? packType : 'retail packaging adapted to the product';
+      const mockupPrompt = [
+        `Create a photorealistic packaging mockup for the product shown in the first image${brand ? `, designed in the visual identity of the brand ${brand}` : ''}.`,
         refs.length
-          ? 'The other images are references: the product packaging artwork and/or the brand guidelines. Reproduce the packaging design, logo, colours and typography from them faithfully.'
-          : `Design a clean, premium packaging in a style consistent with the product${brand ? ` and the brand name ${brand}` : ''}.`,
-        'Three-quarter view, the product shown next to (or visible through) its pack, soft studio lighting, subtle reflection, light grey seamless background, high-end e-commerce render.',
+          ? `The other images are the brand guidelines (logo, colour palette, typography, graphic elements) and examples of the brand's existing packaging. Apply them faithfully: use the brand logo exactly as shown, the brand colours, fonts and graphic style, so the pack looks like an official product of this brand.`
+          : `Use a clean, premium design consistent with the brand name ${brand}.`,
+        `Packaging type: ${pack}. Product name on the pack: ${name.slice(0, 60)}.`,
+        'Show the finished pack with the product, three-quarter view, soft studio lighting, light neutral background, high-end e-commerce mockup. Do not invent another brand, logo or slogan.',
       ].join(' ');
-      const [white, mood, render3d] = await Promise.all([
+      const [white, mood, mockup] = await Promise.all([
         openaiEdit(
           openai,
           [image],
           `E-commerce packshot of ${name.slice(0, 80)}: the product alone, centred on a pure white (#FFFFFF) seamless background, soft natural shadow under it, studio lighting, the whole product visible with margins.`,
         ),
         openaiEdit(openai, [image], scene(rayon, name)),
-        openaiEdit(openai, [image, ...refs], pack3d),
+        brand ? openaiEdit(openai, [image, ...refs], mockupPrompt) : Promise.resolve(undefined),
       ]);
-      return Response.json({ white, mood, render3d, service: 'openai' });
+      return Response.json({ white, mood, ...(mockup ? { mockup } : {}), service: 'openai' });
     }
     const common = { outputSize: '1200x1200', padding: '0.12', 'export.format': 'jpg' };
     const [white, mood] = await Promise.all([

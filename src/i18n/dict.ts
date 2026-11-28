@@ -827,11 +827,11 @@ export const fr = {
   'q.tab.answered': 'Prix envoyés ({n})',
   'ph.kind.blanc': 'Fond blanc',
   'ph.kind.ambiance': 'Ambiance',
-  'ph.vis.pending': 'Création automatique des visuels : fond blanc, ambiance, rendu 3D avec pack…',
+  'ph.vis.pending': 'Création automatique des visuels : fond blanc, ambiance, mockup dans la charte de la marque…',
   'ph.vis.failed': 'Visuels non créés : {e}',
-  'ph.vis.demo': 'Visuels fond blanc, ambiance et rendu 3D créés automatiquement (aperçu démo)',
-  'ph.vis.done': 'Visuels fond blanc, ambiance et rendu 3D créés automatiquement',
-  'ph.kind.3d': 'Rendu 3D',
+  'ph.vis.demo': 'Visuels fond blanc, ambiance et mockup marque créés automatiquement (aperçu démo)',
+  'ph.vis.done': 'Visuels fond blanc, ambiance et mockup marque créés automatiquement',
+  'ph.kind.mockup': 'Mockup marque',
   'ph.vis.redo': 'Recréer les visuels',
 };
 
@@ -1641,11 +1641,11 @@ export const en: Record<Key, string> = {
   'q.tab.answered': 'Prices sent ({n})',
   'ph.kind.blanc': 'White background',
   'ph.kind.ambiance': 'Lifestyle',
-  'ph.vis.pending': 'Creating visuals automatically: white background, lifestyle, 3D render with pack…',
+  'ph.vis.pending': 'Creating visuals automatically: white background, lifestyle, mockup in the brand guidelines…',
   'ph.vis.failed': 'Visuals not created: {e}',
-  'ph.vis.demo': 'White-background, lifestyle and 3D visuals created automatically (demo preview)',
-  'ph.vis.done': 'White-background, lifestyle and 3D visuals created automatically',
-  'ph.kind.3d': '3D render',
+  'ph.vis.demo': 'White-background, lifestyle and brand mockup visuals created automatically (demo preview)',
+  'ph.vis.done': 'White-background, lifestyle and brand mockup visuals created automatically',
+  'ph.kind.mockup': 'Brand mockup',
   'ph.vis.redo': 'Recreate visuals',
 };
 

@@ -36,7 +36,7 @@ test('nouvelle photo : fond blanc + ambiance créés automatiquement ; recréés
   await page.getByLabel('Ajouter des photos CP-T001').setInputFiles({ name: 'face.png', mimeType: 'image/png', buffer: PNG([230, 80, 140]) });
   await expect(toast(page)).toContainText('1 photo(s) ajoutée(s)');
   // Sans clic : les deux visuels arrivent dans la galerie
-  await expect(page.locator('main .gal-kind')).toHaveText(['Fond blanc', 'Ambiance', 'Rendu 3D']);
+  await expect(page.locator('main .gal-kind')).toHaveText(['Fond blanc', 'Ambiance', 'Mockup marque']);
   await expect(page.locator('main .gal-vis')).toContainText('créés automatiquement (aperçu démo)');
   await expect(page.getByRole('button', { name: /Photo 2 · Fond blanc/ })).toBeVisible();
 
