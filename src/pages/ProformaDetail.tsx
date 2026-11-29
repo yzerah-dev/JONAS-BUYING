@@ -68,7 +68,7 @@ import { LineDuplicateButton } from '../components/DuplicateProduct';
 import LoadingPlanButtons from '../components/LoadingPlanButtons';
 import { BookingRequestButton } from '../components/BookingDialog';
 import BookingReview, { LastRejection } from '../components/BookingReview';
-import ProformaVersions, { SignDialog } from '../components/ProformaVersions';
+import ProformaVersions, { AskedBanner, AskNewProformaButton, SignDialog } from '../components/ProformaVersions';
 import ShipmentsPanel from '../components/Shipments';
 import { TODAY, addDays, dec, diffDays, fdate, initials, m3, money, num, weekLabel, weekStart } from '../lib/format';
 import { useT, type I18n } from '../i18n/context';
@@ -140,9 +140,11 @@ export default function ProformaDetail() {
         </button>
         <BookingRequestButton pf={pf} />
         {pf.booking && <BookingState pf={pf} />}
+        <AskNewProformaButton pf={pf} />
         <SignButton pf={pf} />
         <ProformaCancelButtons pf={pf} />
       </div>
+      <AskedBanner pf={pf} />
 
       <div className="row wrap gap-lg" style={{ alignItems: 'stretch' }}>
         <div className="card pad row pfd-sup" style={{ gap: 14 }}>
@@ -357,6 +359,7 @@ function ProductsTab({ pf, state, mode }: { pf: Proforma; state: State; mode: 'g
         ]}
       />
       <AddProformaLines pf={pf} />
+      <AskNewProformaButton pf={pf} />
       {canAssign && rows.length > 0 && (
         <label className="row small" style={{ gap: 6, marginLeft: 'auto', cursor: 'pointer' }}>
           <input

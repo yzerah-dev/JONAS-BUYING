@@ -8,6 +8,7 @@ import { purchaseOrderPdf, versionFileName, versionPdf } from '../lib/proformaPd
 import { addDays, diffDays, fdate, weekLabel, TODAY } from '../lib/format';
 import { useT } from '../i18n';
 import { toast } from './ui-shared';
+import { Dialog } from './QuoteDialogs';
 import FileDrop from './FileDrop';
 import LinesEditor from './LinesEditor';
 import { fromExtraction, toImport, withLinePhotos, type EditLine } from '../lib/editLines';
@@ -52,15 +53,7 @@ export default function ProformaVersions({ pf }: { pf: Proforma }) {
   const canRefuse = auth.allowed({ type: 'refuseProformaVersion', id: pf.id, reason: 'x' });
   const canUpload = auth.allowed({ type: 'uploadProforma', id: pf.id, fileId: '', name: '', size: 0, mime: '', reason: signed ? 'x' : undefined });
   const canAskNew = !supplierSide && auth.allowed({ type: 'askNewProforma', id: pf.id, reason: 'x' });
-  const [asking, setAsking] = useState(false);
-  const [askReason, setAskReason] = useState('');
-  const asked = pf.newProformaAsked;
   const [uploadOpen, setUploadOpen] = useState(!signed && !pending);
-  const downloadPo = async () => {
-    const name = `${pf.poNumber || pf.id}_bon-de-commande-mis-a-jour.pdf`;
-    const r = await saveBlob(await purchaseOrderPdf(pf, { supplier: byId(state.suppliers, pf.supplierId), products: state.products, company: state.settings.company }), name);
-    if (r === 'saved' || r === 'zipped') toast(t('pv.downloaded', { file: name }));
-  };
   // Glisser un fichier au-dessus de la carte ouvre la zone de dépôt
   const dragProps = canUpload
     ? {
@@ -89,55 +82,12 @@ export default function ProformaVersions({ pf }: { pf: Proforma }) {
         <FileText size={18} /> {t('pv.title')}
       </div>
       {pf.order && <OrderBox pf={pf} supplierSide={!!supplierSide} waiting={versions.length === 0} />}
-      {asked && (
-        <div className="pv-alert pv-asked" role="status">
-          <RefreshCw size={18} />
-          <span className="grow">
-            {supplierSide
-              ? t('pv.askedSup', { date: fmt.fdate(asked.at.slice(0, 10)), reason: asked.reason })
-              : t('pv.askedJonas', { date: fmt.fdate(asked.at.slice(0, 10)), by: asked.by, reason: asked.reason })}
-          </span>
-          <button type="button" className="btn sm" onClick={downloadPo}>
-            <Download size={14} /> {t('pv.downloadPo')}
-          </button>
-        </div>
-      )}
-      {canAskNew && !asking && (
+      {/* Côté JONAS, le bandeau est en haut de la proforma */}
+      {supplierSide && <AskedBanner pf={pf} />}
+      {canAskNew && (
         <div className="row" style={{ justifyContent: 'flex-end', marginBottom: 8 }}>
-          <button type="button" className="btn sm" onClick={() => setAsking(true)}>
-            <RefreshCw size={14} /> {t('pv.askNew')}
-          </button>
+          <AskNewProformaButton pf={pf} />
         </div>
-      )}
-      {asking && (
-        <form
-          className="pv-form"
-          aria-label={t('pv.askNew')}
-          onSubmit={(e) => {
-            e.preventDefault();
-            if (!askReason.trim()) return toast(t('pv.askNewReason'));
-            dispatch({ type: 'askNewProforma', id: pf.id, reason: askReason.trim() });
-            toast(t('pv.askNewToast'));
-            setAsking(false);
-            setAskReason('');
-          }}
-        >
-          <p className="small muted" style={{ margin: 0 }}>
-            {t('pv.askNewHint')}
-          </p>
-          <label htmlFor={`pv-ask-${pf.id}`}>
-            {t('pv.askNewReason')}
-            <textarea id={`pv-ask-${pf.id}`} className="input" rows={3} autoFocus placeholder={t('pv.askNewPh')} value={askReason} onChange={(e) => setAskReason(e.target.value)} />
-          </label>
-          <div className="row" style={{ gap: 8, justifyContent: 'flex-end' }}>
-            <button type="button" className="btn sm" onClick={() => setAsking(false)}>
-              {t('pv.cancel')}
-            </button>
-            <button type="submit" className="btn sm primary" disabled={!askReason.trim()}>
-              <RefreshCw size={14} /> {t('pv.askNewSend')}
-            </button>
-          </div>
-        </form>
       )}
       {pending && (
         <div className="pv-alert">
@@ -455,6 +405,92 @@ function OrderBox({ pf, supplierSide, waiting }: { pf: Proforma; supplierSide: b
           <Download size={13} /> {o.file.name}
         </button>
       )}
+    </div>
+  );
+}
+
+/**
+ * « Demander une nouvelle proforma » (commande modifiée avant la signature) : bouton + fenêtre.
+ * Affiché en haut de la proforma, à côté de « Ajouter des produits » et dans l'onglet Documents.
+ */
+export function AskNewProformaButton({ pf, primary }: { pf: Proforma; primary?: boolean }) {
+  const { state, dispatch } = useStore();
+  const auth = useAuth();
+  const { t } = useT();
+  const [open, setOpen] = useState(false);
+  const [reason, setReason] = useState('');
+  if (ROLE_DEFS[currentUser(state).role].portal || !auth.allowed({ type: 'askNewProforma', id: pf.id, reason: 'x' })) return null;
+  const close = () => {
+    setOpen(false);
+    setReason('');
+  };
+  return (
+    <>
+      <button type="button" className={`btn${primary ? ' primary' : ''}`} onClick={() => setOpen(true)} title={t('pv.askNewHint')}>
+        <RefreshCw size={16} /> {t('pv.askNew')}
+      </button>
+      {open && (
+        <Dialog
+          title={t('pv.askNew')}
+          sub={`${pf.id}${pf.title ? ` · ${pf.title}` : ''}`}
+          onClose={close}
+          foot={
+            <>
+              <span />
+              <button type="button" className="btn ghost" onClick={close}>
+                {t('pv.cancel')}
+              </button>
+              <button
+                type="button"
+                className="btn primary"
+                disabled={!reason.trim()}
+                onClick={() => {
+                  dispatch({ type: 'askNewProforma', id: pf.id, reason: reason.trim() });
+                  toast(t('pv.askNewToast'));
+                  close();
+                }}
+              >
+                <RefreshCw size={16} /> {t('pv.askNewSend')}
+              </button>
+            </>
+          }
+        >
+          <p className="small muted bk-wide" style={{ margin: 0 }}>
+            {t('pv.askNewHint')}
+          </p>
+          <label className="bk-wide">
+            <span>{t('pv.askNewReason')}</span>
+            <textarea className="input" rows={4} autoFocus placeholder={t('pv.askNewPh')} value={reason} onChange={(e) => setReason(e.target.value)} />
+          </label>
+        </Dialog>
+      )}
+    </>
+  );
+}
+
+/** Bandeau « nouvelle proforma demandée » : côté JONAS (en attente du fournisseur), côté fournisseur (à redéposer) */
+export function AskedBanner({ pf }: { pf: Proforma }) {
+  const { state } = useStore();
+  const { t, fmt } = useT();
+  const asked = pf.newProformaAsked;
+  if (!asked) return null;
+  const supplierSide = ROLE_DEFS[currentUser(state).role].portal;
+  const downloadPo = async () => {
+    const name = `${pf.poNumber || pf.id}_bon-de-commande-mis-a-jour.pdf`;
+    const r = await saveBlob(await purchaseOrderPdf(pf, { supplier: byId(state.suppliers, pf.supplierId), products: state.products, company: state.settings.company }), name);
+    if (r === 'saved' || r === 'zipped') toast(t('pv.downloaded', { file: name }));
+  };
+  return (
+    <div className="pv-alert pv-asked" role="status">
+      <RefreshCw size={18} />
+      <span className="grow">
+        {supplierSide
+          ? t('pv.askedSup', { date: fmt.fdate(asked.at.slice(0, 10)), reason: asked.reason })
+          : t('pv.askedJonas', { date: fmt.fdate(asked.at.slice(0, 10)), by: asked.by, reason: asked.reason })}
+      </span>
+      <button type="button" className="btn sm" onClick={downloadPo}>
+        <Download size={14} /> {t('pv.downloadPo')}
+      </button>
     </div>
   );
 }

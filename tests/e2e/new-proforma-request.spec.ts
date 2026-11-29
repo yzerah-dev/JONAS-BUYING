@@ -13,15 +13,16 @@ test('demander une nouvelle proforma : e-mail avec bon de commande mis à jour, 
   await resetApp(page);
   await loginAs(page, 'David');
   await go(page, 'proformas/PF-2026-0146');
-  await page.getByRole('button', { name: /^Documents/ }).click();
-  await page.getByRole('button', { name: 'Demander une nouvelle proforma' }).click();
-  const form = page.getByRole('form', { name: 'Demander une nouvelle proforma' });
+  // Bouton visible dès l'ouverture de la proforma (en haut, et à côté de « Ajouter des produits »)
+  await expect(page.getByRole('button', { name: 'Demander une nouvelle proforma' })).toHaveCount(2);
+  await page.getByRole('button', { name: 'Demander une nouvelle proforma' }).first().click();
+  const form = page.getByRole('dialog', { name: 'Demander une nouvelle proforma' });
   await expect(form.getByRole('button', { name: 'Envoyer la demande au fournisseur' })).toBeDisabled();
-  await form.getByLabel('Modifications apportées à la commande').fill('Quantité CP-B110 passée à 80 000 pcs, PF-P014 ajouté');
+  await form.getByPlaceholder(/2 produits ajoutés/).fill('Quantité CP-B110 passée à 80 000 pcs, PF-P014 ajouté');
   await form.getByRole('button', { name: 'Envoyer la demande au fournisseur' }).click();
   await expect(toast(page)).toContainText('Nouvelle proforma demandée');
 
-  // Bandeau côté JONAS ; la version déposée ne peut plus être signée
+  // Bandeau en haut de la proforma ; la version déposée ne peut plus être signée
   await expect(page.locator('.pv-asked')).toContainText('En attente du dépôt du fournisseur');
   await expect(page.locator('.pv-asked')).toContainText('Quantité CP-B110 passée à 80 000 pcs');
   await expect(page.getByRole('button', { name: 'Signer et tamponner' })).toHaveCount(0);
