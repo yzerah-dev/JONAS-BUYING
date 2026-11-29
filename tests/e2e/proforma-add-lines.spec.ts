@@ -14,6 +14,10 @@ test('ajout d’un produit existant et d’un nouveau produit sur une proforma �
   await page.locator('#ln-prod-0').fill('PF-P014');
   await page.getByRole('option', { name: /PF-P014/ }).click();
   await dlg.getByLabel('Quantité 1').fill('5000');
+  // Arrondi au colis supérieur (colisage 24) : affiché, puis appliqué en quittant le champ
+  await expect(dlg).toContainText('Arrondi au colis supérieur : 5 016 pcs (209 colis de 24)');
+  await dlg.getByLabel('Quantité 1').blur();
+  await expect(dlg.getByLabel('Quantité 1')).toHaveValue('5016');
   await dlg.getByLabel('Prix unitaire 1').fill('1,2');
   // Ligne 2 : nouveau produit
   await dlg.getByRole('button', { name: 'Ajouter une ligne' }).click();
@@ -32,11 +36,14 @@ test('ajout d’un produit existant et d’un nouveau produit sur une proforma �
   await expect(page.locator('main')).toContainText('PF-P014');
   await expect(page.locator('main')).toContainText('Gel douche 750 ml vanille');
   await page.getByRole('button', { name: /^Historique/ }).click();
-  await expect(page.locator('main')).toContainText('Produit(s) ajouté(s) : PF-P014 (5000 pcs)');
+  await expect(page.locator('main')).toContainText('Produit(s) ajouté(s) : PF-P014 (5016 pcs)');
 
   // Proforma signée : pas d'ajout
   await go(page, 'proformas/PF-2026-0148');
-  await page.getByRole('button', { name: /^Produits/ }).first().click();
+  await page
+    .getByRole('button', { name: /^Produits/ })
+    .first()
+    .click();
   await expect(page.getByRole('button', { name: /^Tous \(/ })).toBeVisible();
   await expect(page.getByRole('button', { name: 'Ajouter des produits' })).toHaveCount(0);
 });

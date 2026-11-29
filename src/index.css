@@ -3001,3 +3001,5 @@ tr.picked td { background: var(--green-softer); }
 .pfl-dup { align-self: center; background: #fff; }
 .pfl-dup.compact { padding: 4px 10px; }
 .pfl-acts { gap: 6px; flex-wrap: wrap; }
+.np-ctn { padding: 2px 6px 0; }
+.np-ctn.orange { color: var(--orange); font-weight: 700; }

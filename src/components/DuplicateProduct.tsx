@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { Copy } from 'lucide-react';
-import { canCancelLines, canEditProduct, currentUser, nextJonasCodes, useStore, validEan } from '../data/store';
+import { canCancelLines, canEditProduct, currentUser, nextJonasCodes, roundToCarton, useStore, validEan } from '../data/store';
 import type { Product, Proforma } from '../data/types';
 import { money, num } from '../lib/format';
 import { Dialog } from './QuoteDialogs';
@@ -23,7 +23,9 @@ export default function DuplicateProduct({ p, pf, onClose }: { p: Product; /** O
   const canAdd = !!pf && !!line && pf.status === 'a_signer' && canCancelLines(currentUser(state), pf);
   const [addToPf, setAddToPf] = useState(canAdd);
   const [qty, setQty] = useState(String(line?.qty ?? ''));
-  const n = Number(qty.replace(/\D/g, '')) || 0;
+  // Quantité arrondie au colis supérieur (même colisage que le produit d'origine)
+  const typed = Number(qty.replace(/\D/g, '')) || 0;
+  const n = roundToCarton(typed, p.pcb);
   const r = ref.trim().toUpperCase();
   const e = ean.replace(/\D/g, '');
   const refTaken = state.products.some((x) => x.id === r || x.ref === r);
@@ -89,7 +91,12 @@ export default function DuplicateProduct({ p, pf, onClose }: { p: Product; /** O
           {addToPf && (
             <label>
               <span>Quantité sur la proforma (pièces)</span>
-              <input className="input" inputMode="numeric" value={qty} onChange={(ev) => setQty(ev.target.value)} />
+              <input className="input" inputMode="numeric" value={qty} onChange={(ev) => setQty(ev.target.value)} onBlur={() => n && n !== typed && setQty(String(n))} />
+              {p.pcb > 1 && n > 0 && (
+                <small className={n !== typed ? 'orange bold' : 'muted'}>
+                  {n !== typed ? `Arrondi au colis supérieur : ${num(n)} pcs (${num(n / p.pcb)} colis de ${p.pcb})` : `${num(n / p.pcb)} colis de ${p.pcb} pcs`}
+                </small>
+              )}
             </label>
           )}
         </>

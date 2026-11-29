@@ -222,7 +222,7 @@ function NewProformaDialog({ onClose, onCreated }: { onClose: () => void; onCrea
           </div>
 
           <div className="bk-wide">
-            <LinesEditor supplierId={supplierId} currency={currency} lines={lines} setLines={setLines} />
+            <LinesEditor supplierId={supplierId} currency={currency} lines={lines} setLines={setLines} roundCartons={!supplierSide && !file} />
           </div>
           {!supplierSide && (
             <div className="bk-wide np-assign" role="group" aria-label="Nouveaux produits">

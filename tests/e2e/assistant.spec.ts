@@ -46,7 +46,7 @@ test.describe('Assistant commandes', () => {
     const pf = (await proformas(page)).find((p) => p.id === 'PF-2026-0154')!;
     expect(pf).toMatchObject({ supplierId: 'northbay', status: 'a_signer', order: { source: 'ia' }, etd: '2027-01-15' });
     expect(pf.lines).toHaveLength(1);
-    expect(pf.lines[0]).toMatchObject({ productId: 'JO-R301', qty: 10000 });
+    expect(pf.lines[0]).toMatchObject({ productId: 'JO-R301', qty: 10008 }); // arrondi au colis supérieur : 834 colis de 12
     expect(pf.lines[0].price).toBeCloseTo(lastPrice(before, 'JO-R301'), 4);
 
     // Annulable tant que le fournisseur n'a rien déposé
@@ -64,7 +64,7 @@ test.describe('Assistant commandes', () => {
     const b = pfs.find((p) => p.id === 'PF-2026-0155')!;
     expect([a.supplierId, b.supplierId].sort()).toEqual(['nova', 'tide']);
     expect([...a.lines, ...b.lines].map((l) => [l.productId, l.qty]).sort()).toEqual([
-      ['CP-T001', 5000],
+      ['CP-T001', 5016], // arrondi au colis supérieur : 209 colis de 24
       ['PF-P014', 3000],
     ]);
     expect(pfs.find((p) => p.id === 'PF-2026-0154')).toMatchObject({ etd: '2027-01-15' });

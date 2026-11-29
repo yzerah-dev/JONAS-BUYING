@@ -860,6 +860,8 @@ export const fr = {
   'pv.askedSup': 'JONAS a modifié la commande le {date} et vous demande une nouvelle proforma : {reason}. Téléchargez le bon de commande mis à jour, régénérez votre proforma et déposez-la ci-dessous.',
   'pv.downloadPo': 'Bon de commande mis à jour',
   'pfl.stage.newAsked': 'À vous : nouvelle proforma demandée',
+  'np.roundedUp': 'Arrondi au colis supérieur : {qty} pcs ({ctn} colis de {pcb})',
+  'np.cartons': '{ctn} colis de {pcb} pcs',
 };
 
 export type Key = keyof typeof fr;
@@ -1701,6 +1703,8 @@ export const en: Record<Key, string> = {
   'pv.askedSup': 'JONAS changed the order on {date} and asks you for a new proforma: {reason}. Download the updated purchase order, regenerate your proforma and upload it below.',
   'pv.downloadPo': 'Updated purchase order',
   'pfl.stage.newAsked': 'Your turn: new proforma requested',
+  'np.roundedUp': 'Rounded up to full cartons: {qty} pcs ({ctn} cartons of {pcb})',
+  'np.cartons': '{ctn} cartons of {pcb} pcs',
 };
 
 /**

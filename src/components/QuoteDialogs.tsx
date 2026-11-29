@@ -1,6 +1,6 @@
 import { useMemo, useState, type ReactNode } from 'react';
 import { Check, Handshake, Send, X } from 'lucide-react';
-import { currentUser, newQuoteId, nextJonasCodes, sameSupplierSource, supplierTerms, useStore } from '../data/store';
+import { currentUser, newQuoteId, nextJonasCodes, roundToCarton, sameSupplierSource, supplierTerms, useStore } from '../data/store';
 import type { Product, ProductPhoto, Quotation } from '../data/types';
 import { setCartQty } from '../lib/cart';
 import { dec, money, num } from '../lib/format';
@@ -271,7 +271,10 @@ export function AcceptDialog({ q, onClose }: { q: Quotation; onClose: () => void
   const existing = sameSupplierSource(state, q);
   const [qty, setQty] = useState(String(q.qty ?? 1000));
   const [pcb, setPcb] = useState('');
-  const n = Number(qty.replace(/\D/g, '')) || 0;
+  const typed = Number(qty.replace(/\D/g, '')) || 0;
+  // Quantité commandée arrondie au colis supérieur (colisage du produit existant, sinon celui saisi)
+  const pcbN = existing?.pcb || Number(pcb.replace(/\D/g, '')) || 1;
+  const n = roundToCarton(typed, pcbN);
   const accept = () => {
     const code = existing ? { ref: existing.id, ean: existing.ean } : nextJonasCodes(state, q.supplierId, 1)[0];
     dispatch({ type: 'acceptQuote', id: q.id, ref: code.ref, ean: code.ean, qty: n, pcb: Number(pcb.replace(/\D/g, '')) || undefined });
@@ -303,7 +306,12 @@ export function AcceptDialog({ q, onClose }: { q: Quotation; onClose: () => void
       </p>
       <label>
         <span>Quantité (pièces)</span>
-        <input className="input" inputMode="numeric" value={qty} onChange={(e) => setQty(e.target.value)} autoFocus />
+        <input className="input" inputMode="numeric" value={qty} onChange={(e) => setQty(e.target.value)} onBlur={() => n && n !== typed && setQty(String(n))} autoFocus />
+        {pcbN > 1 && n > 0 && (
+          <small className={n !== typed ? 'orange bold' : 'muted'}>
+            {n !== typed ? `Arrondi au colis supérieur : ${num(n)} pcs (${num(n / pcbN)} colis de ${pcbN})` : `${num(n / pcbN)} colis de ${pcbN} pcs`}
+          </small>
+        )}
       </label>
       {!existing && (
         <label>

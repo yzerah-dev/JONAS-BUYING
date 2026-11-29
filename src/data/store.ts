@@ -1049,6 +1049,20 @@ function assignPendingCodes(s: State, pf: Proforma): State {
  * Transforme les lignes lues sur une proforma en lignes de proforma : crée les nouveaux produits
  * (rayon, marque et designer habituels du fournisseur, pack à définir, à développer).
  */
+/** Quantité commandée arrondie au colis supérieur (multiple du colisage PCB) */
+export const roundToCarton = (qty: number, pcb?: number) => {
+  const k = Math.max(1, Math.round(pcb || 1));
+  return qty > 0 ? Math.ceil(qty / k - 1e-9) * k : qty;
+};
+
+/** Lignes commandées par JONAS : quantités arrondies au colis supérieur (colisage du produit, ou de la nouvelle fiche) */
+export function roundLinesToCarton(s: State, lines: ImportLine[]): ImportLine[] {
+  return lines.map((l) => {
+    const pcb = l.productId ? s.products.find((p) => p.id === l.productId)?.pcb : l.newProduct?.pcb;
+    return { ...l, qty: roundToCarton(l.qty, pcb) };
+  });
+}
+
 function materializeLines(s: State, supplierId: string, lines: ImportLine[], etd: ISODate, fx: number, currency: Currency, pfId?: string) {
   const mine = s.products.filter((p) => p.supplierId === supplierId);
   const most = <K extends keyof Product>(k: K, fallback: Product[K]) => {
@@ -1485,7 +1499,8 @@ function applyAction(s: State, a: Action): State {
       const u = currentUser(s);
       const bySupplier = isSupplier(u);
       const terms = supplierTerms(s, a.supplierId);
-      const mat = materializeLines(s, a.supplierId, a.lines, a.etd, fxRate(s, terms.currency), terms.currency, a.id);
+      // Commande JONAS (sans proforma du fournisseur) : quantités arrondies au colis supérieur
+      const mat = materializeLines(s, a.supplierId, bySupplier || a.file ? a.lines : roundLinesToCarton(s, a.lines), a.etd, fxRate(s, terms.currency), terms.currency, a.id);
       const pf: Proforma = {
         id: a.id,
         supplierId: a.supplierId,
@@ -1550,7 +1565,8 @@ function applyAction(s: State, a: Action): State {
     case 'addProformaLines': {
       const pf0 = s.proformas.find((x) => x.id === a.id)!;
       const cur = pf0.currency ?? supplierTerms(s, pf0.supplierId).currency;
-      const mat = materializeLines(s, pf0.supplierId, a.lines, pf0.etd, fxRate(s, cur), cur, pf0.id);
+      // Produits ajoutés par JONAS : quantités arrondies au colis supérieur
+      const mat = materializeLines(s, pf0.supplierId, roundLinesToCarton(s, a.lines), pf0.etd, fxRate(s, cur), cur, pf0.id);
       const next = { ...s, products: withMaterialized(s.products, mat) };
       const refOf = (id: string) => next.products.find((p) => p.id === id)?.ref ?? id;
       return mapPF(next, a.id, (pf) => {

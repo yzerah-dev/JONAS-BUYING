@@ -827,6 +827,8 @@ export const zh: Record<Key, string> = {
   'pv.askedSup': 'JONAS 于 {date} 修改了订单，请您重新提供形式发票：{reason}。请下载更新后的采购订单，重新生成形式发票并在下方上传。',
   'pv.downloadPo': '更新后的采购订单',
   'pfl.stage.newAsked': '请处理：需重新提供形式发票',
+  'np.roundedUp': '已按整箱向上取整：{qty} 件（{ctn} 箱，每箱 {pcb} 件）',
+  'np.cartons': '{ctn} 箱，每箱 {pcb} 件',
 };
 
 /** Valeurs issues des données (français) traduites en chinois */

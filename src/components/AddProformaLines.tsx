@@ -50,7 +50,7 @@ export default function AddProformaLines({ pf }: { pf: Proforma }) {
                   Le fournisseur a déjà déposé sa proforma : ces produits n’y figurent pas, demandez-lui une version mise à jour avant de signer.
                 </p>
               )}
-              <LinesEditor supplierId={pf.supplierId} currency={currency} lines={lines} setLines={setLines} />
+              <LinesEditor supplierId={pf.supplierId} currency={currency} lines={lines} setLines={setLines} roundCartons />
             </div>
             <footer className="rc-foot">
               <span>{ready ? `${ready.length} produit(s) prêt(s)` : 'Complétez les lignes (quantité, prix ; pour un nouveau produit : nom, colisage, CBM)'}</span>

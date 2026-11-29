@@ -1,13 +1,26 @@
 import { Plus, Trash2 } from 'lucide-react';
 import { ProductPic } from './ui';
-import { currentUser, jonasCodesFor, useStore } from '../data/store';
+import { currentUser, jonasCodesFor, roundToCarton, useStore } from '../data/store';
 import { isSupplier } from '../data/permissions';
 import { emptyLine, jonasRefClash, toNum, type EditLine } from '../lib/editLines';
 import { useT } from '../i18n';
 import Combobox from './Combobox';
 
 /** Éditeur de lignes : produit (saisie avec suggestions ou nouveau produit), quantité, prix, montant */
-export default function LinesEditor({ supplierId, currency, lines, setLines }: { supplierId: string; currency: string; lines: EditLine[]; setLines: (l: EditLine[]) => void }) {
+export default function LinesEditor({
+  supplierId,
+  currency,
+  lines,
+  setLines,
+  roundCartons,
+}: {
+  supplierId: string;
+  currency: string;
+  lines: EditLine[];
+  setLines: (l: EditLine[]) => void;
+  /** Commande JONAS : quantités arrondies au colis supérieur */
+  roundCartons?: boolean;
+}) {
   const { state } = useStore();
   const { t, fmt, td } = useT();
   const supplierSide = isSupplier(currentUser(state));
@@ -24,7 +37,14 @@ export default function LinesEditor({ supplierId, currency, lines, setLines }: {
   const codeOf = (i: number) => codes[lines.slice(0, i).filter((l) => l.productId === 'new').length];
   const set = (i: number, patch: Partial<EditLine>) => setLines(lines.map((l, j) => (j === i ? { ...l, ...patch } : l)));
   const hasPhotos = lines.some((l) => !!l.photo);
-  const total = lines.reduce((s, l) => s + (toNum(l.qty) || 0) * (toNum(l.price) || 0), 0);
+  // Colisage de la ligne (produit existant, ou saisi pour un nouveau produit)
+  const pcbOf = (l: EditLine) => Math.round((l.productId === 'new' ? toNum(l.pcb ?? '') : state.products.find((p) => p.id === l.productId)?.pcb) || 0);
+  const rounded = (l: EditLine) => {
+    const q = Math.round(toNum(l.qty) || 0);
+    const pcb = pcbOf(l);
+    return roundCartons && q > 0 && pcb > 1 ? roundToCarton(q, pcb) : q;
+  };
+  const total = lines.reduce((s, l) => s + (roundCartons ? rounded(l) : toNum(l.qty) || 0) * (toNum(l.price) || 0), 0);
   const badge = (l: EditLine) =>
     l.by === 'ref' ? (
       <span className="pill green">
@@ -63,7 +83,19 @@ export default function LinesEditor({ supplierId, currency, lines, setLines }: {
               <Combobox id={`ln-prod-${i}`} value={l.productId} options={options} placeholder={t('ex.search')} onChange={(v) => set(i, { productId: v, by: v === 'new' ? 'new' : undefined })} />
               {badge(l)}
             </div>
-            <input aria-label={`${t('np.qty')} ${i + 1}`} className="input" inputMode="numeric" placeholder={t('np.qty')} value={l.qty} onChange={(e) => set(i, { qty: e.target.value })} />
+            <input
+              aria-label={`${t('np.qty')} ${i + 1}`}
+              className="input"
+              inputMode="numeric"
+              placeholder={t('np.qty')}
+              value={l.qty}
+              onChange={(e) => set(i, { qty: e.target.value })}
+              onBlur={() => {
+                // Arrondi au colis supérieur dès la sortie du champ
+                const r = rounded(l);
+                if (roundCartons && r !== Math.round(toNum(l.qty) || 0)) set(i, { qty: String(r) });
+              }}
+            />
             <input
               aria-label={`${t('np.price')} ${i + 1}`}
               className="input"
@@ -72,11 +104,18 @@ export default function LinesEditor({ supplierId, currency, lines, setLines }: {
               value={l.price}
               onChange={(e) => set(i, { price: e.target.value })}
             />
-            <span className="np-amount">{fmt.num((toNum(l.qty) || 0) * (toNum(l.price) || 0))}</span>
+            <span className="np-amount">{fmt.num((roundCartons ? rounded(l) : toNum(l.qty) || 0) * (toNum(l.price) || 0))}</span>
             <button type="button" className="icon-btn" aria-label={t('np.removeLine')} disabled={lines.length === 1} onClick={() => setLines(lines.filter((_, j) => j !== i))}>
               <Trash2 size={16} />
             </button>
           </div>
+          {roundCartons && pcbOf(l) > 1 && rounded(l) > 0 && (
+            <div className={`np-ctn small ${rounded(l) !== Math.round(toNum(l.qty) || 0) ? 'orange' : 'muted'}`}>
+              {rounded(l) !== Math.round(toNum(l.qty) || 0)
+                ? t('np.roundedUp', { qty: fmt.num(rounded(l)), ctn: fmt.num(rounded(l) / pcbOf(l)), pcb: pcbOf(l) })
+                : t('np.cartons', { ctn: fmt.num(rounded(l) / pcbOf(l)), pcb: pcbOf(l) })}
+            </div>
+          )}
           {jonasRefClash(l, state.products) && (
             <div className="np-clash small">
               {t('ex.clash', { ref: jonasRefClash(l, state.products)!.ref, name: td(jonasRefClash(l, state.products)!.name) })}{' '}
