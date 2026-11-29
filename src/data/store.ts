@@ -281,6 +281,7 @@ export type Action =
   | { type: 'answerQuote'; id: string; price: number; photos?: ProductPhoto[]; note?: string }
   /** Acceptée : produit créé (en développement), ajouté au panier par l'interface */
   | { type: 'acceptQuote'; id: string; ref: string; ean: string; qty: number; pcb?: number }
+  | { type: 'duplicateProduct'; id: string; ref: string; ean: string; name: string }
   /** JONAS négocie : contre-offre de prix au fournisseur */
   | { type: 'counterQuote'; id: string; price: number; note?: string }
   /** Le fournisseur accepte la contre-offre de JONAS */
@@ -392,6 +393,41 @@ function productFromQuotation(s: State, q: Quotation, ref: string, ean: string, 
     ...(photos.length ? { photos } : {}),
     ...copied,
     pcb: Math.max(1, Math.round(pcb || src?.pcb || 1)),
+  };
+}
+
+/** EAN-13 valide (13 chiffres, clé de contrôle juste) */
+export const validEan = (e: string) => /^\d{13}$/.test(e) && eanCheck(e.slice(0, 12)) === e[12];
+
+/**
+ * Copie d'un produit (nouvelle référence, nouveau code-barres) : la fiche est reprise (marque, fournisseur, textes,
+ * photos, prix, colisage, assortiment, avis d'étiquetage) ; le développement, le pack, le stock et la discussion repartent à zéro.
+ */
+function duplicatedProduct(src: Product, ref: string, ean: string, name: string): Product {
+  const start = new Date().toISOString().slice(0, 10);
+  const { codesPending: _c, supplierRef: _s, packCheck: _pc, marketing: _m, chat: _ch, chatRead: _cr, urgent: _u, devForced: _d, ...rest } = src;
+  return {
+    ...rest,
+    id: ref,
+    ref,
+    ean,
+    name: name.trim(),
+    ...(src.paSupplier ? { paSupplier: { price: src.paSupplier.price, currency: src.paSupplier.currency } } : {}),
+    developed: false,
+    devStage: 0,
+    devDeadline: addDays(start, 60),
+    nextAction: 'Valider le brief',
+    pack: {
+      type: src.pack.type,
+      designer: src.pack.designer,
+      ...(src.pack.brief ? { brief: src.pack.brief } : {}),
+      artworkDeadline: addDays(start, 45),
+      validations: { direction: { state: 'todo' }, moinard: { state: 'todo' }, fournisseur: { state: 'todo' } },
+      dieCut: 'none',
+      artworkVersions: 0,
+      sentToSupplier: false,
+    },
+    stock: Object.fromEntries(Object.keys(src.stock).map((k) => [k, 0])),
   };
 }
 
@@ -671,6 +707,12 @@ export function isAllowed(s: State, a: Action): boolean {
       // Même produit, même fournisseur : on met à jour sa fiche ; sinon nouvelle fiche (codes JONAS libres)
       if (sameSupplierSource(s, q)) return true;
       return !!a.ref && !s.products.some((p) => p.id === a.ref || p.ref === a.ref);
+    }
+    case 'duplicateProduct': {
+      const src = s.products.find((x) => x.id === a.id);
+      const ref = a.ref.trim();
+      if (!src || !canEditProduct(u) || !ref || !a.name.trim() || !validEan(a.ean)) return false;
+      return !s.products.some((p) => p.id === ref || p.ref === ref || p.ean === a.ean);
     }
     case 'refuseQuote': {
       const q = s.quotations.find((x) => x.id === a.id);
@@ -1600,6 +1642,10 @@ function applyAction(s: State, a: Action): State {
       const next = mapQ(s, a.id, (x) => ({ ...x, status: 'acceptee', decidedAt: new Date().toISOString(), decidedBy: me, productId: p.id }));
       return { ...next, products: [...next.products, p] };
     }
+    case 'duplicateProduct': {
+      const src = s.products.find((x) => x.id === a.id)!;
+      return { ...s, products: [...s.products, duplicatedProduct(src, a.ref.trim(), a.ean, a.name)] };
+    }
     case 'refuseQuote': {
       const side = isSupplier(currentUser(s)) ? 'fournisseur' : 'jonas';
       return mapQ(s, a.id, (q) => ({ ...q, status: 'refusee', decidedAt: new Date().toISOString(), decidedBy: me, refusedBy: side, ...(a.reason?.trim() ? { reason: a.reason.trim() } : {}) }));
@@ -2520,6 +2566,10 @@ function describe(s: State, a: Action): { target?: string; text: string } | null
       const q = s.quotations.find((x) => x.id === a.id);
       if (q && sameSupplierSource(s, q)) return { target: q.sourceProductId!, text: `Offre acceptée : ${q.name} → nouveau prix d'achat ${q.price} ${q.currency}, ${a.qty} pcs au panier` };
       return { target: a.ref, text: `Offre acceptée : ${q?.name} (${s.suppliers.find((x) => x.id === q?.supplierId)?.shortName}) → produit ${a.ref} créé, ${a.qty} pcs au panier` };
+    }
+    case 'duplicateProduct': {
+      const src = s.products.find((x) => x.id === a.id);
+      return { target: a.ref.trim(), text: `Produit ${src?.ref} dupliqué → ${a.ref.trim()} « ${a.name.trim()} » (EAN ${a.ean})` };
     }
     case 'refuseQuote': {
       const q = s.quotations.find((x) => x.id === a.id);
