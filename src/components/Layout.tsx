@@ -1,19 +1,21 @@
-import { useEffect, useRef, useState } from 'react';
+import { lazy, Suspense, useEffect, useRef, useState } from 'react';
 import { Navigate, NavLink, Outlet, useLocation } from 'react-router-dom';
 import { BarChart3, CalendarCheck, Box, Boxes, Euro, History, Layers, ListChecks, Palette, Search, Settings, Tag, Truck } from 'lucide-react';
 import NotificationBell from './NotificationBell';
-import SearchPalette from './SearchPalette';
 import { currentUser, pendingQuotes, useStore } from '../data/store';
 import { canSee, isSupplier, type Module } from '../data/permissions';
 import { useTableLabels } from './useTableLabels';
 import { ContainerGlyph, Toaster } from './ui';
 import UserSwitcher from './UserSwitcher';
 import { Forbidden } from './Guard';
-import Assistant from './Assistant';
-import AutoFrench from './AutoFrench';
-import AutoVisuals from './AutoVisuals';
-import AutoColorways from './AutoColorways';
-import MailOutbox from './MailOutbox';
+
+// Chargés à la demande : automatisations (PDF, IA), assistant, recherche — hors du bundle initial
+const SearchPalette = lazy(() => import('./SearchPalette'));
+const Assistant = lazy(() => import('./Assistant'));
+const AutoFrench = lazy(() => import('./AutoFrench'));
+const AutoVisuals = lazy(() => import('./AutoVisuals'));
+const AutoColorways = lazy(() => import('./AutoColorways'));
+const MailOutbox = lazy(() => import('./MailOutbox'));
 
 // Menu principal (maquette) puis modules complémentaires
 const NAV: { to: string; label: string; icon: typeof Layers; module: Module }[] = [
@@ -120,14 +122,24 @@ export default function Layout() {
       </nav>
       <main className="main" ref={mainRef}>
         {allowedHere ? <Outlet /> : <Forbidden />}
-        <AutoFrench />
-        <AutoVisuals />
-        <AutoColorways />
+        <Suspense fallback={null}>
+          <AutoFrench />
+          <AutoVisuals />
+          <AutoColorways />
+        </Suspense>
       </main>
-      <Assistant />
+      <Suspense fallback={null}>
+        <Assistant />
+      </Suspense>
       <Toaster />
-      <MailOutbox />
-      {searchOpen && <SearchPalette onClose={() => setSearchOpen(false)} />}
+      <Suspense fallback={null}>
+        <MailOutbox />
+      </Suspense>
+      {searchOpen && (
+        <Suspense fallback={null}>
+          <SearchPalette onClose={() => setSearchOpen(false)} />
+        </Suspense>
+      )}
     </div>
   );
 }

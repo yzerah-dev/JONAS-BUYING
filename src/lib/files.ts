@@ -2,7 +2,6 @@
 // Les contenus sont gardés dans IndexedDB du navigateur ; seules les métadonnées
 // (nom, chemin, taille, version, auteur) vont dans l'état de l'application.
 // À remplacer par un stockage serveur partagé (ex. Supabase Storage).
-import JSZip from 'jszip';
 import { remoteEnabled } from '../data/remote';
 
 const DB_NAME = 'jonas-buying-files';
@@ -36,7 +35,11 @@ async function tx<T>(mode: IDBTransactionMode, run: (s: IDBObjectStore) => IDBRe
  */
 export const newFileId = (scope: string, name: string, i: number) => `${scope}/${name}-${Date.now()}-${i}-${Math.random().toString(36).slice(2, 7)}`;
 export const supplierScope = (supplierId: string) => `suppliers/${supplierId}`;
-export const forwarderScope = (forwarder: string) => `forwarders/${forwarder.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '')}`;
+export const forwarderScope = (forwarder: string) =>
+  `forwarders/${forwarder
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-|-$/g, '')}`;
 
 const localPut = (id: string, blob: Blob) => tx('readwrite', (s) => s.put(blob, id));
 const localGet = (id: string) => tx<Blob | undefined>('readonly', (s) => s.get(id) as IDBRequest<Blob | undefined>);
@@ -89,9 +92,7 @@ async function walk(entry: Entry, out: PickedFile[]): Promise<void> {
 /** Fichiers et dossiers glissés-déposés (dossiers parcourus récursivement) */
 export async function fromDrop(dt: DataTransfer): Promise<PickedFile[]> {
   const out: PickedFile[] = [];
-  const entries = [...dt.items]
-    .map((i) => (i.kind === 'file' ? (i as DataTransferItem & { webkitGetAsEntry?: () => Entry | null }).webkitGetAsEntry?.() : null))
-    .filter(Boolean) as Entry[];
+  const entries = [...dt.items].map((i) => (i.kind === 'file' ? (i as DataTransferItem & { webkitGetAsEntry?: () => Entry | null }).webkitGetAsEntry?.() : null)).filter(Boolean) as Entry[];
   if (entries.length) {
     for (const e of entries) await walk(e, out);
     return out;
@@ -151,6 +152,7 @@ export async function saveBlob(blob: Blob, filename: string): Promise<'saved' | 
 }
 
 export async function zipBlobs(items: { path: string; blob: Blob }[]): Promise<Blob> {
+  const { default: JSZip } = await import('jszip');
   const zip = new JSZip();
   for (const it of items) zip.file(it.path, it.blob);
   return zip.generateAsync({ type: 'blob' });

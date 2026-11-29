@@ -4,7 +4,6 @@
 import { byId, containerCapacity, containerCbm, currentUser, proformaTotals, type State } from '../../data/store';
 import type { Product, Proforma, Supplier } from '../../data/types';
 import { getBlob } from '../files';
-import { conditionsPdf, purchaseOrderPdf, versionFileName, versionPdf } from '../proformaPdf';
 import { money, weekLabel } from '../format';
 import { mailHtml, mailSubject, type MailData, type MailKind, type MailLang } from './templates';
 
@@ -136,10 +135,12 @@ export async function prepareMail(s: State, ev: MailEvent): Promise<PreparedMail
   let link = `${APP_URL}/#/portail`;
 
   if (ev.kind === 'order' && pf) {
+    const { conditionsPdf, purchaseOrderPdf } = await import('../proformaPdf');
     link = `${APP_URL}/#/portail/proformas?pf=${encodeURIComponent(pf.id)}`;
     files.push({ filename: `${pf.id}_bon-de-commande.pdf`, blob: purchaseOrderPdf(pf, ctx) });
     files.push({ filename: `${pf.id}_conditions-achat.pdf`, blob: conditionsPdf(pf, ctx) });
   } else if (ev.kind === 'signed' && pf) {
+    const { conditionsPdf, versionFileName, versionPdf } = await import('../proformaPdf');
     link = `${APP_URL}/#/portail/proformas?pf=${encodeURIComponent(pf.id)}`;
     const v = [...(pf.versions ?? [])].filter((x) => x.status === 'signee').sort((a, b) => b.version - a.version)[0];
     if (v) files.push({ filename: versionFileName(pf, v), blob: versionPdf(pf, v, ctx) });
