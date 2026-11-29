@@ -850,6 +850,16 @@ export const fr = {
   'as.remove': 'Retirer',
   'as.color': 'Couleur',
   'as.cartons': 'Pour {q} pcs commandées : {c} colis · {lines}',
+  'pv.askNew': 'Demander une nouvelle proforma',
+  'pv.askNewHint': 'Vous avez modifié la commande (produits, quantités, prix…) : le fournisseur reçoit un e-mail et une alerte dans son espace, avec le bon de commande mis à jour. Il régénère sa proforma et la redépose ; la version déposée ne peut plus être signée.',
+  'pv.askNewReason': 'Modifications apportées à la commande',
+  'pv.askNewPh': 'Ex. : 2 produits ajoutés, quantité du CP-B110 passée à 5 000 pcs',
+  'pv.askNewSend': 'Envoyer la demande au fournisseur',
+  'pv.askNewToast': 'Nouvelle proforma demandée : le fournisseur est prévenu par e-mail et dans son espace',
+  'pv.askedJonas': 'Nouvelle proforma demandée le {date} par {by} : {reason}. En attente du dépôt du fournisseur.',
+  'pv.askedSup': 'JONAS a modifié la commande le {date} et vous demande une nouvelle proforma : {reason}. Téléchargez le bon de commande mis à jour, régénérez votre proforma et déposez-la ci-dessous.',
+  'pv.downloadPo': 'Bon de commande mis à jour',
+  'pfl.stage.newAsked': 'À vous : nouvelle proforma demandée',
 };
 
 export type Key = keyof typeof fr;
@@ -1681,6 +1691,16 @@ export const en: Record<Key, string> = {
   'as.remove': 'Remove',
   'as.color': 'Colour',
   'as.cartons': 'For {q} pcs ordered: {c} cartons · {lines}',
+  'pv.askNew': 'Request a new proforma',
+  'pv.askNewHint': 'You changed the order (products, quantities, prices…): the supplier gets an e-mail and an alert in their space, with the updated purchase order. They regenerate the proforma and upload it again; the uploaded version can no longer be signed.',
+  'pv.askNewReason': 'Changes made to the order',
+  'pv.askNewPh': 'E.g. 2 products added, CP-B110 quantity changed to 5,000 pcs',
+  'pv.askNewSend': 'Send the request to the supplier',
+  'pv.askNewToast': 'New proforma requested: the supplier is notified by e-mail and in their space',
+  'pv.askedJonas': 'New proforma requested on {date} by {by}: {reason}. Waiting for the supplier to upload it.',
+  'pv.askedSup': 'JONAS changed the order on {date} and asks you for a new proforma: {reason}. Download the updated purchase order, regenerate your proforma and upload it below.',
+  'pv.downloadPo': 'Updated purchase order',
+  'pfl.stage.newAsked': 'Your turn: new proforma requested',
 };
 
 /**

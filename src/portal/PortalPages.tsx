@@ -237,7 +237,7 @@ function StageBadge({ pf }: { pf: Proforma }) {
   let text = t('pfl.stage.ok');
   if (pf.status === 'a_signer') {
     cls = pending ? 'violet' : 'orange';
-    text = pending ? t('pfl.stage.sign') : t('pfl.stage.upload');
+    text = pending ? t('pfl.stage.sign') : pf.newProformaAsked ? t('pfl.stage.newAsked') : t('pfl.stage.upload');
   } else if (pending) {
     cls = 'violet';
     text = t('pfl.stage.revision', { n: pending.version });

@@ -2,7 +2,7 @@
 // Mise en page en tableaux et styles en ligne : lisible dans Gmail, Outlook, Apple Mail et les messageries chinoises.
 
 export type MailLang = 'fr' | 'en' | 'zh';
-export type MailKind = 'order' | 'signed' | 'diecut' | 'deposit' | 'pack' | 'loading' | 'quote' | 'counter';
+export type MailKind = 'order' | 'signed' | 'diecut' | 'deposit' | 'pack' | 'loading' | 'quote' | 'counter' | 'revise';
 
 export interface MailItem {
   ref: string;
@@ -30,6 +30,8 @@ export interface MailData {
   company: { name: string; address?: string; city?: string };
   /** Personne de JONAS qui déclenche l'envoi (signature) */
   sender?: string;
+  /** Message de JONAS (ex. les modifications apportées à la commande) */
+  note?: string;
 }
 
 interface Copy {
@@ -118,6 +120,13 @@ const T: Record<
         intro: () => 'JONAS vous propose un autre prix pour l’article ci-dessous. Merci d’accepter ce prix ou de proposer le vôtre dans votre espace fournisseur.',
         button: 'Répondre à la contre-offre',
       },
+      revise: {
+        subject: (d) => `Commande ${d.pfId} modifiée – merci d’envoyer une nouvelle proforma`,
+        title: 'Nouvelle proforma demandée',
+        intro: (d) =>
+          `Nous avons modifié la commande ${d.pfId} avant de la signer${d.note ? ` : ${d.note}` : ''}. Merci de régénérer votre proforma d’après le bon de commande mis à jour (en pièce jointe) et de la déposer dans votre espace fournisseur.`,
+        button: 'Déposer la nouvelle proforma',
+      },
     },
   },
   en: {
@@ -182,6 +191,13 @@ const T: Record<
         intro: () => 'JONAS proposes another price for the item below. Please accept it or propose your own price in your supplier space.',
         button: 'Answer the counter-offer',
       },
+      revise: {
+        subject: (d) => `Order ${d.pfId} changed – please send a new proforma`,
+        title: 'New proforma requested',
+        intro: (d) =>
+          `We have changed order ${d.pfId} before signing it${d.note ? `: ${d.note}` : ''}. Please regenerate your proforma from the updated purchase order (attached) and upload it to your supplier space.`,
+        button: 'Upload the new proforma',
+      },
     },
   },
   zh: {
@@ -245,6 +261,12 @@ const T: Record<
         intro: () => 'JONAS 对以下产品提出了新的价格。请在您的供应商门户中接受该价格或提出您的报价。',
         button: '回复还价',
       },
+      revise: {
+        subject: (d) => `订单 ${d.pfId} 已修改 – 请重新提供形式发票`,
+        title: '请重新提供形式发票',
+        intro: (d) => `我们在签署前修改了订单 ${d.pfId}${d.note ? `：${d.note}` : ''}。请根据更新后的采购订单（见附件）重新生成形式发票，并上传到您的供应商门户。`,
+        button: '上传新的形式发票',
+      },
     },
   },
 };
@@ -265,7 +287,17 @@ const GREEN_DARK = '#0b5e47';
 const INK = '#14201c';
 const MUTED = '#5f6d68';
 const LINE = '#e3e9e6';
-const ACCENT: Record<MailKind, string> = { order: '#1d6fd8', signed: GREEN, diecut: '#e0701a', deposit: '#7b2cbf', pack: GREEN, loading: '#2a63c7', quote: '#0f766e', counter: '#e0701a' };
+const ACCENT: Record<MailKind, string> = {
+  order: '#1d6fd8',
+  signed: GREEN,
+  diecut: '#e0701a',
+  deposit: '#7b2cbf',
+  pack: GREEN,
+  loading: '#2a63c7',
+  quote: '#0f766e',
+  counter: '#e0701a',
+  revise: '#e0701a',
+};
 
 function section(d: MailData, l: MailLang, first: boolean) {
   const t = T[l];

@@ -817,6 +817,16 @@ export const zh: Record<Key, string> = {
   'as.remove': '删除',
   'as.color': '颜色',
   'as.cartons': '订购 {q} 件：{c} 箱 · {lines}',
+  'pv.askNew': '要求重新提供形式发票',
+  'pv.askNewHint': '您修改了订单（产品、数量、价格等）：供应商将收到电子邮件和门户提醒，并附更新后的采购订单。供应商需重新生成并上传形式发票；已上传的版本不能再签署。',
+  'pv.askNewReason': '订单修改内容',
+  'pv.askNewPh': '例如：新增 2 个产品，CP-B110 数量改为 5000 件',
+  'pv.askNewSend': '发送给供应商',
+  'pv.askNewToast': '已要求重新提供形式发票：已通过电子邮件和门户通知供应商',
+  'pv.askedJonas': '{by} 于 {date} 要求重新提供形式发票：{reason}。等待供应商上传。',
+  'pv.askedSup': 'JONAS 于 {date} 修改了订单，请您重新提供形式发票：{reason}。请下载更新后的采购订单，重新生成形式发票并在下方上传。',
+  'pv.downloadPo': '更新后的采购订单',
+  'pfl.stage.newAsked': '请处理：需重新提供形式发票',
 };
 
 /** Valeurs issues des données (français) traduites en chinois */

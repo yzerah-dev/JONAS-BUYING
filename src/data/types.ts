@@ -313,6 +313,8 @@ export interface Proforma {
   cancelledLines?: CancelledLine[];
   /** Demande de booking envoyée au fournisseur, et sa réponse (plan + dates réelles) */
   booking?: BookingRequest;
+  /** Avant la signature : JONAS a modifié la commande et demande au fournisseur une nouvelle proforma (e-mail + espace fournisseur) ; levée au dépôt suivant */
+  newProformaAsked?: { at: string; by: string; reason: string };
 }
 
 /**

@@ -186,6 +186,7 @@ export type Action =
   | { type: 'refuseSplit'; id: string; reason?: string }
   | { type: 'uploadProforma'; id: string; fileId: string; name: string; size: number; mime: string; reason?: string; lines?: ImportLine[] }
   | { type: 'refuseProformaVersion'; id: string; reason: string }
+  | { type: 'askNewProforma'; id: string; reason: string }
   | { type: 'setProformaStatus'; id: string; status: ProformaStatus }
   | { type: 'payDeposit'; id: string }
   | { type: 'payBalance'; id: string }
@@ -774,6 +775,12 @@ export function isAllowed(s: State, a: Action): boolean {
       if (!pf || !pendingVersion(pf) || !can(u, 'proforma.sign')) return false;
       if (a.type === 'refuseProformaVersion') return !!a.reason.trim();
       return !!a.etdWanted;
+    }
+    case 'askNewProforma': {
+      // Avant la signature : JONAS (acheteurs, Direction, pilote) demande au fournisseur de régénérer sa proforma
+      const pf = s.proformas.find((x) => x.id === a.id);
+      if (!pf || pf.status !== 'a_signer' || signedVersion(pf) || isSupplier(u) || isForwarder(u)) return false;
+      return (can(u, 'proforma.edit') || can(u, 'proforma.sign')) && !!a.reason.trim();
     }
     case 'acceptPfBooking':
     case 'rejectPfBooking': {
@@ -1693,8 +1700,9 @@ function applyAction(s: State, a: Action): State {
           status: 'a_signer',
           lines: mat?.lines,
         };
+        const { newProformaAsked: _asked, ...rest } = pf;
         return {
-          ...pf,
+          ...rest,
           // Une version en attente déposée à nouveau est remplacée
           versions: [...versions.map((v) => (v.status === 'a_signer' ? { ...v, status: 'remplacee' as const } : v)), doc],
           history: [
@@ -1766,6 +1774,18 @@ function applyAction(s: State, a: Action): State {
           ...pf,
           versions: pf.versions!.map((v) => (v.version === doc.version ? { ...v, status: 'refusee', refused: { at: nowStamp(), by: me, reason: a.reason.trim() } } : v)),
           history: [...pf.history, hist(me, `Proforma v${doc.version} refusée : ${a.reason.trim()}`)],
+        };
+      });
+    case 'askNewProforma':
+      return mapPF(s, a.id, (pf) => {
+        // La version déposée (pas encore signée) n'est plus à jour : elle ne peut plus être signée
+        const doc = pendingVersion(pf);
+        const at = nowStamp();
+        return {
+          ...pf,
+          newProformaAsked: { at, by: me, reason: a.reason.trim() },
+          versions: pf.versions?.map((v) => (doc && v.version === doc.version ? { ...v, status: 'refusee' as const, refused: { at, by: me, reason: `Nouvelle proforma demandée : ${a.reason.trim()}` } } : v)),
+          history: [...pf.history, hist(me, `Nouvelle proforma demandée au fournisseur : ${a.reason.trim()}`)],
         };
       });
     case 'setProformaStatus':
@@ -2587,6 +2607,8 @@ function describe(s: State, a: Action): { target?: string; text: string } | null
       return { target: a.id, text: 'Expédition partielle acceptée : reliquat créé' };
     case 'refuseSplit':
       return { target: a.id, text: a.reason ? `Expédition partielle refusée : ${a.reason}` : 'Demande d’expédition partielle annulée' };
+    case 'askNewProforma':
+      return { target: a.id, text: `Nouvelle proforma demandée au fournisseur : ${a.reason.trim()}` };
     case 'uploadProforma':
       return { target: a.id, text: a.reason ? `Demande de modification déposée : ${a.reason}` : `Proforma déposée (${a.name})` };
     case 'refuseProformaVersion':

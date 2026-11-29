@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Ban, Download, FilePen, FileText, Loader2, PenLine, Stamp, Upload, X } from 'lucide-react';
+import { Ban, Download, FilePen, FileText, Loader2, PenLine, RefreshCw, Stamp, Upload, X } from 'lucide-react';
 import { byId, currentUser, pendingVersion, signedVersion, useAuth, useStore } from '../data/store';
 import { ROLE_DEFS } from '../data/permissions';
 import type { Company, ImportLine, Proforma, ProformaDoc } from '../data/types';
@@ -51,7 +51,16 @@ export default function ProformaVersions({ pf }: { pf: Proforma }) {
   const canSign = auth.allowed({ type: 'signProforma', id: pf.id, etdWanted: pf.etd });
   const canRefuse = auth.allowed({ type: 'refuseProformaVersion', id: pf.id, reason: 'x' });
   const canUpload = auth.allowed({ type: 'uploadProforma', id: pf.id, fileId: '', name: '', size: 0, mime: '', reason: signed ? 'x' : undefined });
+  const canAskNew = !supplierSide && auth.allowed({ type: 'askNewProforma', id: pf.id, reason: 'x' });
+  const [asking, setAsking] = useState(false);
+  const [askReason, setAskReason] = useState('');
+  const asked = pf.newProformaAsked;
   const [uploadOpen, setUploadOpen] = useState(!signed && !pending);
+  const downloadPo = async () => {
+    const name = `${pf.poNumber || pf.id}_bon-de-commande-mis-a-jour.pdf`;
+    const r = await saveBlob(await purchaseOrderPdf(pf, { supplier: byId(state.suppliers, pf.supplierId), products: state.products, company: state.settings.company }), name);
+    if (r === 'saved' || r === 'zipped') toast(t('pv.downloaded', { file: name }));
+  };
   // Glisser un fichier au-dessus de la carte ouvre la zone de dépôt
   const dragProps = canUpload
     ? {
@@ -80,6 +89,56 @@ export default function ProformaVersions({ pf }: { pf: Proforma }) {
         <FileText size={18} /> {t('pv.title')}
       </div>
       {pf.order && <OrderBox pf={pf} supplierSide={!!supplierSide} waiting={versions.length === 0} />}
+      {asked && (
+        <div className="pv-alert pv-asked" role="status">
+          <RefreshCw size={18} />
+          <span className="grow">
+            {supplierSide
+              ? t('pv.askedSup', { date: fmt.fdate(asked.at.slice(0, 10)), reason: asked.reason })
+              : t('pv.askedJonas', { date: fmt.fdate(asked.at.slice(0, 10)), by: asked.by, reason: asked.reason })}
+          </span>
+          <button type="button" className="btn sm" onClick={downloadPo}>
+            <Download size={14} /> {t('pv.downloadPo')}
+          </button>
+        </div>
+      )}
+      {canAskNew && !asking && (
+        <div className="row" style={{ justifyContent: 'flex-end', marginBottom: 8 }}>
+          <button type="button" className="btn sm" onClick={() => setAsking(true)}>
+            <RefreshCw size={14} /> {t('pv.askNew')}
+          </button>
+        </div>
+      )}
+      {asking && (
+        <form
+          className="pv-form"
+          aria-label={t('pv.askNew')}
+          onSubmit={(e) => {
+            e.preventDefault();
+            if (!askReason.trim()) return toast(t('pv.askNewReason'));
+            dispatch({ type: 'askNewProforma', id: pf.id, reason: askReason.trim() });
+            toast(t('pv.askNewToast'));
+            setAsking(false);
+            setAskReason('');
+          }}
+        >
+          <p className="small muted" style={{ margin: 0 }}>
+            {t('pv.askNewHint')}
+          </p>
+          <label htmlFor={`pv-ask-${pf.id}`}>
+            {t('pv.askNewReason')}
+            <textarea id={`pv-ask-${pf.id}`} className="input" rows={3} autoFocus placeholder={t('pv.askNewPh')} value={askReason} onChange={(e) => setAskReason(e.target.value)} />
+          </label>
+          <div className="row" style={{ gap: 8, justifyContent: 'flex-end' }}>
+            <button type="button" className="btn sm" onClick={() => setAsking(false)}>
+              {t('pv.cancel')}
+            </button>
+            <button type="submit" className="btn sm primary" disabled={!askReason.trim()}>
+              <RefreshCw size={14} /> {t('pv.askNewSend')}
+            </button>
+          </div>
+        </form>
+      )}
       {pending && (
         <div className="pv-alert">
           <Stamp size={18} />
@@ -387,7 +446,12 @@ function OrderBox({ pf, supplierSide, waiting }: { pf: Proforma; supplierSide: b
         <Download size={13} /> {t('po.download')}
       </button>
       {o.file && (
-        <button type="button" className="btn sm ghost" title={t('po.importedFile', { file: o.file.name })} onClick={async () => save(await getBlob(o.file!.fileId).catch(() => undefined), o.file!.name)}>
+        <button
+          type="button"
+          className="btn sm ghost"
+          title={t('po.importedFile', { file: o.file.name })}
+          onClick={async () => save(await getBlob(o.file!.fileId).catch(() => undefined), o.file!.name)}
+        >
           <Download size={13} /> {o.file.name}
         </button>
       )}

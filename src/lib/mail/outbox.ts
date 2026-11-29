@@ -56,6 +56,7 @@ export function detectMailEvents(prev: State, next: State): MailEvent[] {
     const signedNow = (pf.versions ?? []).some((v) => v.status === 'signee' && old.versions?.find((o) => o.version === v.version)?.status !== 'signee');
     if (signedNow) out.push({ kind: 'signed', supplierId: pf.supplierId, proformaId: pf.id });
     if (pf.depositPaid && !old.depositPaid) out.push({ kind: 'deposit', supplierId: pf.supplierId, proformaId: pf.id });
+    if (pf.newProformaAsked && pf.newProformaAsked.at !== old.newProformaAsked?.at) out.push({ kind: 'revise', supplierId: pf.supplierId, proformaId: pf.id });
   }
   // Die cuts demandés et packs envoyés au fournisseur : un e-mail par fournisseur
   const prevP = new Map(prev.products.map((p) => [p.id, p]));
@@ -145,6 +146,10 @@ export async function prepareMail(s: State, ev: MailEvent): Promise<PreparedMail
     const v = [...(pf.versions ?? [])].filter((x) => x.status === 'signee').sort((a, b) => b.version - a.version)[0];
     if (v) files.push({ filename: versionFileName(pf, v), blob: versionPdf(pf, v, ctx) });
     files.push({ filename: `${pf.id}_conditions-achat.pdf`, blob: conditionsPdf(pf, ctx) });
+  } else if (ev.kind === 'revise' && pf) {
+    const { purchaseOrderPdf } = await import('../proformaPdf');
+    link = `${APP_URL}/#/portail/proformas?pf=${encodeURIComponent(pf.id)}`;
+    files.push({ filename: `${pf.poNumber || pf.id}_bon-de-commande-mis-a-jour.pdf`, blob: purchaseOrderPdf(pf, ctx) });
   } else if (ev.kind === 'deposit' && pf) {
     link = `${APP_URL}/#/portail/finance`;
     if (pf.depositProof) files.push({ filename: pf.depositProof.name, blob: getBlob(pf.depositProof.fileId) });
@@ -200,7 +205,8 @@ export async function prepareMail(s: State, ev: MailEvent): Promise<PreparedMail
     pfId: pf?.id,
     pfTitle: pf?.title,
     amount: t && ev.kind !== 'loading' ? (ev.kind === 'deposit' ? money(Math.round(t.depositCur), t.currency) : money(Math.round(t.amountCur), t.currency)) : undefined,
-    loading: pf && (ev.kind === 'order' || ev.kind === 'signed') ? `${weekLabel(pf.etd)} · ${pf.etd}` : undefined,
+    note: ev.kind === 'revise' ? pf?.newProformaAsked?.reason : undefined,
+    loading: pf && (ev.kind === 'order' || ev.kind === 'signed' || ev.kind === 'revise') ? `${weekLabel(pf.etd)} · ${pf.etd}` : undefined,
     items: ev.kind === 'deposit' ? undefined : ev.kind === 'quote' || ev.kind === 'counter' ? quoteItems(s, ev.quoteIds ?? [ev.quoteId], ev.kind === 'counter') : items,
     container: ctn ? `${ctn.type} · ${ctn.number ?? ctn.id} · ${containerCbm(s, ctn).toFixed(1).replace('.', ',')} / ${containerCapacity(ctn)} m³` : undefined,
     attached: attachments.map((a) => a.filename),
