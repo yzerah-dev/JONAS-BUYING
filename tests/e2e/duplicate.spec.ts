@@ -48,3 +48,45 @@ test('un designer ne voit pas « Dupliquer »', async ({ page }) => {
   await expect(page.getByRole('heading', { name: 'Fiche produit' })).toBeVisible();
   await expect(page.getByRole('button', { name: 'Dupliquer' })).toHaveCount(0);
 });
+
+test('dupliquer depuis la proforma : la copie est ajoutée à la proforma à signer ; seulement au catalogue si signée', async ({ page }) => {
+  await resetApp(page);
+  await loginAs(page, 'David');
+  await go(page, 'proformas/PF-2026-0146');
+  await expect(page.getByRole('button', { name: /^Tous \(1\)/ })).toBeVisible();
+  await page
+    .getByRole('button', { name: /^Dupliquer le produit/ })
+    .first()
+    .click();
+  const dlg = page.getByRole('dialog', { name: 'Dupliquer le produit' });
+  const newRef = await dlg.getByLabel('Nouvelle réf. JONAS').inputValue();
+  await expect(dlg).toContainText('Ajouter la copie à la proforma PF-2026-0146');
+  await dlg.getByLabel('Désignation').fill('Copie coloris vert');
+  await dlg.getByLabel('Quantité sur la proforma (pièces)').fill('1200');
+  await dlg.getByRole('button', { name: 'Dupliquer' }).click();
+  await expect(toast(page)).toContainText(`${newRef} créé`);
+  await expect(toast(page)).toContainText('ajouté à PF-2026-0146 (1 200 pcs)');
+  // On reste sur la proforma, la copie y figure
+  await expect(page).toHaveURL(/proformas\/PF-2026-0146/);
+  await expect(page.getByRole('button', { name: /^Tous \(2\)/ })).toBeVisible();
+  await expect(page.locator('main')).toContainText('Copie coloris vert');
+  await expect(page.locator('main')).toContainText(newRef);
+
+  // Proforma signée : copie au catalogue seulement
+  await go(page, 'proformas/PF-2026-0148');
+  await page
+    .getByRole('button', { name: /^Produits/ })
+    .first()
+    .click();
+  const before = await page.getByRole('button', { name: /^Tous \(/ }).textContent();
+  await page
+    .getByRole('button', { name: /^Dupliquer le produit/ })
+    .first()
+    .click();
+  const dlg2 = page.getByRole('dialog', { name: 'Dupliquer le produit' });
+  await expect(dlg2).toContainText('est signée');
+  await dlg2.getByRole('button', { name: 'Dupliquer' }).click();
+  await expect(toast(page)).toContainText('créé');
+  await expect(page).toHaveURL(/proformas\/PF-2026-0148/);
+  await expect(page.getByRole('button', { name: /^Tous \(/ })).toHaveText(before!);
+});

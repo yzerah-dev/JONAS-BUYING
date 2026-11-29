@@ -2998,3 +2998,6 @@ tr.picked td { background: var(--green-softer); }
 .ck-ships button.on { background: #f2b134; color: #10291f; border-color: #f2b134; }
 @media (max-width: 820px) { .ck-ships { position: static; flex-direction: row; flex-wrap: wrap; justify-content: center; } }
 .br-title { font-size: inherit; margin: 0; }
+.pfl-dup { align-self: center; background: #fff; }
+.pfl-dup.compact { padding: 4px 10px; }
+.pfl-acts { gap: 6px; flex-wrap: wrap; }

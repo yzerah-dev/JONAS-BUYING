@@ -56,6 +56,7 @@ import {
   type State,
   brandOf,
   canCancelLines,
+  canEditProduct,
   currentUser,
 } from '../data/store';
 import type { Container, Product, Proforma, ProformaStatus } from '../data/types';
@@ -63,6 +64,7 @@ import { BrandLogo, ProductPic, ContainerStatusPill, PackPill, Pill, ProductThum
 import { designerColor, toast } from '../components/ui-shared';
 import AssignDesigner from '../components/AssignDesigner';
 import AddProformaLines from '../components/AddProformaLines';
+import { LineDuplicateButton } from '../components/DuplicateProduct';
 import LoadingPlanButtons from '../components/LoadingPlanButtons';
 import { BookingRequestButton } from '../components/BookingDialog';
 import BookingReview, { LastRejection } from '../components/BookingReview';
@@ -340,6 +342,8 @@ function ProductsTab({ pf, state, mode }: { pf: Proforma; state: State; mode: 'g
   const lines = rows.map((r) => r.l);
   // Proforma pas encore signée : chaque produit peut être annulé
   const cancellable = canCancelLines(currentUser(state), pf);
+  // Dupliquer un produit de la proforma (nouvelle réf., nouveau code-barres)
+  const canDup = canEditProduct(currentUser(state));
   const bar = (
     <div className="row wrap mb" style={{ gap: 8 }}>
       <Seg
@@ -414,7 +418,7 @@ function ProductsTab({ pf, state, mode }: { pf: Proforma; state: State; mode: 'g
                 <th>Date max artwork</th>
                 <th>Designer</th>
                 <th>État pack</th>
-                {cancellable && <th />}
+                {(cancellable || canDup) && <th />}
               </tr>
             </thead>
             <tbody>
@@ -456,9 +460,12 @@ function ProductsTab({ pf, state, mode }: { pf: Proforma; state: State; mode: 'g
                     <td>
                       <PackPill product={p} />
                     </td>
-                    {cancellable && (
+                    {(cancellable || canDup) && (
                       <td>
-                        <LineCancelButton pf={pf} productId={p.id} compact />
+                        <div className="row" style={{ gap: 6, flexWrap: 'nowrap' }}>
+                          <LineDuplicateButton pf={pf} p={p} compact />
+                          {cancellable && <LineCancelButton pf={pf} productId={p.id} compact />}
+                        </div>
                       </td>
                     )}
                   </tr>
@@ -523,7 +530,12 @@ function ProductsTab({ pf, state, mode }: { pf: Proforma; state: State; mode: 'g
                     ? `Pack en retard · ${fdate(p.pack.artworkDeadline)}`
                     : `Pack ${packState(p) === 'en_cours' ? 'en cours' : 'à faire'} · avant le ${fdate(p.pack.artworkDeadline)}`}
               </div>
-              {cancellable && <LineCancelButton pf={pf} productId={p.id} />}
+              {(cancellable || canDup) && (
+                <div className="row pfl-acts">
+                  <LineDuplicateButton pf={pf} p={p} />
+                  {cancellable && <LineCancelButton pf={pf} productId={p.id} />}
+                </div>
+              )}
             </div>
           );
         })}
