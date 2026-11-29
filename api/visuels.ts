@@ -12,7 +12,7 @@
 //  2. Photoroom (API Image Editing v2) : PHOTOROOM_API_KEY — garde le produit tel quel, ne génère que le décor
 //     (fond blanc et ambiance seulement : pas de mockup de marque).
 // Réservée aux utilisateurs connectés à JONAS BUYING (jeton Supabase vérifié).
-import { membre } from './_membre';
+import { membre } from './_membre.js';
 
 const PHOTOROOM_URL = 'https://image-api.photoroom.com/v2/edit';
 const OPENAI_URL = 'https://api.openai.com/v1/images/edits';

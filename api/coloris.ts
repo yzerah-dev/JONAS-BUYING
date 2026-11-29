@@ -2,7 +2,7 @@
 // Création d'images OpenAI (ChatGPT, modifications d'image) à partir de la photo du produit : seule la couleur change.
 // Clé : OPENAI_API_KEY (projet Vercel, jamais dans le navigateur) ; modèle OPENAI_IMAGE_MODEL (défaut gpt-image-1),
 // qualité OPENAI_IMAGE_QUALITY (défaut medium). Réservée aux utilisateurs connectés (jeton Supabase vérifié).
-import { membre } from './_membre';
+import { membre } from './_membre.js';
 
 const OPENAI_URL = 'https://api.openai.com/v1/images/edits';
 

@@ -4,7 +4,7 @@
 import Anthropic from '@anthropic-ai/sdk';
 import { zodOutputFormat } from '@anthropic-ai/sdk/helpers/zod';
 import { z } from 'zod';
-import { membre } from './_membre';
+import { membre } from './_membre.js';
 
 // Adresse et clé PUBLIQUE (publishable) de la base, les mêmes que dans .env.supabase : servent seulement à vérifier la connexion
 const MAX_ITEMS = 60;

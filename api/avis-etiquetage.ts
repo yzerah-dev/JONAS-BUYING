@@ -3,7 +3,7 @@
 import Anthropic from '@anthropic-ai/sdk';
 import { zodOutputFormat } from '@anthropic-ai/sdk/helpers/zod';
 import { z } from 'zod';
-import { membre } from './_membre';
+import { membre } from './_membre.js';
 
 const IMG = /^image\/(jpeg|png|webp|gif)$/;
 
