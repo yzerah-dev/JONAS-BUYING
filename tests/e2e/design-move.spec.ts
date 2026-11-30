@@ -11,10 +11,13 @@ test('acheteur : glisser un pack sur une autre semaine', async ({ page }) => {
   await resetApp(page);
   await loginAs(page, 'David');
   await go(page, 'design');
-  const row = page.locator('.pk-week.open .pk-row').first();
+  // Un pack de la semaine en cours (les semaines en retard sont aussi ouvertes)
+  const row = page.locator('.pk-week.open', { hasText: 'en cours' }).locator('.pk-row').first();
   const ref = (await row.locator('.pk-id b').innerText()).split('\n')[0].trim();
   const before = await deadlineOf(page, ref);
-  const other = page.locator('.pk-week:not(.open)').first();
+  // Vers la semaine précédente (première carte) : repliée d'abord (ouverte par défaut quand elle a des packs en retard)
+  const other = page.locator('.pk-week').first();
+  if (await other.evaluate((e) => e.classList.contains('open'))) await other.locator('.pf-week-head').click();
   await row.dragTo(other.locator('.pf-week-head'));
   await expect(toast(page)).toContainText('1 pack déplacé → semaine');
   expect(await deadlineOf(page, ref)).not.toBe(before);

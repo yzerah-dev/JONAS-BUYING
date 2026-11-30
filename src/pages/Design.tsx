@@ -115,12 +115,13 @@ function DesignPage() {
   );
   const colorOf = designerColor;
 
-  // Colonnes du planning : de la semaine précédente à la dernière échéance (défilement horizontal)
+  // Colonnes du planning : de la semaine précédente à la dernière échéance (défilement horizontal),
+  // plus les semaines plus anciennes qui ont encore des packs à faire (en retard : ils ne doivent jamais disparaître)
+  const recentFrom = weekKey(addDays(TODAY, -7));
   const weeks = useMemo(() => {
-    const from = weekKey(addDays(TODAY, -7));
-    const keys = [...new Set(state.products.map((p) => weekKey(p.pack.artworkDeadline)))].filter((k) => k >= from).sort();
+    const keys = [...new Set(state.products.filter((p) => weekKey(p.pack.artworkDeadline) >= recentFrom || !packDone(p)).map((p) => weekKey(p.pack.artworkDeadline)))].sort();
     return keys.map((k) => ({ key: k, sample: state.products.find((p) => weekKey(p.pack.artworkDeadline) === k)!.pack.artworkDeadline }));
-  }, [state.products]);
+  }, [state.products, recentFrom]);
 
   const [designer, setDesigner] = useState(auth.user.designerName ?? 'all');
   // Vues : par semaine de deadline, par designer, par fournisseur (+ case du planning)
@@ -174,7 +175,9 @@ function DesignPage() {
 
   // Vue : un designer sur toutes les semaines, une semaine pour tous les designers, ou une case du planning
   const firstWeek = weeks[0]?.key ?? weekKey(TODAY);
-  const scope = view === 'case' ? cell(designer, week) : state.products.filter((p) => (designer === 'all' || p.pack.designer === designer) && weekKey(p.pack.artworkDeadline) >= firstWeek);
+  // Packs à venir, plus tous les packs en retard pas encore validés (même anciens)
+  const inPlan = (p: Product) => weekKey(p.pack.artworkDeadline) >= recentFrom || (!packDone(p) && weekKey(p.pack.artworkDeadline) >= firstWeek);
+  const scope = view === 'case' ? cell(designer, week) : state.products.filter((p) => (designer === 'all' || p.pack.designer === designer) && inPlan(p));
   const s = q.trim().toLowerCase();
   const list = scope
     .filter((p) => matches(p, status))
@@ -390,7 +393,7 @@ function DesignPage() {
           {view !== 'case' && (
             <div className="pk-designers" role="group" aria-label="Designer">
               {['all', ...designers].map((d) => {
-                const n = state.products.filter((p) => (d === 'all' || p.pack.designer === d) && weekKey(p.pack.artworkDeadline) >= (weeks[0]?.key ?? weekKey(TODAY))).length;
+                const n = state.products.filter((p) => (d === 'all' || p.pack.designer === d) && inPlan(p)).length;
                 return (
                   <button key={d} type="button" className={`pk-dchip ${designer === d ? 'active' : ''}`} aria-pressed={designer === d} onClick={() => (setDesigner(d), setSelected(new Set()))}>
                     {d === 'all' ? (
@@ -591,7 +594,9 @@ function DesignPage() {
               const isCard = view !== 'case';
               const tk = `${view}:${g}`;
               // Ouvertes par défaut : semaine en cours et suivante ; designers ; fournisseurs s'ils sont peu nombreux
-              const byDefault = view === 'semaine' ? g >= weekKey(TODAY) && g <= nextWeek : view === 'designer' ? true : groups.length <= 3;
+              // ainsi que les semaines passées qui ont encore des packs à faire (en retard), et toute semaine trouvée par une recherche
+              const byDefault =
+                view === 'semaine' ? (g >= weekKey(TODAY) && g <= nextWeek) || (g < weekKey(TODAY) && items.some((p) => !packDone(p))) || !!s : view === 'designer' ? true : groups.length <= 3 || !!s;
               const open = !isCard || byDefault !== toggled.has(tk);
               const onToggle = () =>
                 setToggled((s) => {
