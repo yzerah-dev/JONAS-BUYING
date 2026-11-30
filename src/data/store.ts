@@ -952,6 +952,16 @@ function importLinesOk(s: State, supplierId: string, lines: ImportLine[]) {
   });
 }
 
+/**
+ * Identifiant libre pour une nouvelle fiche : la référence, sauf si une fiche porte déjà cet identifiant
+ * (sa réf. a pu être changée depuis) — jamais d'écrasement d'une fiche existante.
+ */
+export function freeProductId(products: Pick<Product, 'id'>[], ref: string): string {
+  const ids = new Set(products.map((p) => p.id));
+  if (!ids.has(ref)) return ref;
+  for (let i = 2; ; i++) if (!ids.has(`${ref}-${i}`)) return `${ref}-${i}`;
+}
+
 /** Chiffre de contrôle EAN-13 */
 export function eanCheck(d12: string) {
   const sum = [...d12].reduce((t, c, i) => t + Number(c) * (i % 2 ? 3 : 1), 0);
@@ -971,13 +981,14 @@ export function nextJonasCodes(s: State, supplierId: string, n: number): { ref: 
     if (m) count.set(m[1], (count.get(m[1]) ?? 0) + 1);
   }
   const prefix = [...count.entries()].sort((a, b) => b[1] - a[1])[0]?.[0] ?? 'JO-N';
-  const used = s.products.map((p) => p.ref.match(pat)).filter((m) => m && m[1] === prefix) as RegExpMatchArray[];
+  // Références ET identifiants déjà pris : une fiche dont la réf. a été changée garde son identifiant (ex. JO-N044 → BAK025)
+  const used = s.products.flatMap((p) => [p.ref, p.id]).map((r) => r.match(pat)).filter((m) => m && m[1] === prefix) as RegExpMatchArray[];
   const width = Math.max(3, ...used.map((m) => m[2].length));
   let next = used.reduce((mx, m) => Math.max(mx, Number(m[2])), 0) + 1;
   const gs1 = (s.settings.company.gs1Prefix || DEFAULT_GS1).replace(/\D/g, '').slice(0, 11);
   const itemLen = 12 - gs1.length;
   let item = s.products.filter((p) => p.ean.length === 13 && p.ean.startsWith(gs1)).reduce((mx, p) => Math.max(mx, Number(p.ean.slice(gs1.length, 12))), 0) + 1;
-  const refs = new Set(s.products.map((p) => p.ref));
+  const refs = new Set(s.products.flatMap((p) => [p.ref, p.id]));
   const out: { ref: string; ean: string }[] = [];
   while (out.length < n) {
     const ref = `${prefix}${String(next++).padStart(width, '0')}`;
@@ -995,7 +1006,7 @@ export function nextJonasCodes(s: State, supplierId: string, n: number): { ref: 
 export function jonasCodesFor(s: State, supplierId: string, given: { ref?: string; ean?: string }[]): { ref: string; ean: string; fromDoc: { ref: boolean; ean: boolean } }[] {
   const gen = nextJonasCodes(s, supplierId, given.length);
   const gs1 = (s.settings.company.gs1Prefix || DEFAULT_GS1).replace(/\D/g, '').slice(0, 11);
-  const refs = new Set(s.products.map((p) => refKey(p.ref)));
+  const refs = new Set(s.products.flatMap((p) => [refKey(p.ref), refKey(p.id)]));
   const eans = new Set(s.products.map((p) => p.ean));
   return given.map((g, i) => {
     const r = g.ref?.trim().toUpperCase() ?? '';
@@ -1095,7 +1106,7 @@ function materializeLines(s: State, supplierId: string, lines: ImportLine[], etd
     const ref = prov || code.ref;
     const ean = prov ? '' : code.ean;
     const p: Product = {
-      id: ref,
+      id: freeProductId([...s.products, ...created], ref),
       ref,
       ean,
       ...(prov ? { codesPending: { ref: n.ref?.trim() || undefined, ean: n.ean?.replace(/\D/g, '') || undefined } } : {}),

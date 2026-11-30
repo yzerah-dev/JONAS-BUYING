@@ -12,6 +12,7 @@ const Result = z.object({
   lines: z.array(
     z.object({
       ref: z.string(),
+      jonasRef: z.string(),
       name: z.string(),
       ean: z.string(),
       qty: z.number(),
@@ -24,9 +25,11 @@ const Result = z.object({
 
 const PROMPT = `Tu lis une proforma d'un fournisseur (Asie) pour l'importateur JONAS.
 Extrais une ligne par article commandé (ignore totaux, frais, acomptes) :
-- ref : référence article (du fournisseur ou de JONAS), "" si absente
+- ref : référence article DU FOURNISSEUR (colonne « ours », « Item No. », « Factory no. », « Supplier ref »…), "" si absente
+- jonasRef : référence de l'ACHETEUR, c'est-à-dire la référence JONAS (colonne « buyer », « Buyer item no. », « Customer item », « Réf. client »), "" si absente.
+  Quand « Item No. » a deux sous-colonnes « buyer » et « ours » : buyer → jonasRef, ours → ref. S'il n'y a qu'une seule référence, mets-la dans ref.
 - name : désignation telle qu'écrite
-- ean : code EAN si présent, sinon ""
+- ean : code-barres EAN (colonne « Barcode », « EAN », « Gencod », « UPC »), chiffres seulement, sinon ""
 - qty : nombre de pièces ; price : prix unitaire par pièce
 - pcb : pièces par carton (0 si non indiqué) ; cbmCarton : m³ par carton (0 si non indiqué)
 currency : la devise de la proforma (USD, EUR, CNY…).`;

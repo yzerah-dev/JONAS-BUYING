@@ -159,7 +159,8 @@ export async function sampleCap(): Promise<Sample | null> {
 }
 
 const PROMPT = `Tu lis une proforma d'un fournisseur (Asie) pour l'importateur JONAS.
-Renvoie UNIQUEMENT un objet JSON : {"currency": "USD|EUR|CNY|…", "lines": [{"ref": "référence article du fournisseur ou de JONAS", "name": "désignation", "ean": "code EAN si présent", "qty": nombre de pièces, "price": prix unitaire par pièce, "pcb": pièces par carton si indiqué, "cbmCarton": m³ par carton si indiqué}]}.
+Renvoie UNIQUEMENT un objet JSON : {"currency": "USD|EUR|CNY|…", "lines": [{"ref": "référence article DU FOURNISSEUR (colonne « ours », « Item No. », « Factory no. »)", "jonasRef": "référence de l'ACHETEUR = référence JONAS (colonne « buyer », « Buyer item no. », « Customer item »), sinon vide", "name": "désignation", "ean": "code-barres EAN (colonne « Barcode », « EAN », « Gencod »), chiffres seulement", "qty": nombre de pièces, "price": prix unitaire par pièce, "pcb": pièces par carton si indiqué (« Outer », « PCS/CTN »), "cbmCarton": m³ par carton si indiqué}]}.
+Quand « Item No. » a deux sous-colonnes « buyer » et « ours » : buyer → jonasRef, ours → ref. S'il n'y a qu'une seule référence, mets-la dans ref.
 Une ligne par article commandé ; ignore totaux, frais, acomptes. Nombres sans séparateur de milliers (point décimal).`;
 
 function clean(v: unknown): Extraction | null {
@@ -170,6 +171,10 @@ function clean(v: unknown): Extraction | null {
       ref: String(l.ref ?? '')
         .trim()
         .toUpperCase(),
+      jonasRef:
+        String(l.jonasRef ?? '')
+          .trim()
+          .toUpperCase() || undefined,
       name: String(l.name ?? '').trim(),
       ean: l.ean ? String(l.ean).replace(/\D/g, '') || undefined : undefined,
       qty: Math.round(Number(l.qty)),
@@ -177,7 +182,7 @@ function clean(v: unknown): Extraction | null {
       pcb: l.pcb ? Math.round(Number(l.pcb)) || undefined : undefined,
       cbmCarton: l.cbmCarton ? Number(l.cbmCarton) || undefined : undefined,
     }))
-    .filter((l) => (l.ref || l.name) && l.qty > 0 && l.price >= 0);
+    .filter((l) => (l.ref || l.jonasRef || l.name) && l.qty > 0 && l.price >= 0);
   return { lines, engine: 'claude', currency: o.currency };
 }
 
