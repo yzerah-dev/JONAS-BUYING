@@ -221,6 +221,8 @@ export interface Product {
   marketing?: MarketingAdvice;
   /** Assortiment du colis : coloris / modèles et nombre de pièces de chacun dans un carton */
   assortment?: AssortmentItem[];
+  /** Désignation traduite pour les packs (DE ES IT PL PT RO ET AR), créée automatiquement par Claude, modifiable */
+  designations?: ProductDesignations;
   /** Discussion JONAS ↔ fournisseur sur ce produit (comme une conversation WhatsApp) */
   chat?: ChatMessage[];
   /** Dernière lecture de la discussion, côté JONAS et côté fournisseur */
@@ -784,4 +786,17 @@ export interface Quotation {
   qty?: number;
   /** Historique des prix : réponse du fournisseur, contre-offres JONAS, nouveaux prix */
   rounds?: QuoteRound[];
+}
+
+/** Langues des packs (en plus du français et de l'anglais) */
+export type PackLang = 'de' | 'es' | 'it' | 'pl' | 'pt' | 'ro' | 'et' | 'ar';
+export interface ProductDesignations {
+  /** Désignation française traduite (si elle change, les traductions sont refaites) */
+  source: string;
+  texts: Partial<Record<PackLang, string>>;
+  status: 'running' | 'done' | 'failed';
+  at: string;
+  error?: string;
+  /** Langues corrigées à la main (gardées tant que la désignation ne change pas) */
+  edited?: PackLang[];
 }

@@ -12,7 +12,8 @@ export async function POST(request: Request): Promise<Response> {
   if (!process.env.ANTHROPIC_API_KEY) return Response.json({ error: 'not_configured' }, { status: 503 });
   const who = await membre(request, 'equipe+fournisseur');
   if (who instanceof Response) return who;
-  const body = (await request.json().catch(() => null)) as { texts?: unknown[]; to?: unknown } | null;
+  const body = (await request.json().catch(() => null)) as { texts?: unknown[]; to?: unknown; kind?: unknown; text?: unknown; en?: unknown } | null;
+  if (body?.kind === 'designation') return designation(String(body.text ?? '').slice(0, 300), String(body.en ?? '').slice(0, 400));
   const to = String(body?.to ?? '');
   const texts = (Array.isArray(body?.texts) ? body.texts : []).map((t) => String(t ?? '').slice(0, 4000)).slice(0, 30);
   if (!LANGS[to] || !texts.length) return Response.json({ error: 'bad_request' }, { status: 400 });
@@ -30,6 +31,31 @@ Si un message est déjà en ${LANGS[to]}, renvoie-le tel quel. Renvoie {"texts":
     const out = r.parsed_output?.texts;
     if (!out || out.length !== texts.length) return Response.json({ error: 'no_result' }, { status: 502 });
     return Response.json({ texts: out });
+  } catch (e) {
+    if (e instanceof Anthropic.AuthenticationError) return Response.json({ error: 'bad_key' }, { status: 503 });
+    return Response.json({ error: 'failed' }, { status: 502 });
+  }
+}
+
+// Désignation d'un produit traduite pour ses packs : allemand, espagnol, italien, polonais, portugais, roumain, estonien, arabe
+const PackOut = z.object({ de: z.string(), es: z.string(), it: z.string(), pl: z.string(), pt: z.string(), ro: z.string(), et: z.string(), ar: z.string() });
+
+async function designation(name: string, en: string): Promise<Response> {
+  if (!name.trim()) return Response.json({ error: 'bad_request' }, { status: 400 });
+  const client = new Anthropic();
+  try {
+    const r = await client.messages.parse({
+      model: 'claude-opus-5-5',
+      max_tokens: 2000,
+      output_config: { effort: 'low', format: zodOutputFormat(PackOut) },
+      system: `Tu traduis la désignation d'un produit de grande distribution (bazar, cuisine, maison, beauté, textile…) importé par JONAS INTERNATIONAL, pour l'imprimer sur son pack.
+Traduis la désignation française en allemand (de), espagnol (es), italien (it), polonais (pl), portugais (pt), roumain (ro), estonien (et) et arabe (ar) :
+courte, naturelle, comme sur un emballage vendu dans ce pays (pas de mot à mot). Garde tels quels chiffres, dimensions, unités (cm, ml, pcs…), marques et références.
+L'arabe en écriture arabe. Le texte anglais du fournisseur, s'il est donné, sert seulement à comprendre le produit.`,
+      messages: [{ role: 'user', content: `Désignation française : ${name}${en ? `\nTexte anglais du fournisseur : ${en}` : ''}` }],
+    });
+    if (!r.parsed_output) return Response.json({ error: 'no_result' }, { status: 502 });
+    return Response.json({ texts: r.parsed_output });
   } catch (e) {
     if (e instanceof Anthropic.AuthenticationError) return Response.json({ error: 'bad_key' }, { status: 503 });
     return Response.json({ error: 'failed' }, { status: 502 });

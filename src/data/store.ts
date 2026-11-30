@@ -21,6 +21,8 @@ import type {
   Product,
   ProductPhoto,
   ProductVisuals,
+  ProductDesignations,
+  PackLang,
   AssortmentItem,
   MarketingAdvice,
   BrandAsset,
@@ -246,6 +248,8 @@ export type Action =
   | { type: 'addProductPhotos'; items: { productId: string; photos: ProductPhoto[] }[] }
   /** Visuels créés automatiquement (fond blanc + ambiance), ou échec de la création */
   | { type: 'setVisuals'; productId: string; visuals: ProductVisuals; photos?: ProductPhoto[] }
+  | { type: 'setDesignations'; productId: string; designations: ProductDesignations }
+  | { type: 'editDesignation'; productId: string; lang: PackLang; text: string }
   /** Désignation (français, courte) et description (anglais du fournisseur / français JONAS) */
   | { type: 'setProductText'; productId: string; name: string; description: { en?: string; fr?: string } }
   /** Fiches produit modifiées (formulaire ou import Excel) ; marques créées au passage */
@@ -523,6 +527,10 @@ export function isAllowed(s: State, a: Action): boolean {
       return a.items.length > 0 && a.items.every((i) => canEditPhotos(s, u, i.productId));
     case 'setVisuals':
       return canEditPhotos(s, u, a.productId) && (a.photos ?? []).every((x) => !!x.kind);
+    case 'setDesignations':
+    case 'editDesignation':
+      // Traductions de la désignation pour les packs : l'équipe qui modifie les fiches et les designers
+      return s.products.some((p) => p.id === a.productId) && canDesignations(u);
     case 'setProductText':
       return !!a.name.trim() && canEditProduct(u) && s.products.some((p) => p.id === a.productId);
     case 'updateProducts':
@@ -2381,6 +2389,25 @@ function applyAction(s: State, a: Action): State {
         const fr = a.description.fr?.trim();
         return { ...p, name: a.name.trim(), description: en || fr ? { ...(en ? { en } : {}), ...(fr ? { fr } : {}) } : undefined };
       });
+    case 'setDesignations':
+      return mapP(s, a.productId, (p) => {
+        // Résultat pour une ancienne désignation (elle a changé entre-temps) : ignoré, une nouvelle traduction suivra
+        if (a.designations.status === 'done' && a.designations.source !== p.name.trim()) return p;
+        const prev = p.designations;
+        // Corrections à la main gardées tant que la désignation est la même
+        const keep = prev && prev.source === a.designations.source ? (prev.edited ?? []) : [];
+        const texts = { ...a.designations.texts };
+        for (const l of keep) if (prev?.texts[l]) texts[l] = prev.texts[l];
+        return { ...p, designations: { ...a.designations, texts, ...(keep.length ? { edited: keep } : { edited: undefined }) } };
+      });
+    case 'editDesignation':
+      return mapP(s, a.productId, (p) => {
+        const d = p.designations ?? { source: p.name.trim(), texts: {}, status: 'done' as const, at: nowStamp() };
+        const text = a.text.trim();
+        const texts = { ...d.texts, [a.lang]: text || undefined };
+        const edited = [...new Set([...(d.edited ?? []).filter((l) => l !== a.lang), ...(text ? [a.lang] : [])])];
+        return { ...p, designations: { ...d, texts, edited: edited.length ? edited : undefined } };
+      });
     case 'setVisuals':
       return mapP(s, a.productId, (p) => {
         // Résultat pour une photo qui n'est plus la source demandée : ignoré (une nouvelle création suivra).
@@ -2546,6 +2573,14 @@ function describe(s: State, a: Action): { target?: string; text: string } | null
       return { target: a.productId, text: a.photo ? 'Photo du produit ajoutée' : 'Photo du produit retirée' };
     case 'setProductPhotos':
       return { target: a.productId, text: `Photos du produit : ${a.photos.length}` };
+    case 'setDesignations':
+      return a.designations.status === 'done'
+        ? { target: a.productId, text: `Désignation traduite pour les packs (${Object.keys(a.designations.texts).length} langues)` }
+        : a.designations.status === 'failed'
+          ? { target: a.productId, text: 'Traduction de la désignation impossible' }
+          : null;
+    case 'editDesignation':
+      return { target: a.productId, text: `Désignation ${a.lang.toUpperCase()} corrigée : ${a.text.trim()}` };
     case 'setVisuals':
       return a.visuals.status === 'done'
         ? { target: a.productId, text: `Visuels créés automatiquement : fond blanc et ambiance${a.visuals.demo ? ' (aperçu démo)' : ''}` }
@@ -3002,6 +3037,8 @@ export const matchTrack = (p: Product, f: TrackFilter) => f === 'all' || (f === 
 
 /** Fiches produit : Pilote, Direction et acheteurs */
 export const canEditProduct = (u: User) => u.active && ['pilote', 'direction', 'acheteur'].includes(u.role);
+/** Traductions de la désignation (packs) : équipe produit et designers */
+export const canDesignations = (u: User) => u.active && ['pilote', 'direction', 'acheteur', 'designer'].includes(u.role);
 
 export const PATCH_LABELS: Record<keyof ProductPatch, string> = {
   ref: 'Réf. interne',

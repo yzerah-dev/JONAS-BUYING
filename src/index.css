@@ -3003,3 +3003,13 @@ tr.picked td { background: var(--green-softer); }
 .pfl-acts { gap: 6px; flex-wrap: wrap; }
 .np-ctn { padding: 2px 6px 0; }
 .np-ctn.orange { color: var(--orange); font-weight: 700; }
+.dsg { margin-top: 12px; display: grid; gap: 8px; }
+.dsg-head { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.dsg-src { display: flex; align-items: center; gap: 8px; }
+.dsg-list { display: grid; gap: 2px; }
+.dsg-row { display: flex; align-items: center; gap: 8px; padding: 5px 0; border-top: 1px solid var(--line, #e8ecea); min-height: 36px; }
+.dsg-lang { flex: 0 0 34px; text-align: center; font-weight: 800; font-size: 12px; border-radius: 6px; padding: 2px 0; background: var(--green-soft, #e6f4ee); color: var(--green, #0f7a5c); }
+.dsg-text { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.dsg-mine { color: var(--orange); font-weight: 700; }
+.dsg-edit { flex: 1; display: flex; gap: 6px; min-width: 0; }
+.dsg-edit .input { flex: 1; min-width: 0; }

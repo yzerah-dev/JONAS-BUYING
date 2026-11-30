@@ -1,3 +1,4 @@
+import DesignationsCard from './DesignationsCard';
 import { useState } from 'react';
 import { Check, CheckCircle2, Clock, History, PenLine, RefreshCw, ThumbsDown, Upload } from 'lucide-react';
 import { canPackFiles, canRequestNewPack, currentUser, currentValidatorLabel, packDone, useAuth, useStore } from '../data/store';
@@ -80,7 +81,15 @@ function Validations({ p }: { p: Product }) {
             <li key={s} className={st}>
               <span className="pk-vdot">{st === 'done' ? <Check size={16} strokeWidth={3} /> : st === 'pending' ? <Clock size={15} /> : null}</span>
               <b>{VALIDATION_LABELS[s]}</b>
-              <span className="pk-vstate">{st === 'done' ? `Validé${v[s].date ? ` le ${fdate(v[s].date)}` : ''}` : st === 'pending' ? (waiting ? 'Attend la nouvelle version du designer' : 'À valider — c’est son tour') : 'À venir'}</span>
+              <span className="pk-vstate">
+                {st === 'done'
+                  ? `Validé${v[s].date ? ` le ${fdate(v[s].date)}` : ''}`
+                  : st === 'pending'
+                    ? waiting
+                      ? 'Attend la nouvelle version du designer'
+                      : 'À valider — c’est son tour'
+                    : 'À venir'}
+              </span>
             </li>
           );
         })}
@@ -150,9 +159,7 @@ export default function PackFlow({ p }: { p: Product }) {
       title: `Valider le pack V${lastPack || p.pack.artworkVersions}`,
       text: `Étape : ${step}. Téléchargez le pack dans « Documents du pack » pour le vérifier.`,
       button: { label: 'Valider le pack', icon: CheckCircle2, run: () => (dispatch({ type: 'validatePack', productId: p.id }), toast(`Pack validé (${step})`)) },
-      second: auth.allowed({ type: 'rejectPack', productId: p.id })
-        ? { label: 'Refuser et demander une modification', run: () => setRefusing(true) }
-        : undefined,
+      second: auth.allowed({ type: 'rejectPack', productId: p.id }) ? { label: 'Refuser et demander une modification', run: () => setRefusing(true) } : undefined,
     };
   else if (can('pack') && rejected)
     action = {
@@ -235,7 +242,15 @@ export default function PackFlow({ p }: { p: Product }) {
                 <label htmlFor="pk-reason" className="pk-next-label">
                   Demande de modification
                 </label>
-                <textarea id="pk-reason" className="input" rows={4} autoFocus placeholder="Ce qui doit changer : couleurs, texte, logo, mentions, taille…" value={reason} onChange={(e) => setReason(e.target.value)} />
+                <textarea
+                  id="pk-reason"
+                  className="input"
+                  rows={4}
+                  autoFocus
+                  placeholder="Ce qui doit changer : couleurs, texte, logo, mentions, taille…"
+                  value={reason}
+                  onChange={(e) => setReason(e.target.value)}
+                />
                 <div className="row" style={{ gap: 8 }}>
                   <button type="button" className="btn" onClick={() => setRefusing(false)}>
                     Annuler
@@ -271,7 +286,15 @@ export default function PackFlow({ p }: { p: Product }) {
                 <label htmlFor="pk-newpack" className="pk-next-label">
                   Demande de nouveau pack
                 </label>
-                <textarea id="pk-newpack" className="input" rows={3} autoFocus placeholder="Pourquoi un nouveau pack : nouvelle charte, nouveau marché, retour client…" value={askReason} onChange={(e) => setAskReason(e.target.value)} />
+                <textarea
+                  id="pk-newpack"
+                  className="input"
+                  rows={3}
+                  autoFocus
+                  placeholder="Pourquoi un nouveau pack : nouvelle charte, nouveau marché, retour client…"
+                  value={askReason}
+                  onChange={(e) => setAskReason(e.target.value)}
+                />
                 <div className="row" style={{ gap: 8 }}>
                   <button type="button" className="btn" onClick={() => setAsking(false)}>
                     Annuler
@@ -286,6 +309,7 @@ export default function PackFlow({ p }: { p: Product }) {
           <Validations p={p} />
         </div>
       </div>
+      <DesignationsCard key={p.id} p={p} />
     </div>
   );
 }

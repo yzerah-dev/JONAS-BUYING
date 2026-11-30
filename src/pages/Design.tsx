@@ -33,6 +33,7 @@ import LabelAdviceCard from '../components/LabelAdviceCard';
 import ProductChat from '../components/ProductChat';
 import { unreadCount } from '../lib/chat';
 import { pressable } from '../lib/a11y';
+import DesignationsCard from '../components/DesignationsCard';
 import { brandOf, byId, capacityOf, matchTrack, packDone, packLate, packTrack, TRACK_CHIPS, TRACK_ORDER, useAuth, useStore, type State, type TrackFilter } from '../data/store';
 import PackTrackDots, { TrackRound } from '../components/PackTrack';
 import type { Product } from '../data/types';
@@ -707,7 +708,16 @@ function DesignPage() {
             )}
           </div>
         </div>
-        <div className="sticky-panel">{sel ? <PackPanel p={sel} /> : <div className="card empty">Sélectionnez un pack pour voir son détail, ses fichiers et son circuit de validation.</div>}</div>
+        <div className="sticky-panel">
+          {sel ? (
+            <>
+              <PackPanel p={sel} />
+              <DesignationsCard key={sel.id} p={sel} />
+            </>
+          ) : (
+            <div className="card empty">Sélectionnez un pack pour voir son détail, ses fichiers et son circuit de validation.</div>
+          )}
+        </div>
       </div>
     </div>
   );
