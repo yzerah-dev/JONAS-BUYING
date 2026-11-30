@@ -756,11 +756,12 @@ export function LogisticsTab({ pf, portal }: { pf: Proforma; portal?: boolean })
 
   const lastReached = TRACK_STEPS.map((s) => s.reached(pf)).lastIndexOf(true);
 
-  // Conteneurs du fournisseur encore modifiables, ou liés à cette proforma
-  const containers = useMemo(
-    () => state.containers.filter((c) => c.allocations.some((a) => a.proformaId === pf.id) || (c.supplierId === pf.supplierId && ['a_booker', 'booking_demande'].includes(c.status))),
-    [state.containers, pf],
-  );
+  // Conteneurs de cette proforma (et conteneurs vides pas encore utilisés) ; ceux des autres proformas du fournisseur
+  // seulement pour consolider (« Autres PF » / « Tout »)
+  const containers = useMemo(() => {
+    const open = (c: Container) => c.supplierId === pf.supplierId && ['a_booker', 'booking_demande'].includes(c.status);
+    return state.containers.filter((c) => c.allocations.some((a) => a.proformaId === pf.id) || (open(c) && (scope !== 'pf' || c.allocations.length === 0)));
+  }, [state.containers, pf, scope]);
   const sel = containers.find((c) => c.id === selected) ?? containers[0];
 
   const otherPfs = state.proformas.filter((p) => p.supplierId === pf.supplierId && p.id !== pf.id && !['arrive', 'en_transit'].includes(p.status));
