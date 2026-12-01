@@ -3,7 +3,7 @@ import { CalendarCheck, Save, Ship } from 'lucide-react';
 import { CONTAINER_CLIENTS, currentUser, useAuth, useStore, type ContainerInfo } from '../data/store';
 import { isSupplier } from '../data/permissions';
 import { FORWARDERS, type Container, type Forwarder } from '../data/types';
-import { fdate } from '../lib/format';
+import { useT } from '../i18n';
 import { ContainerPapers } from './ContainerDoc';
 import { toast } from './ui-shared';
 
@@ -15,6 +15,9 @@ import { toast } from './ui-shared';
 export default function ContainerLogistics({ c }: { c: Container }) {
   const { state, dispatch } = useStore();
   const auth = useAuth();
+  // Langue du portail fournisseur (FR / EN / 中文) ; français côté JONAS
+  const { t, fmt } = useT();
+  const fdate = fmt.fdate;
   const supplierSide = isSupplier(currentUser(state));
   const [info, setInfo] = useState<Required<ContainerInfo>>({
     supplierRef: c.supplierRef ?? '',
@@ -47,17 +50,17 @@ export default function ContainerLogistics({ c }: { c: Container }) {
   const save = () => {
     const patch = Object.fromEntries(changed.map((k) => [k, info[k].trim()])) as ContainerInfo;
     dispatch({ type: 'setContainerInfo', containerId: c.id, info: patch });
-    toast(`Conteneur ${c.number ?? c.id} mis à jour`);
+    toast(t('cl.saved', { id: c.number ?? c.id }));
   };
 
   return (
-    <section className="cl" aria-label={`Infos conteneur ${c.id}`}>
+    <section className="cl" aria-label={`${t('cl.title')} ${c.id}`}>
       <div className="cl-grid">
-        {field('supplierRef', 'Réf. conteneur fournisseur', 'Ex. NHS-2655-01')}
-        {field('clientRef', 'Réf. JONAS / client', 'Ex. JONAS-S50-01')}
-        {field('client', 'Client destinataire', 'JONAS, RAVATE, MAA…', `cl-clients-${c.id}`)}
-        {field('portFrom', 'Port de chargement', 'Ex. Ningbo')}
-        {field('portTo', 'Port de destination', 'Ex. Le Havre')}
+        {field('supplierRef', t('cl.supplierRef'), t('cl.supplierRefPh'))}
+        {field('clientRef', t('cl.clientRef'), t('cl.clientRefPh'))}
+        {field('client', t('cl.client'), 'JONAS, RAVATE, MAA…', `cl-clients-${c.id}`)}
+        {field('portFrom', t('cl.portFrom'), t('cl.portFromPh'))}
+        {field('portTo', t('cl.portTo'), t('cl.portToPh'))}
         <datalist id={`cl-clients-${c.id}`}>
           {CONTAINER_CLIENTS.map((x) => (
             <option key={x} value={x} />
@@ -67,7 +70,7 @@ export default function ContainerLogistics({ c }: { c: Container }) {
       {canInfo && (
         <div className="row" style={{ justifyContent: 'flex-end' }}>
           <button type="button" className="btn sm primary" disabled={!changed.length} onClick={save}>
-            <Save size={14} /> Enregistrer
+            <Save size={14} /> {t('cl.save')}
           </button>
         </div>
       )}
@@ -75,16 +78,16 @@ export default function ContainerLogistics({ c }: { c: Container }) {
       <div className="cl-grid">
         <label className="cl-field cl-wide">
           <span>
-            Date de chargement
+            {t('cl.loadingDate')}
             {c.loading && (
               <em className={c.loading.status === 'validated' ? 'green' : 'orange'}>
                 {' '}
-                · {c.loading.status === 'validated' ? `validée (${fdate(c.loading.date)})` : `proposée au fournisseur (${fdate(c.loading.date)})`}
+                · {c.loading.status === 'validated' ? t('cl.dateValidated', { date: fdate(c.loading.date) }) : t('cl.dateProposed', { date: fdate(c.loading.date) })}
               </em>
             )}
           </span>
           <div className="row" style={{ gap: 6, flexWrap: 'nowrap' }}>
-            <input className="input" type="date" value={date} disabled={!canDate} aria-label={`Date de chargement ${c.id}`} onChange={(e) => setDate(e.target.value)} />
+            <input className="input" type="date" value={date} disabled={!canDate} aria-label={`${t('cl.loadingDate')} ${c.id}`} onChange={(e) => setDate(e.target.value)} />
             {canDate && (
               <button
                 type="button"
@@ -92,27 +95,27 @@ export default function ContainerLogistics({ c }: { c: Container }) {
                 disabled={!date || date === c.loading?.date}
                 onClick={() => {
                   dispatch({ type: 'proposeLoadingDate', containerId: c.id, date });
-                  toast(`Date de chargement ${fdate(date)} proposée au fournisseur`);
+                  toast(t('cl.dateToast', { date: fdate(date) }));
                 }}
               >
-                <CalendarCheck size={14} /> Proposer
+                <CalendarCheck size={14} /> {t('cl.propose')}
               </button>
             )}
           </div>
         </label>
         <label className="cl-field">
-          <span>Transitaire</span>
+          <span>{t('cl.forwarder')}</span>
           <select
             className="input"
             value={c.forwarder ?? ''}
             disabled={!canFwd}
-            aria-label={`Transitaire ${c.id}`}
+            aria-label={`${t('cl.forwarder')} ${c.id}`}
             onChange={(e) => {
               dispatch({ type: 'setForwarder', containerId: c.id, forwarder: e.target.value as Forwarder });
-              toast(`Transitaire : ${e.target.value}`);
+              toast(`${t('cl.forwarder')} : ${e.target.value}`);
             }}
           >
-            {!c.forwarder && <option value="">À définir</option>}
+            {!c.forwarder && <option value="">{t('cl.toDefine')}</option>}
             {FORWARDERS.map((f) => (
               <option key={f}>{f}</option>
             ))}
@@ -129,24 +132,24 @@ export default function ContainerLogistics({ c }: { c: Container }) {
           <span className="grow small">
             {c.status === 'a_booker'
               ? c.loading?.status === 'validated'
-                ? 'Date de chargement validée : le booking peut être demandé au transitaire.'
-                : 'Booking possible une fois la date de chargement validée par le fournisseur.'
+                ? t('cl.bookReady')
+                : t('cl.bookWait')
               : c.status === 'booking_demande'
-                ? `Booking demandé${c.booking?.requestedAt ? ` le ${fdate(c.booking.requestedAt.slice(0, 10))}` : ''} à ${c.forwarder ?? 'transitaire'} : en attente de confirmation.`
-                : `Booké${c.bookingNo ? ` · n° ${c.bookingNo}` : ''}${c.booking?.vessel ? ` · ${c.booking.vessel}` : ''}.`}
+                ? t('cl.bookAsked', { date: c.booking?.requestedAt ? fdate(c.booking.requestedAt.slice(0, 10)) : '—', fwd: c.forwarder ?? '—' })
+                : `${t('cl.booked')}${c.bookingNo ? ` · n° ${c.bookingNo}` : ''}${c.booking?.vessel ? ` · ${c.booking.vessel}` : ''}`}
           </span>
           {c.status === 'a_booker' && (
             <button
               type="button"
               className="btn sm primary"
               disabled={!canBook}
-              title={canBook ? undefined : 'Il faut une date de chargement validée par le fournisseur'}
+              title={canBook ? undefined : t('cl.bookWait')}
               onClick={() => {
                 dispatch({ type: 'requestBooking', containerId: c.id, forwarder: c.forwarder, etdWanted: c.loading?.date });
-                toast(`Demande de booking envoyée à ${c.forwarder ?? 'Logfret'}`);
+                toast(t('cl.bookToast', { fwd: c.forwarder ?? 'Logfret' }));
               }}
             >
-              <Ship size={14} /> Demander le booking
+              <Ship size={14} /> {t('cl.book')}
             </button>
           )}
         </div>

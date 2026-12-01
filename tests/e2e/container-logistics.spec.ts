@@ -1,6 +1,6 @@
 // Proforma › Suivi & Logistique › conteneur : réf. fournisseur et JONAS / client, client destinataire, ports,
 // date de chargement, transitaire, n° de conteneur, BL / Packing List / Invoice, demande de booking
-import { expect, go, loginAs, resetApp, setUser, test, toast } from './fixtures';
+import { expect, go, LANG_STORAGE_KEY, loginAs, resetApp, setUser, test, toast } from './fixtures';
 
 test('infos du conteneur saisies sur la proforma, date de chargement, booking', async ({ page }) => {
   await resetApp(page);
@@ -62,4 +62,19 @@ test('fournisseur : peut saisir sa réf. de conteneur, pas le client ni les port
   await expect(box.getByLabel(/Client destinataire/)).toBeDisabled();
   await expect(box.getByLabel(/Port de destination/)).toBeDisabled();
   await expect(box.getByRole('button', { name: 'Demander le booking' })).toHaveCount(0);
+});
+
+test('portail fournisseur : bloc conteneur dans la langue du fournisseur (中文, English)', async ({ page }) => {
+  await resetApp(page);
+  await setUser(page, 'sup-horizon', 'portail/chargement?pf=PF-2026-0148');
+  for (const [lang, texts] of [
+    ['zh', ['供应商集装箱编号', '收货客户', '装货港', '集装箱号', '提单', '装箱单', '发票']],
+    ['en', ['Supplier container ref.', 'Consignee (customer)', 'Port of loading', 'Container no.', 'B/L', 'Invoice', 'To upload']],
+  ] as const) {
+    await page.evaluate(([k, l]) => localStorage.setItem(k, l), [LANG_STORAGE_KEY, lang]);
+    await page.reload();
+    const box = page.locator('section.cl').first();
+    for (const t of texts) await expect(box).toContainText(t);
+    await expect(box).not.toContainText('Date de chargement');
+  }
 });

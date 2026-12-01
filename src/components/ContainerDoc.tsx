@@ -5,6 +5,8 @@ import type { Container } from '../data/types';
 import { forwarderScope, newFileId, putBlob, supplierScope } from '../lib/files';
 import { downloadContainerDoc } from '../lib/containerDocs';
 import { toast } from './ui-shared';
+import { useT } from '../i18n';
+import type { Key } from '../i18n/dict';
 
 /** Où ranger le fichier : chez le transitaire du conteneur s'il dépose, sinon chez le fournisseur */
 const scopeOf = (c: Container, byForwarder: boolean) => (byForwarder && c.forwarder ? forwarderScope(c.forwarder) : supplierScope(c.supplierId));
@@ -31,6 +33,7 @@ export function ContainerDocUpload({
   children: ReactNode;
 }) {
   const { dispatch } = useStore();
+  const { t } = useT();
   const input = useRef<HTMLInputElement>(null);
   const [busy, setBusy] = useState(false);
   const pick = async (f: File | undefined) => {
@@ -42,7 +45,7 @@ export function ContainerDocUpload({
       dispatch({ type: 'addContainerDoc', containerId: c.id, doc, file: { fileId, name: f.name, size: f.size, type: f.type || 'application/octet-stream' } });
       toast(done);
     } catch {
-      toast('Envoi impossible : réessayez.');
+      toast(t('cl.uploadFailed'));
     } finally {
       setBusy(false);
     }
@@ -58,13 +61,14 @@ export function ContainerDocUpload({
 }
 
 export function ContainerDocLink({ c, doc, className = 'icon-btn' }: { c: Container; doc: string; className?: string }) {
+  const { t } = useT();
   const f = c.docFiles?.[doc];
   return (
     <button
       type="button"
       className={className}
-      aria-label={`Télécharger ${doc}`}
-      title={f ? `${f.name} · déposé par ${f.by}` : 'Document noté sans fichier joint'}
+      aria-label={`${t('cl.download')} ${doc}`}
+      title={f ? t('cl.fileBy', { name: f.name, by: f.by }) : t('cl.noFile')}
       onClick={() => downloadContainerDoc(c, doc)}
     >
       <Download size={13} />
@@ -73,16 +77,17 @@ export function ContainerDocLink({ c, doc, className = 'icon-btn' }: { c: Contai
 }
 
 /** Les 3 documents du conteneur, chacun avec son rond : BL, Packing List, Facture */
-const ROUNDS: { doc: string; label: string; hint: string }[] = [
-  { doc: 'BL.pdf', label: 'BL', hint: 'Connaissement (Bill of Lading)' },
-  { doc: 'Packing List.xlsx', label: 'Packing List', hint: 'Liste de colisage' },
-  { doc: 'Invoice.pdf', label: 'Facture', hint: 'Facture commerciale (Invoice)' },
+const ROUNDS: { doc: string; label: Key; hint: Key }[] = [
+  { doc: 'BL.pdf', label: 'cl.bl', hint: 'cl.blHint' },
+  { doc: 'Packing List.xlsx', label: 'cl.pl', hint: 'cl.plHint' },
+  { doc: 'Invoice.pdf', label: 'cl.invoice', hint: 'cl.invoiceHint' },
 ];
 
 /** N° de conteneur et plomb, puis 3 ronds à uploader (BL, Packing List, Facture) */
 export function ContainerPapers({ c }: { c: Container }) {
   const { dispatch } = useStore();
   const auth = useAuth();
+  const { t } = useT();
   const [num, setNum] = useState(c.number ?? '');
   const [seal, setSeal] = useState(c.seal ?? '');
   const clean = num.toUpperCase().replace(/[^A-Z0-9]/g, '');
@@ -94,7 +99,7 @@ export function ContainerPapers({ c }: { c: Container }) {
     <div className="ctp">
       <div className="ctp-num">
         <label htmlFor={`ctn-num-${c.id}`}>
-          <span>N° de conteneur</span>
+          <span>{t('cl.number')}</span>
           <input
             id={`ctn-num-${c.id}`}
             className={`input ${num && !valid ? 'bad' : ''}`}
@@ -106,7 +111,7 @@ export function ContainerPapers({ c }: { c: Container }) {
           />
         </label>
         <label htmlFor={`ctn-seal-${c.id}`}>
-          <span>Plomb (scellé)</span>
+          <span>{t('cl.seal')}</span>
           <input id={`ctn-seal-${c.id}`} className="input" placeholder="Ex. SL400123" value={seal} disabled={!canNumber} onChange={(e) => setSeal(e.target.value.toUpperCase())} />
         </label>
         {canNumber && (
@@ -116,13 +121,13 @@ export function ContainerPapers({ c }: { c: Container }) {
             disabled={!valid || !changed}
             onClick={() => {
               dispatch({ type: 'setContainerNumber', containerId: c.id, number: clean, seal });
-              toast(`Conteneur ${clean} enregistré`);
+              toast(t('cl.numberSaved', { id: clean }));
             }}
           >
-            Enregistrer
+            {t('cl.save')}
           </button>
         )}
-        {num && !valid && <span className="small red ctp-err">4 lettres + 7 chiffres (ex. MSKU1234567)</span>}
+        {num && !valid && <span className="small red ctp-err">{t('cl.numberFormat')}</span>}
       </div>
       <div className="ctp-rounds">
         {ROUNDS.map((r) => {
@@ -131,17 +136,17 @@ export function ContainerPapers({ c }: { c: Container }) {
           return (
             <div key={r.doc} className={`ctp-round ${f ? 'done' : ''}`}>
               {canUpload ? (
-                <ContainerDocUpload c={c} doc={r.doc} className="ctp-ring" title={`${f ? 'Remplacer' : 'Déposer'} : ${r.label}`} done={`${r.label} déposé`}>
+                <ContainerDocUpload c={c} doc={r.doc} className="ctp-ring" title={`${f ? t('cl.replace') : t('cl.upload')} : ${t(r.label)}`} done={t('cl.uploaded', { doc: t(r.label) })}>
                   {f ? <Check size={30} strokeWidth={3} /> : <Upload size={26} />}
                 </ContainerDocUpload>
               ) : (
                 <span className="ctp-ring">{f ? <Check size={30} strokeWidth={3} /> : <FileText size={26} />}</span>
               )}
-              <b>{r.label}</b>
-              <small title={r.hint}>{f ? f.name : noted ? 'Noté sans fichier' : 'À uploader'}</small>
+              <b>{t(r.label)}</b>
+              <small title={t(r.hint)}>{f ? f.name : noted ? t('cl.notedNoFile') : t('cl.toUpload')}</small>
               {f && (
-                <button type="button" className="btn sm" onClick={() => downloadContainerDoc(c, r.doc)} aria-label={`Télécharger ${r.label}`}>
-                  <Download size={13} /> Télécharger
+                <button type="button" className="btn sm" onClick={() => downloadContainerDoc(c, r.doc)} aria-label={`${t('cl.download')} ${t(r.label)}`}>
+                  <Download size={13} /> {t('cl.download')}
                 </button>
               )}
             </div>
