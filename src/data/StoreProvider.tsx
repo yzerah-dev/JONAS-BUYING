@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useReducer, useRef, useState, type ReactNode } from 'react';
 import { STORAGE_KEY, StoreContext, load, reducer, syncDevStatus, type Action, type State } from './store';
 import { processMailEvents } from '../lib/mail/outbox';
-import { applyRemoteChange, diffState, fromDocs, remoteEnabled, type Collection, type Doc } from './remote';
+import { applyRemoteChange, diffState, docData, fromDocs, remoteEnabled, type Collection, type Doc } from './remote';
+import { SyncLedger } from './syncMerge';
 import { currentMember, loadDocs, pushDocs, subscribeDocs, supabase } from './supabaseSync';
 import { authMessage, cleanAuthUrl, LINK_FAILED, readAuthReturn } from '../lib/authReturn';
 
@@ -58,7 +59,8 @@ function LocalStoreProvider({ children }: { children: ReactNode }) {
 // ---------------------------------------------------------------------------
 // Mode partagé
 
-type Internal = Action | { type: '__replace'; state: State } | { type: '__remote'; change: { collection: Collection; id: string; data: unknown | null } };
+type Change = { collection: Collection; id: string; data: unknown | null };
+type Internal = Action | { type: '__replace'; state: State } | { type: '__remote'; change: Change; apply: unknown | null };
 
 /** États chargés depuis la base (chargement complet) : à ne pas renvoyer au serveur */
 const fromServer = new WeakSet<State>();
@@ -67,6 +69,8 @@ const fromServer = new WeakSet<State>();
  * que les changements locaux (une action locale traitée dans le même rendu qu'un écho n'est plus perdue).
  */
 const remoteLog: { collection: Collection; id: string; data: unknown | null }[] = [];
+/** Ce que ce navigateur a envoyé / reçu, document par document : échos ignorés, modifications fusionnées */
+const ledger = new SyncLedger();
 
 function remoteReducer(s: State, a: Internal): State {
   if (a.type === '__replace') {
@@ -74,8 +78,9 @@ function remoteReducer(s: State, a: Internal): State {
     return a.state;
   }
   if (a.type === '__remote') {
+    // Base de comparaison : la version du serveur ; état local : la version fusionnée avec nos changements
     remoteLog.push(a.change);
-    return applyRemoteChange(s, a.change);
+    return applyRemoteChange(s, { ...a.change, data: a.apply });
   }
   // En base partagée : pas de remise à zéro ni de changement d'utilisateur (vraie connexion)
   if (a.type === 'reset' || a.type === 'login') return s;
@@ -87,8 +92,10 @@ function RemoteStoreProvider({ children }: { children: ReactNode }) {
   const [phase, setPhase] = useState<'checking' | 'auth' | 'loading' | 'ready' | 'nomember' | 'error' | 'newpw'>('checking');
   const [error, setError] = useState('');
   const synced = useRef<State | null>(null);
+  const latest = useRef(state);
+  latest.current = state;
   const queue = useRef<Promise<void>>(Promise.resolve());
-  const retry = useRef<{ upserts: Doc[]; deletes: { collection: Collection; id: string }[] }>({ upserts: [], deletes: [] });
+  const retry = useRef<{ upserts: (Doc & { prev?: unknown })[]; deletes: { collection: Collection; id: string }[] }>({ upserts: [], deletes: [] });
 
   // Connexion puis chargement de la base visible par cet utilisateur
   const started = useRef(false);
@@ -102,6 +109,7 @@ function RemoteStoreProvider({ children }: { children: ReactNode }) {
       const member = await currentMember();
       if (!member) return setPhase('nomember');
       const docs = await loadDocs();
+      ledger.reset(docs.map((d) => ({ key: `${d.collection}|${d.id}`, data: d.data })));
       const base = load();
       const next = syncDevStatus({ ...fromDocs(docs, base), currentUserId: member.app_user_id });
       synced.current = next;
@@ -139,7 +147,11 @@ function RemoteStoreProvider({ children }: { children: ReactNode }) {
   // Temps réel : modifications des autres utilisateurs
   useEffect(() => {
     if (phase !== 'ready') return;
-    return subscribeDocs((change) => dispatch({ type: '__remote', change }));
+    return subscribeDocs((change) => {
+      // Écho d'un de nos envois déjà dépassé : ignoré ; sinon fusion avec nos changements pas encore envoyés
+      const r = ledger.received(`${change.collection}|${change.id}`, change.data, docData(latest.current, change.collection, change.id));
+      if (r) dispatch({ type: '__remote', change, apply: r.apply as unknown | null });
+    });
   }, [phase]);
 
   // Après chaque action locale : on envoie seulement ce qui a changé, dans l'ordre
@@ -153,15 +165,17 @@ function RemoteStoreProvider({ children }: { children: ReactNode }) {
     let base = synced.current;
     for (const c of remoteLog.splice(0)) base = applyRemoteChange(base, c);
     const diff = diffState(base, state);
+    // Version commune de chaque document modifié : sert à fusionner avec la version en base à l'envoi
+    const withPrev = diff.upserts.map((u) => ({ ...u, prev: docData(base, u.collection, u.id) }));
     if (diff.upserts.length || diff.deletes.length) processMailEvents(base, state, { remote: true, log: (m) => dispatch({ type: 'logSupplierMail', ...m }) });
     synced.current = state;
     // Envois en échec pour une raison passagère (réseau) : renvoyés avec le prochain changement
-    const upserts = [...retry.current.upserts.filter((r) => !diff.upserts.some((u) => u.collection === r.collection && u.id === r.id)), ...diff.upserts];
+    const upserts = [...retry.current.upserts.filter((r) => !diff.upserts.some((u) => u.collection === r.collection && u.id === r.id)), ...withPrev];
     const deletes = [...retry.current.deletes, ...diff.deletes];
     retry.current = { upserts: [], deletes: [] };
     if (!upserts.length && !deletes.length) return;
     queue.current = queue.current
-      .then(() => pushDocs(upserts, deletes))
+      .then(() => pushDocs(upserts, deletes, (key, sent, local) => ledger.sent(key, sent, local)))
       .catch((e) => {
         const err = e as { message?: string; code?: string };
         // Refus de la base (droits, garde-fou) : définitif ; coupure réseau : on garde pour un nouvel essai

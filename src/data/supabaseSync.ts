@@ -1,6 +1,7 @@
 // Client Supabase de la plateforme : connexion, chargement, envoi des modifications, temps réel, fichiers.
 import { createClient, type SupabaseClient } from '@supabase/supabase-js';
 import { remoteConfig, type Collection, type Doc } from './remote';
+import { merge3 } from './syncMerge';
 
 let client: SupabaseClient | null = null;
 export function supabase(): SupabaseClient {
@@ -44,11 +45,35 @@ export async function loadDocs(): Promise<Doc[]> {
   return out;
 }
 
-/** Envoie les objets modifiés et supprimés */
-export async function pushDocs(upserts: Doc[], deletes: { collection: Collection; id: string }[]) {
+/**
+ * Envoie les objets modifiés et supprimés.
+ * Chaque document est fusionné champ par champ avec sa version actuelle en base (`prev` = notre dernière version
+ * commune) : une copie locale un peu ancienne n'efface plus ce qu'un autre (ou un autre onglet) a ajouté entre-temps.
+ */
+export async function pushDocs(upserts: (Doc & { prev?: unknown })[], deletes: { collection: Collection; id: string }[], onSent?: (key: string, sent: unknown, local: unknown) => void) {
   // Journal : ajout seul (la base refuse toute modification d'une entrée existante)
-  const journal = upserts.filter((d) => d.collection === 'journal');
-  const others = upserts.filter((d) => d.collection !== 'journal');
+  const journal = upserts.filter((d) => d.collection === 'journal').map(({ collection, id, data }) => ({ collection, id, data }));
+  const raw = upserts.filter((d) => d.collection !== 'journal');
+  // Versions actuelles en base, pour la fusion
+  const server = new Map<string, unknown>();
+  const byCol = new Map<Collection, string[]>();
+  for (const d of raw) byCol.set(d.collection, [...(byCol.get(d.collection) ?? []), d.id]);
+  for (const [collection, ids] of byCol)
+    for (let i = 0; i < ids.length; i += 200) {
+      const { data, error } = await supabase()
+        .from('docs')
+        .select('id, data')
+        .eq('collection', collection)
+        .in('id', ids.slice(i, i + 200));
+      if (error) throw error;
+      for (const r of (data ?? []) as { id: string; data: unknown }[]) server.set(`${collection}|${r.id}`, r.data);
+    }
+  const others = raw.map((d) => {
+    const key = `${d.collection}|${d.id}`;
+    const data = server.has(key) ? merge3(d.prev, d.data, server.get(key)) : d.data;
+    onSent?.(key, data, d.data);
+    return { collection: d.collection, id: d.id, data };
+  });
   // Données d'abord, journal ensuite : une action refusée par la base n'apparaît pas au journal
   for (let i = 0; i < others.length; i += 500) {
     const { error } = await supabase()

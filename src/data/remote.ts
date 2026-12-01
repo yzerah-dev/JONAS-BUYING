@@ -31,6 +31,17 @@ export function docId(collection: ArrayCollection, item: unknown): string {
   return collection === 'journal' ? `${o.at}~${o.user}~${o.id}` : String(o.id);
 }
 
+/** Données d'un document dans l'état (undefined s'il n'y est pas) */
+export function docData(s: State, collection: Collection, id: string): unknown {
+  if (collection === 'settings') return s.settings;
+  if (collection === 'products') {
+    const q = (s.quotations ?? []).find((x) => x.id === id);
+    if (q) return q;
+  }
+  if (!(ARRAY_COLLECTIONS as readonly string[]).includes(collection)) return undefined;
+  return (s[collection as ArrayCollection] as unknown[]).find((x) => docId(collection as ArrayCollection, x) === id);
+}
+
 /** État complet → documents */
 export function toDocs(s: State): Doc[] {
   const out: Doc[] = [];
