@@ -3021,3 +3021,8 @@ tr.picked td { background: var(--green-softer); }
 .cl-booking { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; padding: 10px 12px; border-radius: 12px; background: var(--green-softer, #f1f8f5); }
 .cl-wide { grid-column: 1 / -1; }
 .cl-wide .input[type='date'] { max-width: 200px; }
+.qt-multi-row.qt-imp-row { grid-template-columns: minmax(0, 1fr) 110px 110px 34px; }
+.qt-imp-pic { flex: 0 0 36px; width: 36px; height: 36px; border-radius: 8px; overflow: hidden; display: grid; place-items: center; background: var(--green-softer, #f1f8f5); }
+.qt-imp-pic img { width: 100%; height: 100%; object-fit: cover; }
+.qt-import { align-items: center; flex-wrap: wrap; }
+@media (max-width: 640px) { .qt-multi-row.qt-imp-row { grid-template-columns: minmax(0, 1fr) 80px 80px 30px; } }

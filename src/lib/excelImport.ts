@@ -58,7 +58,7 @@ function headerLabels(rows: unknown[][], h: number): { labels: string[]; height:
 }
 
 /** Colonnes reconnues (au moins une désignation ou une référence, et une quantité) */
-function headerMap(labels: string[]): Partial<Record<Col, number>> | null {
+function headerMap(labels: string[], qtyOptional = false): Partial<Record<Col, number>> | null {
   const map: Partial<Record<Col, number>> = {};
   const refs: number[] = [];
   labels.forEach((h, i) => {
@@ -81,6 +81,8 @@ function headerMap(labels: string[]): Partial<Record<Col, number>> | null {
     map.ref = ours ?? refs[0];
     if (map.jonasRef === undefined && refs.length > 1) map.jonasRef = refs.find((i) => i !== map.ref && !OURS.test(labels[i]));
   }
+  // Demande de prix : la quantité peut manquer, la désignation suffit
+  if (qtyOptional && map.qty === undefined) return map.name !== undefined ? map : null;
   return map.qty !== undefined && (map.ref !== undefined || map.jonasRef !== undefined || map.name !== undefined) ? map : null;
 }
 
@@ -100,7 +102,7 @@ const text = (v: unknown) =>
 const refText = (v: unknown) => (typeof v === 'number' ? String(v) : text(v)).toUpperCase();
 
 /** Lignes d'un tableau (une feuille d'un Excel, ou CSV) */
-export function rowsToLines(rows: unknown[][]): ExtractedLine[] {
+export function rowsToLines(rows: unknown[][], qtyOptional = false): ExtractedLine[] {
   let h = -1;
   let head: { labels: string[]; height: number } | null = null;
   let map: Partial<Record<Col, number>> | null = null;
@@ -108,7 +110,7 @@ export function rowsToLines(rows: unknown[][]): ExtractedLine[] {
   // au-dessus du tableau peuvent ressembler à un en-tête : « Price Term », « Order No. »…)
   for (let i = 0; i < Math.min(rows.length, 60); i++) {
     for (const cand of [headerLabels(rows, i), { labels: rows[i].map(norm), height: 1 }]) {
-      const m = headerMap(cand.labels);
+      const m = headerMap(cand.labels, qtyOptional);
       if (m && (!map || Object.keys(m).length > Object.keys(map).length)) {
         map = m;
         head = cand;
@@ -124,7 +126,7 @@ export function rowsToLines(rows: unknown[][]): ExtractedLine[] {
     const ref = refText(get('ref'));
     const jonasRef = refText(get('jonasRef'));
     const name = text(get('name'));
-    if (!(qty > 0) || (!ref && !jonasRef && !name) || /^total/i.test(ref || jonasRef || name)) continue;
+    if ((!qtyOptional && !(qty > 0)) || (!ref && !jonasRef && !name) || /^total/i.test(ref || jonasRef || name)) continue;
     const price = toNumber(get('price'));
     const ean = refText(get('ean')).replace(/\D/g, '');
     let pcb = Math.round(toNumber(get('pcb')));
@@ -138,7 +140,7 @@ export function rowsToLines(rows: unknown[][]): ExtractedLine[] {
       jonasRef: jonasRef || undefined,
       name,
       ean: ean.length >= 8 ? ean : undefined,
-      qty,
+      qty: qty > 0 ? qty : 0,
       price: Number.isFinite(price) && price >= 0 ? price : 0,
       pcb: pcb > 0 ? pcb : undefined,
       cbmCarton: cbm > 0 ? cbm : undefined,
@@ -168,11 +170,11 @@ export async function sheetTables(file: Blob | Uint8Array, raw = false): Promise
 const ROW = new WeakMap<unknown[], number>();
 
 /** Lit les lignes d'un fichier Excel (.xlsx, .xls) ou CSV : première feuille où l'on trouve un tableau d'articles */
-export async function readSheet(file: Blob): Promise<ExtractedLine[]> {
+export async function readSheet(file: Blob, opts: { qtyOptional?: boolean } = {}): Promise<ExtractedLine[]> {
   const data = new Uint8Array(await file.arrayBuffer());
   const sheets = await sheetTables(data, true);
   for (const [i, s] of sheets.entries()) {
-    const lines = rowsToLines(s.rows);
+    const lines = rowsToLines(s.rows, opts.qtyOptional);
     if (!lines.length) continue;
     // Photos incrustées (première feuille) : chacune va à la ligne sur laquelle elle est posée
     if (i === 0) {

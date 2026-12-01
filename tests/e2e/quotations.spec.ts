@@ -13,7 +13,7 @@ test('demande de prix à deux fournisseurs, réponse dans le portail, offre acce
 
   await page.getByRole('button', { name: 'Demande de prix' }).click();
   const dlg = page.getByRole('dialog', { name: 'Demande de prix' });
-  await dlg.locator('input[type=file]').setInputFiles({ name: 'lampe.png', mimeType: 'image/png', buffer: PNG });
+  await dlg.locator('input[type=file][accept*="image"]').setInputFiles({ name: 'lampe.png', mimeType: 'image/png', buffer: PNG });
   await expect(dlg.locator('.qt-photos .qt-thumb')).toHaveCount(1);
   await dlg.getByLabel('Désignation').fill('Lampe solaire jardin LED');
   await dlg.getByLabel(/Prix cible/).fill('1,20');

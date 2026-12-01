@@ -1,10 +1,11 @@
-import { useMemo, useState, type ReactNode } from 'react';
-import { Check, Handshake, Send, X } from 'lucide-react';
+import { useMemo, useRef, useState, type ReactNode } from 'react';
+import { Check, FileSpreadsheet, Handshake, Send, Trash2, X } from 'lucide-react';
 import { currentUser, newQuoteId, nextJonasCodes, roundToCarton, sameSupplierSource, supplierTerms, useStore } from '../data/store';
 import type { Product, ProductPhoto, Quotation } from '../data/types';
 import { setCartQty } from '../lib/cart';
 import { dec, money, num } from '../lib/format';
-import { supplierScope } from '../lib/files';
+import { newFileId, putBlob, supplierScope } from '../lib/files';
+import { SHEET_ACCEPT, isSheet } from '../lib/excelImport';
 import { copyPhotosTo, parsePrice } from '../lib/quotes';
 import { QuotePhotosInput } from './Quotations';
 import { ProductThumb, SupplierLogo } from './ui';
@@ -55,6 +56,42 @@ export function RfqDialog({ product: one, products, onClose }: { product?: Produ
   // Multi-produits : quantité et prix cible par produit
   const [lines, setLines] = useState<Record<string, { qty: string; target: string }>>(() => Object.fromEntries(items.map((p) => [p.id, { qty: p.targetQty ? String(p.targetQty) : '', target: '' }])));
   const setLine = (id: string, k: 'qty' | 'target', v: string) => setLines({ ...lines, [id]: { ...lines[id], [k]: v } });
+  // Import Excel : une ligne = un produit demandé (produit du catalogue reconnu par sa réf. ou son EAN, sinon nouveau)
+  const [imported, setImported] = useState<ImportedRfq[] | null>(null);
+  const [reading, setReading] = useState(false);
+  const fileInput = useRef<HTMLInputElement>(null);
+  const importExcel = async (f?: File) => {
+    if (!f) return;
+    if (!isSheet(f)) return toast('Choisissez un fichier Excel (.xlsx, .xls) ou CSV');
+    setReading(true);
+    try {
+      const { readSheet } = await import('../lib/excelImport');
+      const rows = await readSheet(f, { qtyOptional: true });
+      if (!rows.length) return toast('Aucun produit trouvé : il faut au moins une colonne « Désignation » (ou « Réf. »)');
+      const key = (r: string) => r.toUpperCase().replace(/[^A-Z0-9]/g, '');
+      setImported(
+        rows.map((r, i) => {
+          const p =
+            state.products.find((x) => (r.jonasRef && key(x.ref) === key(r.jonasRef)) || (r.ref && key(x.ref) === key(r.ref))) ?? (r.ean ? state.products.find((x) => x.ean === r.ean) : undefined);
+          return {
+            key: `x${i}`,
+            p,
+            name: p?.name ?? (r.name || r.ref || r.jonasRef || ''),
+            ref: r.jonasRef || r.ref || undefined,
+            photo: r.photo,
+            qty: r.qty ? String(r.qty) : '',
+            target: r.price ? String(r.price).replace('.', ',') : '',
+          };
+        }),
+      );
+      toast(`${rows.length} produit(s) importé(s) : vérifiez puis choisissez les fournisseurs`);
+    } catch {
+      toast('Lecture du fichier impossible');
+    } finally {
+      setReading(false);
+    }
+  };
+  const setImp = (k: string, patch: Partial<ImportedRfq>) => setImported((l) => l && l.map((x) => (x.key === k ? { ...x, ...patch } : x)));
   const current = new Set(items.map((p) => p.supplierId));
   const suppliers = state.suppliers.filter((s) => s.active !== false);
   // Rayons travaillés par chaque fournisseur (d'après ses produits au catalogue)
@@ -75,9 +112,27 @@ export function RfqDialog({ product: one, products, onClose }: { product?: Produ
       const stamp = Date.now().toString(36).toUpperCase();
       const quotations: Quotation[] = [];
       // Une demande par produit (une seule, saisie à la main, sans produit du catalogue)
-      const reqs = multi
-        ? items.map((p) => ({ p, name: p.name, photos: [p.photo, ...(p.photos ?? [])].filter((x): x is ProductPhoto => !!x), qty: lines[p.id]?.qty ?? '', target: lines[p.id]?.target ?? '' }))
-        : [{ p: product, name: name.trim(), photos, qty, target }];
+      // Photos des lignes importées (nouveaux produits) : enregistrées une fois, puis copiées chez chaque fournisseur
+      const importedReqs = imported
+        ? await Promise.all(
+            imported
+              .filter((r) => r.name.trim())
+              .map(async (r, i) => {
+                let photos: ProductPhoto[] = r.p ? [r.p.photo, ...(r.p.photos ?? [])].filter((x): x is ProductPhoto => !!x) : [];
+                if (!r.p && r.photo) {
+                  const fileId = newFileId('jonas/demandes-prix', 'import', i);
+                  await putBlob(fileId, r.photo);
+                  photos = [{ fileId, mime: r.photo.type || 'image/png' }];
+                }
+                return { p: r.p, name: r.name.trim(), photos, qty: r.qty, target: r.target };
+              }),
+          )
+        : null;
+      const reqs = importedReqs
+        ? importedReqs
+        : multi
+          ? items.map((p) => ({ p, name: p.name, photos: [p.photo, ...(p.photos ?? [])].filter((x): x is ProductPhoto => !!x), qty: lines[p.id]?.qty ?? '', target: lines[p.id]?.target ?? '' }))
+          : [{ p: product, name: name.trim(), photos, qty, target }];
       for (const [j, r] of reqs.entries()) {
         const group = to.length > 1 ? `G-${stamp}${reqs.length > 1 ? `-${j}` : ''}` : undefined;
         const n = Number(r.qty.replace(/\D/g, '')) || 0;
@@ -102,7 +157,7 @@ export function RfqDialog({ product: one, products, onClose }: { product?: Produ
         }
       }
       dispatch({ type: 'requestQuotes', quotations });
-      toast(multi ? `Demande de prix envoyée : ${reqs.length} produits à ${to.length} fournisseur(s)` : `Demande de prix envoyée à ${to.length} fournisseur(s)`);
+      toast(reqs.length > 1 ? `Demande de prix envoyée : ${reqs.length} produits à ${to.length} fournisseur(s)` : `Demande de prix envoyée à ${to.length} fournisseur(s)`);
       onClose(true);
     } catch {
       toast('Envoi impossible : réessayez');
@@ -127,13 +182,65 @@ export function RfqDialog({ product: one, products, onClose }: { product?: Produ
           <button type="button" className="btn ghost" onClick={() => onClose()}>
             Annuler
           </button>
-          <button type="button" className="btn primary" disabled={busy || (!multi && !name.trim()) || !to.length} onClick={send}>
+          <button type="button" className="btn primary" disabled={busy || (imported ? !imported.some((r) => r.name.trim()) : !multi && !name.trim()) || !to.length} onClick={send}>
             <Send size={16} /> Envoyer la demande
           </button>
         </>
       }
     >
-      {multi ? (
+      {!multi && (
+        <div className="bk-wide row qt-import" style={{ gap: 8 }}>
+          <button type="button" className="btn sm" disabled={reading} onClick={() => fileInput.current?.click()}>
+            <FileSpreadsheet size={15} /> {reading ? 'Lecture…' : imported ? 'Importer un autre Excel' : 'Importer un Excel (plusieurs produits)'}
+          </button>
+          <span className="small muted grow">Colonnes reconnues : désignation, réf., EAN, quantité, prix cible, photo.</span>
+          {imported && (
+            <button type="button" className="btn sm ghost" onClick={() => setImported(null)}>
+              Saisir un seul produit
+            </button>
+          )}
+          <input ref={fileInput} type="file" hidden accept={SHEET_ACCEPT} aria-label="Importer un Excel de produits" onChange={(e) => (importExcel(e.target.files?.[0]), (e.target.value = ''))} />
+        </div>
+      )}
+      {imported ? (
+        <div className="bk-wide qt-multi" role="table" aria-label="Produits importés">
+          <div className="qt-multi-row qt-multi-th qt-imp-row" role="row">
+            <span role="columnheader">Produit ({imported.length})</span>
+            <span role="columnheader">Quantité (pcs)</span>
+            <span role="columnheader">Prix cible</span>
+            <span role="columnheader" />
+          </div>
+          {imported.map((r, i) => (
+            <div key={r.key} className="qt-multi-row qt-imp-row" role="row">
+              <span className="qt-multi-p" role="cell">
+                {r.p ? <ProductThumb product={r.p} size={36} /> : <ImportPic blob={r.photo} />}
+                <span className="grow" style={{ minWidth: 0 }}>
+                  {r.p ? (
+                    <>
+                      <span className="ref-tag">{r.p.ref}</span> {r.p.name} <small className="green">· au catalogue</small>
+                    </>
+                  ) : (
+                    <input className="input" aria-label={`Désignation ${i + 1}`} value={r.name} onChange={(e) => setImp(r.key, { name: e.target.value })} />
+                  )}
+                </span>
+              </span>
+              <input className="input" role="cell" inputMode="numeric" aria-label={`Quantité ${i + 1}`} value={r.qty} onChange={(e) => setImp(r.key, { qty: e.target.value })} />
+              <input
+                className="input"
+                role="cell"
+                inputMode="decimal"
+                aria-label={`Prix cible ${i + 1}`}
+                placeholder="facultatif"
+                value={r.target}
+                onChange={(e) => setImp(r.key, { target: e.target.value })}
+              />
+              <button type="button" className="icon-btn" aria-label={`Retirer la ligne ${i + 1}`} onClick={() => setImported((l) => (l && l.length > 1 ? l.filter((x) => x.key !== r.key) : null))}>
+                <Trash2 size={15} />
+              </button>
+            </div>
+          ))}
+        </div>
+      ) : multi ? (
         <div className="bk-wide qt-multi" role="table" aria-label="Produits demandés">
           <div className="qt-multi-row qt-multi-th" role="row">
             <span role="columnheader">Produit</span>
@@ -358,4 +465,22 @@ export function RefuseDialog({ q, onClose }: { q: Quotation; onClose: () => void
       </label>
     </Dialog>
   );
+}
+
+/** Ligne d'un Excel importé dans une demande de prix */
+interface ImportedRfq {
+  key: string;
+  /** Produit du catalogue reconnu (réf. JONAS ou EAN) */
+  p?: Product;
+  name: string;
+  ref?: string;
+  /** Photo incrustée dans l'Excel */
+  photo?: Blob;
+  qty: string;
+  target: string;
+}
+
+function ImportPic({ blob }: { blob?: Blob }) {
+  const [url] = useState(() => (blob ? URL.createObjectURL(blob) : ''));
+  return <span className="qt-imp-pic">{url ? <img src={url} alt="" /> : '📦'}</span>;
 }
