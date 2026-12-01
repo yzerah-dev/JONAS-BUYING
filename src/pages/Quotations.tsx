@@ -1,9 +1,9 @@
 import { useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
-import { FileQuestion, Images, LayoutGrid, Table2 } from 'lucide-react';
+import { FileQuestion, Images, LayoutGrid, ShoppingCart, Table2 } from 'lucide-react';
 import { byId, canQuote, currentUser, useStore } from '../data/store';
 import type { Quotation } from '../data/types';
-import { CartButton } from '../components/Cart';
+import { CartButton, SupplierCartCard } from '../components/Cart';
 import { QuoteCardGrid, QuoteTrackerWithActions, RequestPic } from '../components/QuoteBoard';
 import { RfqDialog } from '../components/QuoteDialogs';
 import { isClosed, quoteRequests, requestSummary } from '../lib/quotes';
@@ -20,7 +20,7 @@ const TABS: { id: Tab; label: string }[] = [
 ];
 /** « Chez le fournisseur » : prix attendu, ou contre-offre JONAS en négociation */
 const inTab = (q: Quotation, t: Tab) => (t === 'fournisseur' ? q.status === 'demande' || q.status === 'negociation' : q.status === t);
-type Mode = 'galerie' | 'suivi' | 'cartes';
+type Mode = 'galerie' | 'suivi' | 'cartes' | 'paniers';
 
 /** Quotations : demandes de prix aux fournisseurs et offres reçues (à accepter → produit créé et mis au panier) */
 export default function Quotations() {
@@ -31,7 +31,7 @@ export default function Quotations() {
   const [supplier, setSupplier] = useState('all');
   const [closed, setClosed] = useState(false);
   // Galerie (une carte par produit demandé), suivi des prix (tableau), ou offres une par une par statut
-  const mode: Mode = (['suivi', 'cartes'] as const).find((m) => m === params.get('mode')) ?? 'galerie';
+  const mode: Mode = (['suivi', 'cartes', 'paniers'] as const).find((m) => m === params.get('mode')) ?? 'galerie';
   const setMode = (m: Mode) => setParams(m === 'galerie' ? {} : m === 'cartes' ? { mode: m, vue: tab } : { mode: m });
   const [rfq, setRfq] = useState(false);
 
@@ -45,7 +45,9 @@ export default function Quotations() {
     { id: 'galerie', label: 'Galerie', icon: Images },
     { id: 'suivi', label: 'Suivi des prix', icon: Table2 },
     { id: 'cartes', label: 'Par statut', icon: LayoutGrid },
+    ...(allowed ? [{ id: 'paniers' as const, label: 'Paniers fournisseurs', icon: ShoppingCart }] : []),
   ];
+  const carts = (state.carts ?? []).filter((c) => supplier === 'all' || c.sup === supplier);
 
   return (
     <>
@@ -65,6 +67,7 @@ export default function Quotations() {
           {MODES.map((m) => (
             <button key={m.id} type="button" aria-pressed={mode === m.id} className={mode === m.id ? 'on' : ''} onClick={() => setMode(m.id)}>
               <m.icon size={16} /> {m.label}
+              {m.id === 'paniers' && carts.length > 0 && <b className="qt-count">{carts.length}</b>}
             </button>
           ))}
         </span>
@@ -86,6 +89,18 @@ export default function Quotations() {
           </label>
         )}
       </div>
+
+      {mode === 'paniers' && (
+        <div className="cart-board">
+          <p className="small muted" style={{ margin: 0 }}>
+            Un panier par fournisseur, partagé par l’équipe : les offres acceptées et les produits commandés y attendent. « Valider » envoie le bon de commande au fournisseur, qui dépose sa proforma.
+          </p>
+          {!carts.length && <div className="card empty">Aucun panier en attente.</div>}
+          {carts.map((c) => (
+            <SupplierCartCard key={c.id} supplierId={c.sup} />
+          ))}
+        </div>
+      )}
 
       {mode === 'galerie' && (
         <>

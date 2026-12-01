@@ -19,11 +19,11 @@ test('panier : + par carton, validation par fournisseur, le fournisseur reçoit 
   await page.getByRole('button', { name: 'Panier (2)' }).click();
   const dlg = page.getByRole('dialog', { name: 'Panier' });
   await expect(dlg.getByRole('region')).toHaveCount(2);
-  const tide = dlg.getByRole('region', { name: /Commande Tide Living/ });
+  const tide = dlg.getByRole('region', { name: /Panier Tide Living/ });
   await tide.getByLabel('Cartons CP-T001').fill('21');
   await expect(tide).toContainText('504');
-  await tide.getByRole('button', { name: 'Valider la commande · demander la proforma' }).click();
-  await expect(toast(page)).toContainText('Commande PF-2026-0154 passée');
+  await tide.getByRole('button', { name: 'Valider · envoyer le bon de commande et demander la proforma' }).click();
+  await expect(toast(page)).toContainText('Commande PF-2026-0154 validée');
   await expect(dlg.getByRole('region')).toHaveCount(1);
   const pf = await page.evaluate(() => {
     const k = Object.keys(localStorage).find((x) => x.startsWith('jonas-buying-state'))!;
@@ -56,13 +56,35 @@ test('panier : vider un fournisseur, puis tout le panier (avec confirmation)', a
   await dlg.getByRole('button', { name: 'Vider Tide Living' }).click();
   await expect(dlg.getByRole('region')).toHaveCount(2);
   await dlg.getByRole('button', { name: 'Vider Tide Living' }).click();
-  await expect(toast(page)).toContainText('Tide Living retiré du panier');
+  await expect(toast(page)).toContainText('Panier Tide Living vidé');
   await expect(dlg.getByRole('region')).toHaveCount(1);
   // Tout le panier
-  await dlg.getByRole('button', { name: 'Vider le panier' }).click();
+  await dlg.getByRole('button', { name: 'Vider les paniers' }).click();
   await dlg.getByRole('button', { name: 'Confirmer : tout vider' }).click();
-  await expect(toast(page)).toContainText('Panier vidé');
-  await expect(dlg).toContainText('Panier vide');
+  await expect(toast(page)).toContainText('Paniers vidés');
+  await expect(dlg).toContainText('Paniers vides');
   await dlg.getByRole('button', { name: 'Fermer' }).click();
   await expect(page.getByRole('button', { name: 'Panier (0)' })).toBeVisible();
+});
+
+test('paniers par fournisseur partagés : ajoutés par un acheteur, validés par la Direction depuis Offres de prix', async ({ page }) => {
+  await resetApp(page);
+  await loginAs(page, 'David');
+  await go(page, 'produits');
+  await page.getByPlaceholder('Réf., désignation, EAN…').fill('CP-T001');
+  await page.getByRole('button', { name: 'Ajouter un carton CP-T001' }).click();
+  // La Direction voit le panier en attente dans Offres de prix › Paniers fournisseurs
+  await loginAs(page, 'Rudy Zerah');
+  await go(page, 'offres?mode=paniers');
+  const tide = page.getByRole('region', { name: /Panier Tide Living/ });
+  await expect(tide).toContainText('En attente de validation');
+  await expect(tide).toContainText('CP-T001');
+  await expect(tide).toContainText('par David');
+  await tide.getByRole('button', { name: 'Valider · envoyer le bon de commande et demander la proforma' }).click();
+  await expect(toast(page)).toContainText('bon de commande envoyé à Tide Living');
+  await expect(page).toHaveURL(/proformas\/PF-2026-0154/);
+  // Bon de commande préparé pour le fournisseur (e-mail « nouvelle commande »)
+  await expect(page.locator('.mo-card', { hasText: 'Tide Living' })).toBeVisible();
+  await go(page, 'offres?mode=paniers');
+  await expect(page.locator('main')).toContainText('Aucun panier en attente');
 });

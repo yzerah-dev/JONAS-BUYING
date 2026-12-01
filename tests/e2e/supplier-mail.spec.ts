@@ -8,8 +8,8 @@ test('commande depuis le panier : e-mail « nouvelle commande » en chinois + an
   await page.getByPlaceholder('Réf., désignation, EAN…').fill('CP-T001');
   await page.getByRole('button', { name: 'Ajouter un carton CP-T001' }).click();
   await page.getByRole('button', { name: /^Panier \(/ }).click();
-  await page.getByRole('dialog', { name: 'Panier' }).getByRole('button', { name: 'Valider la commande · demander la proforma' }).click();
-  await expect(toast(page)).toContainText('passée');
+  await page.getByRole('dialog', { name: 'Panier' }).getByRole('button', { name: 'Valider · envoyer le bon de commande et demander la proforma' }).click();
+  await expect(toast(page)).toContainText('validée');
 
   const card = page.locator('.mo-card', { hasText: 'Tide Living' });
   await expect(card).toContainText('E-mail préparé (démo : non envoyé)');

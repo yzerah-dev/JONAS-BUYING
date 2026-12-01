@@ -21,6 +21,7 @@ import type {
   Product,
   ProductPhoto,
   ProductVisuals,
+  SupplierCart,
   ProductDesignations,
   PackLang,
   AssortmentItem,
@@ -60,6 +61,8 @@ export interface State {
   journal: JournalEntry[];
   /** Offres de prix (demandes JONAS et offres spontanées des fournisseurs) */
   quotations: Quotation[];
+  /** Paniers par fournisseur, en attente de validation (commande) */
+  carts?: SupplierCart[];
   /** Vue seulement (jamais enregistré) : proformas annulées, sorties de « proformas » */
   archived?: Proforma[];
 }
@@ -281,6 +284,8 @@ export type Action =
   | { type: 'setForwarder'; containerId: string; forwarder: Forwarder }
   /** Demande de prix JONAS : une offre par fournisseur */
   | { type: 'requestQuotes'; quotations: Quotation[] }
+  | { type: 'setCartQty'; productId: string; qty: number }
+  | { type: 'clearCart'; supplierId: string }
   /** Offre spontanée (fournisseur depuis son portail, ou offre reçue saisie par JONAS) */
   | { type: 'submitOffer'; quotation: Quotation }
   /** Le fournisseur répond à une demande de prix */
@@ -699,6 +704,10 @@ export function isAllowed(s: State, a: Action): boolean {
     case 'setSupplierLogo':
       // Le fournisseur pour sa propre fiche (portail), ou l'équipe achats
       return s.suppliers.some((x) => x.id === a.supplierId) && ((isSupplier(u) && u.supplierId === a.supplierId) || canAddSupplier(u));
+    case 'setCartQty':
+      return canOrder(u) && s.products.some((p) => p.id === a.productId) && a.qty >= 0;
+    case 'clearCart':
+      return canOrder(u);
     case 'requestQuotes':
       return (
         canQuote(u) &&
@@ -1667,6 +1676,31 @@ function applyAction(s: State, a: Action): State {
           return a.logo ? { ...rest, logo: a.logo } : rest;
         }),
       };
+    case 'setCartQty': {
+      const p = s.products.find((x) => x.id === a.productId)!;
+      const id = cartId(p.supplierId);
+      const carts = s.carts ?? [];
+      const cur = carts.find((c) => c.id === id);
+      const qty = Math.max(0, Math.round(a.qty));
+      const at = nowStamp();
+      const lines = (cur?.lines ?? []).filter((l) => l.productId !== p.id);
+      if (qty > 0) {
+        const old = cur?.lines.find((l) => l.productId === p.id);
+        const line = { productId: p.id, qty, at: old?.at ?? at, by: old?.by ?? me };
+        const k = cur?.lines.findIndex((l) => l.productId === p.id) ?? -1;
+        if (k >= 0) lines.splice(k, 0, line);
+        else lines.push(line);
+      }
+      const rest = carts.filter((c) => c.id !== id);
+      if (!lines.length) return cur ? { ...s, carts: rest } : s;
+      const cart: SupplierCart = { id, kind: 'cart', sup: p.supplierId, lines, updatedAt: at, updatedBy: me };
+      return { ...s, carts: cur ? carts.map((c) => (c.id === id ? cart : c)) : [...carts, cart] };
+    }
+    case 'clearCart': {
+      const carts = s.carts ?? [];
+      const rest = carts.filter((c) => c.id !== cartId(a.supplierId));
+      return rest.length === carts.length ? s : { ...s, carts: rest };
+    }
     case 'requestQuotes':
       return { ...s, quotations: [...a.quotations, ...s.quotations] };
     case 'submitOffer':
@@ -3074,6 +3108,10 @@ export const TRACK_CHIPS: readonly (readonly [TrackFilter, string, string])[] = 
 export const matchTrack = (p: Product, f: TrackFilter) => f === 'all' || (f === 'diecut' ? packTrack(p).dieCutMissing : packTrack(p).status === f);
 
 /** Fiches produit : Pilote, Direction et acheteurs */
+/** Paniers et commandes : acheteurs, Direction, Pilote (droit de créer ou de signer une proforma) */
+export const canOrder = (u: User) => u.active && (can(u, 'proforma.edit') || can(u, 'proforma.sign'));
+export const cartId = (supplierId: string) => `CART-${supplierId}`;
+
 export const canEditProduct = (u: User) => u.active && ['pilote', 'direction', 'acheteur'].includes(u.role);
 /** Traductions de la désignation (packs) : équipe produit et designers */
 export const canDesignations = (u: User) => u.active && ['pilote', 'direction', 'acheteur', 'designer'].includes(u.role);

@@ -1,22 +1,21 @@
 import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { Minus, Plus, ShoppingCart, Trash2, X } from 'lucide-react';
-import { byId, currentUser, nextProformaId, purchasePrice, supplierTerms, useStore } from '../data/store';
+import { byId, cartId, nextProformaId, purchasePrice, supplierTerms, useStore } from '../data/store';
 import type { Product } from '../data/types';
-import { setCart, setCartQty, useCart } from '../lib/cart';
+import { useCart, useMigrateOldCart } from '../lib/cart';
 import { TODAY, addDays, dec, fdate, money, num } from '../lib/format';
 import { ProductThumb } from './ui';
 import { toast } from './ui-shared';
 
 /** Commande directe en cartons : gros bouton « + 1 carton », puis − [cartons] + ; pièces et volume affichés */
 export function CartQty({ p }: { p: Product }) {
-  const { state } = useStore();
-  const me = currentUser(state);
-  const cart = useCart(me.id);
+  const { dispatch } = useStore();
+  const cart = useCart();
   const pcb = Math.max(1, p.pcb || 1);
   const pcs = cart[p.id] ?? 0;
   const ctn = Math.ceil(pcs / pcb);
-  const setCtn = (n: number) => setCartQty(me.id, p.id, Math.max(0, n) * pcb);
+  const setCtn = (n: number) => dispatch({ type: 'setCartQty', productId: p.id, qty: Math.max(0, n) * pcb });
   const stop = (e: React.SyntheticEvent) => e.stopPropagation();
   if (!ctn)
     return (
@@ -53,8 +52,8 @@ export function CartQty({ p }: { p: Product }) {
 /** Bouton « Panier (n) » et fenêtre de validation des commandes, une par fournisseur */
 export function CartButton() {
   const { state } = useStore();
-  const me = currentUser(state);
-  const cart = useCart(me.id);
+  useMigrateOldCart();
+  const cart = useCart();
   const [open, setOpen] = useState(false);
   const n = Object.keys(cart).length;
   let ctn = 0;
@@ -83,70 +82,30 @@ export function CartButton() {
 
 function CartDialog({ onClose }: { onClose: () => void }) {
   const { state, dispatch } = useStore();
-  const navigate = useNavigate();
-  const me = currentUser(state);
-  const cart = useCart(me.id);
-  const items = Object.entries(cart)
-    .map(([id, qty]) => ({ p: state.products.find((x) => x.id === id), qty }))
-    .filter((x): x is { p: Product; qty: number } => !!x.p);
-  const bySupplier = new Map<string, { p: Product; qty: number }[]>();
-  for (const it of items) bySupplier.set(it.p.supplierId, [...(bySupplier.get(it.p.supplierId) ?? []), it]);
-  const [etd, setEtd] = useState<Record<string, string>>({});
-  const [title, setTitle] = useState<Record<string, string>>({});
-  // Vider : 1er clic arme le bouton, 2e clic confirme (panier entier « all », ou un fournisseur)
-  const [armed, setArmed] = useState<string | null>(null);
-  const clear = (supplierId?: string) => {
-    const key = supplierId ?? 'all';
-    if (armed !== key) return setArmed(key);
-    setArmed(null);
-    if (!supplierId) {
-      setCart(me.id, {});
-      toast('Panier vidé');
-      return;
-    }
-    const rest = { ...cart };
-    for (const { p } of bySupplier.get(supplierId) ?? []) delete rest[p.id];
-    setCart(me.id, rest);
-    toast(`${byId(state.suppliers, supplierId).shortName} retiré du panier`);
-  };
-
-  const order = (supplierId: string) => {
-    const list = bySupplier.get(supplierId)!;
-    const id = nextProformaId(state);
-    const d = etd[supplierId] || addDays(TODAY, 70);
-    const sup = byId(state.suppliers, supplierId);
-    dispatch({
-      type: 'createProforma',
-      id,
-      supplierId,
-      title: (title[supplierId] || `Commande ${sup.shortName} ${fdate(TODAY)}`).trim(),
-      etd: d,
-      eta: addDays(d, 35),
-      lines: list.map(({ p, qty }) => ({ productId: p.id, qty, price: purchasePrice(state, p.id).price })),
-      order: { source: 'panier' },
-    });
-    const rest = { ...cart };
-    for (const { p } of list) delete rest[p.id];
-    setCart(me.id, rest);
-    toast(`Commande ${id} passée : ${sup.shortName} reçoit la demande de proforma dans son portail`);
-    if (!Object.keys(rest).length) {
-      onClose();
-      navigate(`/proformas/${id}`);
-    }
-  };
-
+  const carts = state.carts ?? [];
+  const [armed, setArmed] = useState(false);
   return (
     <div className="palette-back" onMouseDown={onClose}>
       <div className="card rc-dialog bk-dialog np-dialog" role="dialog" aria-label="Panier" onMouseDown={(e) => e.stopPropagation()}>
         <header className="rc-head">
           <div>
-            <h2>Panier</h2>
-            <span className="muted small">Une commande par fournisseur : il reçoit la demande de proforma dans son portail.</span>
+            <h2>Paniers fournisseurs</h2>
+            <span className="muted small">Un panier par fournisseur, partagé par l’équipe : en attente jusqu’à sa validation, qui envoie le bon de commande et demande la proforma.</span>
           </div>
           <div className="row" style={{ gap: 8 }}>
-            {items.length > 0 && (
-              <button type="button" className={`btn ${armed === 'all' ? 'danger' : 'ghost'}`} onClick={() => clear()} onBlur={() => armed === 'all' && setArmed(null)}>
-                <Trash2 size={16} /> {armed === 'all' ? 'Confirmer : tout vider' : 'Vider le panier'}
+            {carts.length > 0 && (
+              <button
+                type="button"
+                className={`btn ${armed ? 'danger' : 'ghost'}`}
+                onBlur={() => setArmed(false)}
+                onClick={() => {
+                  if (!armed) return setArmed(true);
+                  carts.forEach((c) => dispatch({ type: 'clearCart', supplierId: c.sup }));
+                  setArmed(false);
+                  toast('Paniers vidés');
+                }}
+              >
+                <Trash2 size={16} /> {armed ? 'Confirmer : tout vider' : 'Vider les paniers'}
               </button>
             )}
             <button type="button" className="icon-btn" onClick={onClose} aria-label="Fermer">
@@ -155,110 +114,148 @@ function CartDialog({ onClose }: { onClose: () => void }) {
           </div>
         </header>
         <div className="bk-form" style={{ display: 'grid', gap: 14 }}>
-          {!items.length && <p className="muted">Panier vide : utilisez « + Commander » sur les produits.</p>}
-          {[...bySupplier.entries()].map(([sid, list]) => {
-            const sup = byId(state.suppliers, sid);
-            const cur = supplierTerms(state, sid).currency;
-            const total = list.reduce((t, { p, qty }) => t + qty * purchasePrice(state, p.id).price, 0);
-            const cbm = list.reduce((t, { p, qty }) => t + (p.pcb ? (qty / p.pcb) * p.cbmCarton : 0), 0);
-            const fid = sid.replace(/\W/g, '');
-            return (
-              <section key={sid} className="card pad cart-sup bk-wide" aria-label={`Commande ${sup.shortName}`}>
-                <div className="row wrap" style={{ gap: 8 }}>
-                  <b style={{ fontSize: 16 }}>
-                    {sup.flag} {sup.name}
-                  </b>
-                  <span className="pill grey">{list.length} produit(s)</span>
-                  <div className="grow" />
-                  <span className="small">
-                    {dec(cbm, 1)} m³ · <b>{money(total, cur)}</b>
-                  </span>
-                  <button
-                    type="button"
-                    className={`btn sm ${armed === sid ? 'danger' : 'ghost'}`}
-                    aria-label={`Vider ${sup.shortName}`}
-                    onClick={() => clear(sid)}
-                    onBlur={() => armed === sid && setArmed(null)}
-                  >
-                    <Trash2 size={14} /> {armed === sid ? 'Confirmer' : 'Vider'}
-                  </button>
-                </div>
-                <table className="tbl mt">
-                  <thead>
-                    <tr>
-                      <th>Produit</th>
-                      <th className="num">Cartons</th>
-                      <th className="num">Pièces</th>
-                      <th className="num">CBM</th>
-                      <th className="num">PA</th>
-                      <th className="num">Montant</th>
-                      <th />
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {list.map(({ p, qty }) => {
-                      const pa = purchasePrice(state, p.id);
-                      return (
-                        <tr key={p.id}>
-                          <td>
-                            <div className="row" style={{ gap: 8 }}>
-                              <ProductThumb product={p} size={34} />
-                              <div>
-                                <span className="ref-tag">{p.ref}</span>
-                                <div className="xs">{p.name.slice(0, 60)}</div>
-                              </div>
-                            </div>
-                          </td>
-                          <td className="num">
-                            <input
-                              className="input alloc-input"
-                              inputMode="numeric"
-                              aria-label={`Cartons ${p.ref}`}
-                              value={Math.ceil(qty / Math.max(1, p.pcb || 1))}
-                              onChange={(e) => setCartQty(me.id, p.id, (Number(e.target.value.replace(/\D/g, '')) || 0) * Math.max(1, p.pcb || 1))}
-                            />
-                          </td>
-                          <td className="num">
-                            {num(qty)}
-                            <div className="xs muted">{p.pcb || 1} pcs/ctn</div>
-                          </td>
-                          <td className="num">{dec(Math.ceil(qty / Math.max(1, p.pcb || 1)) * p.cbmCarton, 2)}</td>
-                          <td className="num">{money(pa.price, pa.currency)}</td>
-                          <td className="num">{money(qty * pa.price, pa.currency)}</td>
-                          <td>
-                            <button type="button" className="icon-btn danger-ico" aria-label={`Retirer ${p.ref} du panier`} onClick={() => setCartQty(me.id, p.id, 0)}>
-                              <Trash2 size={15} />
-                            </button>
-                          </td>
-                        </tr>
-                      );
-                    })}
-                  </tbody>
-                </table>
-                <div className="row wrap mt" style={{ gap: 10, alignItems: 'flex-end' }}>
-                  <label htmlFor={`ct-t-${fid}`} className="grow">
-                    Intitulé
-                    <input
-                      id={`ct-t-${fid}`}
-                      className="input"
-                      placeholder={`Commande ${sup.shortName} ${fdate(TODAY)}`}
-                      value={title[sid] ?? ''}
-                      onChange={(e) => setTitle({ ...title, [sid]: e.target.value })}
-                    />
-                  </label>
-                  <label htmlFor={`ct-d-${fid}`}>
-                    Chargement souhaité
-                    <input id={`ct-d-${fid}`} className="input" type="date" value={etd[sid] ?? addDays(TODAY, 70)} onChange={(e) => setEtd({ ...etd, [sid]: e.target.value })} />
-                  </label>
-                  <button type="button" className="btn primary" onClick={() => order(sid)}>
-                    Valider la commande · demander la proforma
-                  </button>
-                </div>
-              </section>
-            );
-          })}
+          {!carts.length && <p className="muted">Paniers vides : utilisez « + 1 carton » sur les produits, ou acceptez une offre de prix.</p>}
+          {carts.map((c) => (
+            <SupplierCartCard key={c.id} supplierId={c.sup} onOrdered={(_, last) => last && onClose()} />
+          ))}
         </div>
       </div>
     </div>
+  );
+}
+
+/**
+ * Panier d'un fournisseur (en attente) : produits, cartons, CBM, montant ; « Valider » crée la commande :
+ * le fournisseur reçoit le bon de commande (e-mail + portail) et dépose sa proforma.
+ */
+export function SupplierCartCard({ supplierId, onOrdered }: { supplierId: string; onOrdered?: (proformaId: string, last: boolean) => void }) {
+  const { state, dispatch } = useStore();
+  const navigate = useNavigate();
+  const cart = (state.carts ?? []).find((c) => c.id === cartId(supplierId));
+  const [etd, setEtd] = useState(addDays(TODAY, 70));
+  const [title, setTitle] = useState('');
+  const [armed, setArmed] = useState(false);
+  if (!cart) return null;
+  const sup = byId(state.suppliers, supplierId);
+  const list = cart.lines.map((l) => ({ p: state.products.find((x) => x.id === l.productId), qty: l.qty })).filter((x): x is { p: Product; qty: number } => !!x.p);
+  const cur = supplierTerms(state, supplierId).currency;
+  const total = list.reduce((t, { p, qty }) => t + qty * purchasePrice(state, p.id).price, 0);
+  const cbm = list.reduce((t, { p, qty }) => t + (p.pcb ? Math.ceil(qty / p.pcb) * p.cbmCarton : 0), 0);
+  const fid = supplierId.replace(/\W/g, '');
+  const setQty = (p: Product, qty: number) => dispatch({ type: 'setCartQty', productId: p.id, qty });
+  const order = () => {
+    const id = nextProformaId(state);
+    dispatch({
+      type: 'createProforma',
+      id,
+      supplierId,
+      title: (title || `Commande ${sup.shortName} ${fdate(TODAY)}`).trim(),
+      etd,
+      eta: addDays(etd, 35),
+      lines: list.map(({ p, qty }) => ({ productId: p.id, qty, price: purchasePrice(state, p.id).price })),
+      order: { source: 'panier' },
+    });
+    dispatch({ type: 'clearCart', supplierId });
+    toast(`Commande ${id} validée : bon de commande envoyé à ${sup.shortName}, qui dépose sa proforma`);
+    const last = (state.carts ?? []).length <= 1;
+    onOrdered?.(id, last);
+    if (last) navigate(`/proformas/${id}`);
+  };
+  return (
+    <section className="card pad cart-sup bk-wide" aria-label={`Panier ${sup.shortName}`}>
+      <div className="row wrap" style={{ gap: 8 }}>
+        <b style={{ fontSize: 16 }}>
+          {sup.flag} {sup.name}
+        </b>
+        <span className="pill orange">En attente de validation</span>
+        <span className="pill grey">{list.length} produit(s)</span>
+        <div className="grow" />
+        <span className="small">
+          {dec(cbm, 1)} m³ · <b>{money(total, cur)}</b>
+        </span>
+        <button
+          type="button"
+          className={`btn sm ${armed ? 'danger' : 'ghost'}`}
+          aria-label={`Vider ${sup.shortName}`}
+          onBlur={() => setArmed(false)}
+          onClick={() => {
+            if (!armed) return setArmed(true);
+            dispatch({ type: 'clearCart', supplierId });
+            toast(`Panier ${sup.shortName} vidé`);
+          }}
+        >
+          <Trash2 size={14} /> {armed ? 'Confirmer' : 'Vider'}
+        </button>
+      </div>
+      <div className="xs muted">
+        Mis à jour le {cart.updatedAt.slice(0, 10).split('-').reverse().join('/')} par {cart.updatedBy}
+      </div>
+      <table className="tbl mt">
+        <thead>
+          <tr>
+            <th>Produit</th>
+            <th className="num">Cartons</th>
+            <th className="num">Pièces</th>
+            <th className="num">CBM</th>
+            <th className="num">PA</th>
+            <th className="num">Montant</th>
+            <th />
+          </tr>
+        </thead>
+        <tbody>
+          {list.map(({ p, qty }) => {
+            const pa = purchasePrice(state, p.id);
+            const pcb = Math.max(1, p.pcb || 1);
+            return (
+              <tr key={p.id}>
+                <td>
+                  <div className="row" style={{ gap: 8 }}>
+                    <ProductThumb product={p} size={34} />
+                    <div>
+                      <span className="ref-tag">{p.ref}</span>
+                      <div className="xs">{p.name.slice(0, 60)}</div>
+                    </div>
+                  </div>
+                </td>
+                <td className="num">
+                  <input
+                    className="input alloc-input"
+                    inputMode="numeric"
+                    aria-label={`Cartons ${p.ref}`}
+                    value={Math.ceil(qty / pcb)}
+                    onChange={(e) => setQty(p, (Number(e.target.value.replace(/\D/g, '')) || 0) * pcb)}
+                  />
+                </td>
+                <td className="num">
+                  {num(qty)}
+                  <div className="xs muted">{pcb} pcs/ctn</div>
+                </td>
+                <td className="num">{dec(Math.ceil(qty / pcb) * p.cbmCarton, 2)}</td>
+                <td className="num">{money(pa.price, pa.currency)}</td>
+                <td className="num">{money(qty * pa.price, pa.currency)}</td>
+                <td>
+                  <button type="button" className="icon-btn danger-ico" aria-label={`Retirer ${p.ref} du panier`} onClick={() => setQty(p, 0)}>
+                    <Trash2 size={15} />
+                  </button>
+                </td>
+              </tr>
+            );
+          })}
+        </tbody>
+      </table>
+      <div className="row wrap mt" style={{ gap: 10, alignItems: 'flex-end' }}>
+        <label htmlFor={`ct-t-${fid}`} className="grow">
+          Intitulé
+          <input id={`ct-t-${fid}`} className="input" placeholder={`Commande ${sup.shortName} ${fdate(TODAY)}`} value={title} onChange={(e) => setTitle(e.target.value)} />
+        </label>
+        <label htmlFor={`ct-d-${fid}`}>
+          Chargement souhaité
+          <input id={`ct-d-${fid}`} className="input" type="date" value={etd} onChange={(e) => setEtd(e.target.value)} />
+        </label>
+        <button type="button" className="btn primary" disabled={!list.length} onClick={order}>
+          Valider · envoyer le bon de commande et demander la proforma
+        </button>
+      </div>
+    </section>
   );
 }

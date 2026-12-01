@@ -806,3 +806,17 @@ export interface ProductDesignations {
   /** Langues corrigées à la main (gardées tant que la désignation ne change pas) */
   edited?: PackLang[];
 }
+
+/**
+ * Panier d'un fournisseur (partagé par l'équipe JONAS) : produits en attente de commande, puis validé
+ * (proforma demandée au fournisseur avec le bon de commande). Rangé dans la collection « users » (lue par l'équipe seulement).
+ */
+export interface SupplierCart {
+  id: string; // CART-<fournisseur>
+  kind: 'cart';
+  /** Fournisseur (pas « supplierId » : le panier reste invisible du fournisseur) */
+  sup: string;
+  lines: { productId: string; qty: number; at: string; by: string }[];
+  updatedAt: string;
+  updatedBy: string;
+}

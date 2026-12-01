@@ -2,7 +2,6 @@ import { useMemo, useRef, useState, type ReactNode } from 'react';
 import { Check, FileSpreadsheet, Handshake, Send, Trash2, X } from 'lucide-react';
 import { currentUser, newQuoteId, nextJonasCodes, roundToCarton, sameSupplierSource, supplierTerms, useStore } from '../data/store';
 import type { Product, ProductPhoto, Quotation } from '../data/types';
-import { setCartQty } from '../lib/cart';
 import { dec, money, num } from '../lib/format';
 import { newFileId, putBlob, supplierScope } from '../lib/files';
 import { SHEET_ACCEPT, isSheet } from '../lib/excelImport';
@@ -374,7 +373,6 @@ export function CounterInline({ q, compact }: { q: Quotation; compact?: boolean 
 /** Accepter : quantité (et colisage) ; nouveau produit en développement, ou nouveau prix du produit existant ; ajout au panier */
 export function AcceptDialog({ q, onClose }: { q: Quotation; onClose: () => void }) {
   const { state, dispatch } = useStore();
-  const me = currentUser(state);
   const existing = sameSupplierSource(state, q);
   const [qty, setQty] = useState(String(q.qty ?? 1000));
   const [pcb, setPcb] = useState('');
@@ -385,7 +383,7 @@ export function AcceptDialog({ q, onClose }: { q: Quotation; onClose: () => void
   const accept = () => {
     const code = existing ? { ref: existing.id, ean: existing.ean } : nextJonasCodes(state, q.supplierId, 1)[0];
     dispatch({ type: 'acceptQuote', id: q.id, ref: code.ref, ean: code.ean, qty: n, pcb: Number(pcb.replace(/\D/g, '')) || undefined });
-    setCartQty(me.id, code.ref, n);
+    dispatch({ type: 'setCartQty', productId: code.ref, qty: n });
     toast(existing ? `Offre acceptée : nouveau prix pour ${code.ref}, ajouté au panier (${num(n)} pcs)` : `Offre acceptée : produit ${code.ref} créé et ajouté au panier (${num(n)} pcs)`);
     onClose();
   };

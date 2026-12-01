@@ -3026,3 +3026,4 @@ tr.picked td { background: var(--green-softer); }
 .qt-imp-pic img { width: 100%; height: 100%; object-fit: cover; }
 .qt-import { align-items: center; flex-wrap: wrap; }
 @media (max-width: 640px) { .qt-multi-row.qt-imp-row { grid-template-columns: minmax(0, 1fr) 80px 80px 30px; } }
+.cart-board { display: grid; gap: 14px; }
