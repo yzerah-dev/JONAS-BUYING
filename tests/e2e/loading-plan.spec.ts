@@ -10,10 +10,10 @@ test('plan de chargement : télécharger l’Excel et l’envoyer au fournisseur
   await page.getByRole('button', { name: 'Suivi & Logistique' }).click();
   const panel = page
     .locator('.card')
-    .filter({ has: page.getByRole('button', { name: 'Télécharger le plan (Excel)' }) })
+    .filter({ has: page.getByRole('button', { name: 'Plan de ce conteneur (Excel)' }) })
     .first();
   const dl = page.waitForEvent('download');
-  await panel.getByRole('button', { name: 'Télécharger le plan (Excel)' }).click();
+  await panel.getByRole('button', { name: 'Plan de ce conteneur (Excel)' }).click();
   const file = await dl;
   expect(file.suggestedFilename()).toMatch(/^Plan de chargement .+\.xlsx$/);
   const wb = XLSX.read(readFileSync((await file.path())!));
@@ -21,7 +21,7 @@ test('plan de chargement : télécharger l’Excel et l’envoyer au fournisseur
   expect(String(rows[0][0])).toContain('PLAN DE CHARGEMENT');
   expect(rows.some((r) => r[0] === 'TOTAL')).toBe(true);
 
-  await panel.getByRole('button', { name: 'Envoyer le plan au fournisseur' }).click();
+  await panel.getByRole('button', { name: 'Envoyer ce conteneur au fournisseur' }).click();
   await expect(toast(page)).toContainText('Plan de chargement envoyé');
   const card = page.locator('.mo-card').first();
   await expect(card).toContainText('E-mail préparé');

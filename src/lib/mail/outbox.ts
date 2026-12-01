@@ -36,6 +36,8 @@ export interface MailEvent {
   productIds?: string[];
   /** Plan de chargement : conteneur concerné */
   containerId?: string;
+  /** Plan de chargement global : tous les conteneurs de la proforma */
+  containerIds?: string[];
   /** Demande de prix : offre concernée (contre-offre), ou offres d'une même demande groupée (plusieurs produits) */
   quoteId?: string;
   quoteIds?: string[];
@@ -155,6 +157,13 @@ export async function prepareMail(s: State, ev: MailEvent): Promise<PreparedMail
     if (pf.depositProof) files.push({ filename: pf.depositProof.name, blob: getBlob(pf.depositProof.fileId) });
   } else if (ev.kind === 'diecut') {
     link = `${APP_URL}/#/portail/packs?vue=diecut`;
+  } else if (ev.kind === 'loading' && ev.containerIds?.length) {
+    link = `${APP_URL}/#/portail/chargement${pf ? `?pf=${encodeURIComponent(pf.id)}` : ''}`;
+    const list = ev.containerIds.map((id) => s.containers.find((x) => x.id === id)).filter((c): c is NonNullable<typeof c> => !!c);
+    if (list.length) {
+      const { globalLoadingPlanXlsx, globalPlanFileName } = await import('../loadingPlan');
+      files.push({ filename: globalPlanFileName(pf?.id ?? list[0].id), blob: globalLoadingPlanXlsx(s, list, pf?.id ?? '') });
+    }
   } else if (ev.kind === 'loading' && ev.containerId) {
     link = `${APP_URL}/#/portail/chargement`;
     const c = s.containers.find((x) => x.id === ev.containerId);
@@ -208,7 +217,11 @@ export async function prepareMail(s: State, ev: MailEvent): Promise<PreparedMail
     note: ev.kind === 'revise' ? pf?.newProformaAsked?.reason : undefined,
     loading: pf && (ev.kind === 'order' || ev.kind === 'signed' || ev.kind === 'revise') ? `${weekLabel(pf.etd)} · ${pf.etd}` : undefined,
     items: ev.kind === 'deposit' ? undefined : ev.kind === 'quote' || ev.kind === 'counter' ? quoteItems(s, ev.quoteIds ?? [ev.quoteId], ev.kind === 'counter') : items,
-    container: ctn ? `${ctn.type} · ${ctn.number ?? ctn.id} · ${containerCbm(s, ctn).toFixed(1).replace('.', ',')} / ${containerCapacity(ctn)} m³` : undefined,
+    container: ev.containerIds?.length
+      ? `${pf?.id ?? ''} · ${ev.containerIds.length} × ${s.containers.find((x) => x.id === ev.containerIds![0])?.type ?? '40HC'}`.trim()
+      : ctn
+        ? `${ctn.type} · ${ctn.number ?? ctn.id} · ${containerCbm(s, ctn).toFixed(1).replace('.', ',')} / ${containerCapacity(ctn)} m³`
+        : undefined,
     attached: attachments.map((a) => a.filename),
     onPlatform,
     link,

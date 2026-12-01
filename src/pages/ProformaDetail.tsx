@@ -66,7 +66,7 @@ import AssignDesigner from '../components/AssignDesigner';
 import AddProformaLines from '../components/AddProformaLines';
 import ContainerLogistics from '../components/ContainerLogistics';
 import { LineDuplicateButton } from '../components/DuplicateProduct';
-import LoadingPlanButtons from '../components/LoadingPlanButtons';
+import LoadingPlanButtons, { GlobalPlanButtons } from '../components/LoadingPlanButtons';
 import { BookingRequestButton } from '../components/BookingDialog';
 import BookingReview, { LastRejection } from '../components/BookingReview';
 import ProformaVersions, { AskedBanner, AskNewProformaButton, SignDialog } from '../components/ProformaVersions';
@@ -886,6 +886,7 @@ export function LogisticsTab({ pf, portal }: { pf: Proforma; portal?: boolean })
             <div className="grow" />
             <span className="pill grey">{t('log.capacity', { v: m3(containers.reduce((s, c) => s + containerCapacity(c), 0)) })}</span>
           </div>
+          {!portal && <GlobalPlanButtons pf={pf} containers={containers.filter((c) => c.allocations.some((a) => a.proformaId === pf.id))} />}
           {picked && (
             <div className="pill orange mb" style={{ whiteSpace: 'normal' }}>
               {t('log.picked', { ref: byId(state.products, picked.split('|')[1]).ref })}
