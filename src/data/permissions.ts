@@ -60,9 +60,9 @@ export const ROLE_DEFS: Record<Role, RoleDef> = {
   },
   direction: {
     label: 'Direction',
-    description: 'Vision complète, signature des proformas, validation Direction des packs.',
+    description: 'Vision complète, signature des proformas, validation Direction des packs, consolidation des conteneurs.',
     modules: ALL_MODULES,
-    perms: ['proforma.sign', 'finance.view', 'pack.reject', 'pack.assign'],
+    perms: ['proforma.sign', 'finance.view', 'pack.reject', 'pack.assign', 'logistics.plan'],
   },
   acheteur: {
     label: 'Acheteur',
