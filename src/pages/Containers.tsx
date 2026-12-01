@@ -481,6 +481,12 @@ function ContainerDetail({ c, onClose }: { c: Container; onClose: () => void }) 
           </dd>
           <dt>Scellé</dt>
           <dd>{c.seal ?? '—'}</dd>
+          <dt>Réf. fournisseur</dt>
+          <dd>{c.supplierRef ?? '—'}</dd>
+          <dt>Réf. JONAS / client</dt>
+          <dd>{c.clientRef ?? '—'}</dd>
+          <dt>Client destinataire</dt>
+          <dd>{c.client ?? '—'}</dd>
           <dt>Port départ</dt>
           <dd>{c.portFrom}</dd>
           <dt>Port arrivée</dt>

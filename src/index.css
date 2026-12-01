@@ -3013,3 +3013,11 @@ tr.picked td { background: var(--green-softer); }
 .dsg-mine { color: var(--orange); font-weight: 700; }
 .dsg-edit { flex: 1; display: flex; gap: 6px; min-width: 0; }
 .dsg-edit .input { flex: 1; min-width: 0; }
+.cl { display: grid; gap: 10px; margin-top: 14px; padding-top: 12px; border-top: 1px solid var(--line, #e3e9e6); }
+.cl-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 10px; }
+.cl-field { display: grid; gap: 4px; font-size: 12px; font-weight: 700; color: var(--muted, #5f6d68); min-width: 0; }
+.cl-field em { font-style: normal; font-weight: 700; }
+.cl-field .input { min-width: 0; }
+.cl-booking { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; padding: 10px 12px; border-radius: 12px; background: var(--green-softer, #f1f8f5); }
+.cl-wide { grid-column: 1 / -1; }
+.cl-wide .input[type='date'] { max-width: 200px; }

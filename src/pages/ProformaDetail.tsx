@@ -64,6 +64,7 @@ import { BrandLogo, ProductPic, ContainerStatusPill, PackPill, Pill, ProductThum
 import { designerColor, toast } from '../components/ui-shared';
 import AssignDesigner from '../components/AssignDesigner';
 import AddProformaLines from '../components/AddProformaLines';
+import ContainerLogistics from '../components/ContainerLogistics';
 import { LineDuplicateButton } from '../components/DuplicateProduct';
 import LoadingPlanButtons from '../components/LoadingPlanButtons';
 import { BookingRequestButton } from '../components/BookingDialog';
@@ -938,7 +939,11 @@ export function LogisticsTab({ pf, portal }: { pf: Proforma; portal?: boolean })
                       </button>
                     )}
                   </div>
-                  <div className="xs muted">{c.number ?? c.id}</div>
+                  <div className="xs muted">
+                    {c.number ?? c.id}
+                    {c.client ? ` · ${c.client}` : ''}
+                    {c.supplierRef ? ` · ${c.supplierRef}` : ''}
+                  </div>
                   <div className="row">
                     <span className="bold" style={{ fontSize: 18 }}>
                       {Math.round(ratio * 100)} %
@@ -1118,6 +1123,7 @@ function ContainerPanel({ c, index, portal }: { c: Container; index: number; por
           )}
         </tbody>
       </table>
+      <ContainerLogistics key={c.id} c={c} />
       <div className="col mt" style={{ gap: 8 }}>
         <LoadingPlanButtons c={c} send={!portal} />
         {!portal && auth.canSee('conteneurs') && (

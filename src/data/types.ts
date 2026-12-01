@@ -570,6 +570,12 @@ export interface StoredFile {
 export interface Container {
   id: string; // référence interne PLAN-031
   number?: string; // MSCU7845216
+  /** Référence du conteneur chez le fournisseur */
+  supplierRef?: string;
+  /** Référence JONAS / du client destinataire */
+  clientRef?: string;
+  /** Client destinataire de la marchandise (JONAS, RAVATE, MAA…) */
+  client?: string;
   bookingNo?: string;
   seal?: string;
   type: '40HC' | '40' | '20';

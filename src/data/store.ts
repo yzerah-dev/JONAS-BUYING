@@ -145,6 +145,7 @@ export type Action =
   | { type: 'proposePlan'; containerId: string }
   | { type: 'addContainerDoc'; containerId: string; doc: string; file?: { fileId: string; name: string; size: number; type: string } }
   | { type: 'setContainerNumber'; containerId: string; number: string; seal?: string }
+  | { type: 'setContainerInfo'; containerId: string; info: ContainerInfo }
   | { type: 'setLabelAdvice'; productId: string; advice: LabelAdvice }
   | { type: 'setMarketingAdvice'; productId: string; advice: MarketingAdvice }
   /** Assortiment du colis (coloris / modèles et pièces de chacun par carton) */
@@ -490,6 +491,18 @@ const ACTION_PERM: Partial<Record<Action['type'], Perm>> = {
   cancelBooking: 'logistics.booking',
   toggleUser: 'users.manage',
 };
+
+/** Infos d'un conteneur saisies sur la proforma : références, client destinataire, ports */
+export interface ContainerInfo {
+  supplierRef?: string;
+  clientRef?: string;
+  client?: string;
+  portFrom?: string;
+  portTo?: string;
+}
+/** Clients destinataires proposés (saisie libre possible) */
+export const CONTAINER_CLIENTS = ['JONAS', 'RAVATE', 'MAA'];
+const INFO_LABEL: Record<keyof ContainerInfo, string> = { supplierRef: 'Réf. fournisseur', clientRef: 'Réf. JONAS / client', client: 'Client', portFrom: 'Port de chargement', portTo: 'Port de destination' };
 
 /** Conteneur modifiable par un fournisseur : le sien, pas encore booké, plan non validé */
 function supplierOwnsOpenContainer(s: State, u: User, containerId: string) {
@@ -856,6 +869,14 @@ export function isAllowed(s: State, a: Action): boolean {
       if (isSupplier(u)) return c.supplierId === u.supplierId;
       if (isForwarder(u)) return forwarderOwns(u, c);
       return can(u, 'logistics.booking') || can(u, 'logistics.plan');
+    }
+    case 'setContainerInfo': {
+      // JONAS (logistique, Direction, acheteurs…) ; le fournisseur : seulement sa propre référence de conteneur
+      const c = s.containers.find((x) => x.id === a.containerId);
+      if (!c || c.status === 'arrive') return false;
+      if (isSupplier(u)) return c.supplierId === u.supplierId && Object.keys(a.info).every((k) => k === 'supplierRef');
+      if (isForwarder(u)) return false;
+      return can(u, 'logistics.plan') || can(u, 'logistics.booking');
     }
     case 'addContainerDoc': {
       const c = s.containers.find((x) => x.id === a.containerId);
@@ -2244,6 +2265,21 @@ function applyAction(s: State, a: Action): State {
       }
       return syncProformaStatuses(next);
     }
+    case 'setContainerInfo':
+      return mapC(s, a.containerId, (c) => {
+        const next = { ...c };
+        const changes: string[] = [];
+        for (const k of Object.keys(a.info) as (keyof ContainerInfo)[]) {
+          const v = (a.info[k] ?? '').trim();
+          const cur = (c[k] as string | undefined) ?? '';
+          if (v === cur) continue;
+          if (k === 'portFrom' || k === 'portTo') next[k] = v || c[k];
+          else if (v) next[k] = k === 'client' ? v.toUpperCase() : v;
+          else delete next[k];
+          changes.push(`${INFO_LABEL[k]} : ${v || '—'}`);
+        }
+        return changes.length ? { ...next, dateHistory: [...c.dateHistory, hist(me, changes.join(' · '))] } : c;
+      });
     case 'setForwarder':
       return mapC(s, a.containerId, (c) => ({
         ...c,
@@ -2849,6 +2885,8 @@ function describe(s: State, a: Action): { target?: string; text: string } | null
       return { text: `Tampon société : ${a.company.name} · TVA ${a.company.vat || '—'}` };
     case 'setProformaCurrency':
       return { target: a.id, text: `Devise → ${a.currency}` };
+    case 'setContainerInfo':
+      return { target: a.containerId, text: `Conteneur : ${Object.entries(a.info).map(([k, v]) => `${INFO_LABEL[k as keyof ContainerInfo]} ${v || '—'}`).join(' · ')}` };
     case 'setForwarder':
       return { target: ctn(a.containerId), text: `Transitaire → ${a.forwarder}` };
   }
