@@ -830,7 +830,7 @@ export function LogisticsTab({ pf, portal }: { pf: Proforma; portal?: boolean })
             />
           </div>
           <div className="tbl-wrap">
-            <table className="tbl">
+            <table className="tbl lg-tbl">
               <thead>
                 <tr>
                   <th />
@@ -859,11 +859,14 @@ export function LogisticsTab({ pf, portal }: { pf: Proforma; portal?: boolean })
                         <GripVertical size={14} className="drag-handle" />
                       </td>
                       <td>
-                        <div className="row" style={{ gap: 6 }}>
-                          <ProductThumb product={p} size={30} />
-                          <div>
-                            <div className="bold small">{p.ref}</div>
-                            <div className="xs muted">{src.id === pf.id ? p.name : src.id}</div>
+                        <div className="lg-prod">
+                          <ProductThumb product={p} size={52} />
+                          <div style={{ minWidth: 0 }}>
+                            <span className="ref-tag">{p.ref}</span>
+                            <div className="lg-prod-name" title={p.name}>
+                              {p.name}
+                            </div>
+                            {src.id !== pf.id && <div className="xs muted">{src.id}</div>}
                           </div>
                         </div>
                       </td>
@@ -1082,10 +1085,13 @@ function ContainerPanel({ c, index, portal }: { c: Container; index: number; por
             return (
               <tr key={a.proformaId + a.productId}>
                 <td>
-                  <div className="row" style={{ gap: 6 }}>
-                    <ProductThumb product={p} size={26} />
-                    <div>
-                      <div className="bold small">{p.ref}</div>
+                  <div className="lg-prod">
+                    <ProductThumb product={p} size={44} />
+                    <div style={{ minWidth: 0 }}>
+                      <span className="ref-tag">{p.ref}</span>
+                      <div className="lg-prod-name" title={p.name}>
+                        {p.name}
+                      </div>
                       <div className="xs muted">{a.proformaId}</div>
                     </div>
                   </div>

@@ -1,6 +1,6 @@
 // Taille d'affichage choisie par l'utilisateur (sinon automatique selon la largeur de l'écran, voir index.css)
-export type Zoom = 'auto' | '60' | '70' | '80' | '90' | '100';
-export const ZOOMS: Zoom[] = ['auto', '60', '70', '80', '90', '100'];
+export type Zoom = 'auto' | '60' | '70' | '80' | '90' | '100' | '110' | '125';
+export const ZOOMS: Zoom[] = ['auto', '60', '70', '80', '90', '100', '110', '125'];
 const KEY = 'jonas-buying-zoom';
 
 export function readZoom(): Zoom {
