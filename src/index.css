@@ -3052,3 +3052,9 @@ tr.picked td { background: var(--green-softer); }
 span.ct-pick { cursor: default; }
 .ct-add { display: flex; gap: 6px; margin-top: 6px; }
 .ct-add .input { flex: 1; min-width: 0; }
+.lc-card { margin-bottom: 14px; display: grid; gap: 10px; }
+.lc-total { font-size: 20px; color: var(--green, #0f7a5c); }
+.lc-tbl td { padding-top: 6px; padding-bottom: 6px; }
+.lc-sum td { font-weight: 800; border-top: 2px solid var(--line, #e3e9e6); background: var(--green-softer, #f1f8f5); }
+.lc-customs { display: grid; grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); gap: 10px; align-items: end; }
+.lc-customs label { display: grid; gap: 4px; font-size: 12px; font-weight: 700; color: var(--muted, #5f6d68); }

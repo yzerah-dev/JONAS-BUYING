@@ -232,6 +232,8 @@ export interface Product {
   marketing?: MarketingAdvice;
   /** Assortiment du colis : coloris / modèles et nombre de pièces de chacun dans un carton */
   assortment?: AssortmentItem[];
+  /** Douane : code SH (nomenclature), droits de douane et antidumping en % de la valeur en douane */
+  customs?: ProductCustoms;
   /** Désignation traduite pour les packs (DE ES IT PL PT RO ET AR), créée automatiquement par Claude, modifiable */
   designations?: ProductDesignations;
   /** Discussion JONAS ↔ fournisseur sur ce produit (comme une conversation WhatsApp) */
@@ -705,6 +707,8 @@ export interface Settings {
   lists?: Partial<Record<ListKey, string[]>>;
   /** Consignes (prompts) de la création d'images ChatGPT, rédigées à l'avance (sinon textes par défaut) */
   visualPrompts?: Partial<Record<'blanc' | 'ambiance' | 'mockup', string>>;
+  /** Prix de revient : coût du transport et frais d'approche par conteneur */
+  landed?: LandedSettings;
   /** Arborescence de classification : rayon → familles → sous-familles */
   classTree?: ClassTree;
   /** Google Drive : identifiant client OAuth (public) pour « Rechercher les docs existants » */
@@ -838,3 +842,25 @@ export interface SupplierCart {
 
 /** Arborescence Rayon › Famille › Sous-familles (la fiche ne propose que les familles du rayon, puis les sous-familles de la famille) */
 export type ClassTree = Record<string, Record<string, string[]>>;
+
+export interface ProductCustoms {
+  /** Code SH / nomenclature douanière (ex. 3924 10 00) */
+  hs?: string;
+  /** Droits de douane, en % de la valeur en douane (CIF) */
+  duty?: number;
+  /** Droit antidumping, en % de la valeur en douane (0 si aucun) */
+  antidumping?: number;
+}
+
+/** Hypothèses du prix de revient (Paramètres) */
+export interface LandedSettings {
+  /** Fret maritime par conteneur, dans la devise indiquée */
+  freight: Record<'40HC' | '40' | '20', number>;
+  freightCurrency: Currency;
+  /** Frais d'approche par conteneur en € (transitaire, port, dédouanement, livraison entrepôt) */
+  fees: number;
+  /** Taux de remplissage moyen des conteneurs (%) */
+  fill: number;
+  /** Conteneur de référence pour le calcul */
+  container: '40HC' | '40' | '20';
+}

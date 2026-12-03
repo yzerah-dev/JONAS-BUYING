@@ -21,6 +21,8 @@ import type {
   Product,
   ProductPhoto,
   ProductVisuals,
+  ProductCustoms,
+  LandedSettings,
   ClassTree,
   SupplierCart,
   ProductDesignations,
@@ -259,6 +261,8 @@ export type Action =
   | { type: 'setProductText'; productId: string; name: string; description: { en?: string; fr?: string } }
   /** Fiches produit modifiées (formulaire ou import Excel) ; marques créées au passage */
   | { type: 'setList'; key: ListKey; values: string[] }
+  | { type: 'setProductCustoms'; productId: string; customs: ProductCustoms }
+  | { type: 'setLanded'; landed: LandedSettings }
   | { type: 'addClassNode'; rayon: string; famille: string; sousFamille?: string }
   | { type: 'removeClassNode'; rayon: string; famille: string; sousFamille?: string }
   | { type: 'setBrands'; brands: Brand[] }
@@ -566,6 +570,11 @@ export function isAllowed(s: State, a: Action): boolean {
       return canEditProduct(u) && a.items.length > 0 && !productPatchErrors(s, a.items, a.brands).length;
     case 'setList':
       return canEditProduct(u);
+    case 'setProductCustoms':
+      return canEditProduct(u) && s.products.some((p) => p.id === a.productId) && [a.customs.duty, a.customs.antidumping].every((v) => v === undefined || (v >= 0 && v <= 500));
+    case 'setLanded':
+      // Hypothèses de coût : Direction, Finance, Pilote
+      return (can(u, 'proforma.sign') || can(u, 'finance.pay')) && a.landed.fill > 0 && a.landed.fill <= 100 && a.landed.fees >= 0;
     case 'addClassNode':
     case 'removeClassNode':
       return canEditProduct(u) && !!a.rayon.trim() && !!a.famille.trim();
@@ -1236,6 +1245,48 @@ export function purchasePrice(s: State, productId: string): { price: number; cur
   const p = s.products.find((x) => x.id === productId);
   if (p?.paSupplier) return { ...p.paSupplier };
   return { price: p?.pa ?? 0, currency: 'EUR' };
+}
+
+/** Hypothèses par défaut du prix de revient (à ajuster dans Paramètres) */
+export const DEFAULT_LANDED: LandedSettings = { freight: { '40HC': 3500, '40': 3200, '20': 2200 }, freightCurrency: 'USD', fees: 900, fill: 90, container: '40HC' };
+export const landedSettings = (s: State): LandedSettings => ({ ...DEFAULT_LANDED, ...(s.settings.landed ?? {}), freight: { ...DEFAULT_LANDED.freight, ...(s.settings.landed?.freight ?? {}) } });
+
+export interface LandedCost {
+  /** PA converti en € */
+  pa: number;
+  /** Fret maritime par pièce (€) */
+  freight: number;
+  /** Frais d'approche par pièce (€) */
+  fees: number;
+  /** Valeur en douane (CIF) : PA + fret */
+  customsValue: number;
+  duty: number;
+  antidumping: number;
+  total: number;
+  /** Volume d'une pièce (m³) ; 0 si le colisage ou le CBM manque */
+  cbmPiece: number;
+  dutyPct: number;
+  antidumpingPct: number;
+}
+
+/**
+ * Prix de revient unitaire rendu entrepôt, hors TVA : PA (converti au taux de change) + fret et frais d'approche
+ * répartis au m³ (conteneur de référence × taux de remplissage) + droits de douane et antidumping sur la valeur CIF.
+ */
+export function landedCost(s: State, p: Product): LandedCost {
+  const L = landedSettings(s);
+  const pa = purchasePrice(s, p.id);
+  const paEur = pa.price * fxRate(s, pa.currency);
+  const cbmPiece = p.pcb > 0 && p.cbmCarton > 0 ? p.cbmCarton / p.pcb : 0;
+  const usable = CONTAINER_CAPACITY[L.container] * (L.fill / 100);
+  const freight = usable > 0 ? ((L.freight[L.container] * fxRate(s, L.freightCurrency)) / usable) * cbmPiece : 0;
+  const fees = usable > 0 ? (L.fees / usable) * cbmPiece : 0;
+  const customsValue = paEur + freight;
+  const dutyPct = p.customs?.duty ?? 0;
+  const antidumpingPct = p.customs?.antidumping ?? 0;
+  const duty = (customsValue * dutyPct) / 100;
+  const antidumping = (customsValue * antidumpingPct) / 100;
+  return { pa: paEur, freight, fees, customsValue, duty, antidumping, total: paEur + freight + fees + duty + antidumping, cbmPiece, dutyPct, antidumpingPct };
 }
 
 export function lastPricePaid(s: State, productId: string, currency: Currency): { price: number; from?: string; date?: ISODate } {
@@ -2397,36 +2448,47 @@ function applyAction(s: State, a: Action): State {
         }
       let classTree = s.settings.classTree;
       const products = s.products.map((p) => {
-          const patch = patches.get(p.id);
-          if (!patch) return p;
-          const next: Product = { ...p, ...patch };
-          if (patch.paSupplier) next.pa = Math.round(patch.paSupplier.price * fxRate(s, patch.paSupplier.currency) * 100) / 100;
-          if (patch.description) {
-            const en = patch.description.en?.trim();
-            const fr = patch.description.fr?.trim();
-            next.description = en || fr ? { ...(en ? { en } : {}), ...(fr ? { fr } : {}) } : undefined;
-          }
-          if (patch.supplierRef !== undefined) next.supplierRef = patch.supplierRef.trim() || undefined;
-          // Champs du pack et du développement
-          const { packType, designer, artworkDeadline } = patch;
-          delete (next as Partial<ProductPatch>).packType;
-          delete (next as Partial<ProductPatch>).designer;
-          delete (next as Partial<ProductPatch>).artworkDeadline;
-          if (packType !== undefined || designer !== undefined || artworkDeadline !== undefined)
-            next.pack = {
-              ...p.pack,
-              ...(packType !== undefined ? { type: packType } : {}),
-              ...(designer !== undefined ? { designer } : {}),
-              ...(artworkDeadline !== undefined ? { artworkDeadline } : {}),
-            };
-          if (patch.sizes !== undefined) next.sizes = patch.sizes.trim() || undefined;
-          // Familles et sous-familles rattachées à leur rayon (arborescence de la fiche)
-          if (next.rayon && next.famille && (patch.rayon !== undefined || patch.famille !== undefined || patch.sousFamille !== undefined))
-            classTree = treeAdd(classTree, next.rayon, next.famille, next.sousFamille);
-          return next;
-        });
+        const patch = patches.get(p.id);
+        if (!patch) return p;
+        const next: Product = { ...p, ...patch };
+        if (patch.paSupplier) next.pa = Math.round(patch.paSupplier.price * fxRate(s, patch.paSupplier.currency) * 100) / 100;
+        if (patch.description) {
+          const en = patch.description.en?.trim();
+          const fr = patch.description.fr?.trim();
+          next.description = en || fr ? { ...(en ? { en } : {}), ...(fr ? { fr } : {}) } : undefined;
+        }
+        if (patch.supplierRef !== undefined) next.supplierRef = patch.supplierRef.trim() || undefined;
+        // Champs du pack et du développement
+        const { packType, designer, artworkDeadline } = patch;
+        delete (next as Partial<ProductPatch>).packType;
+        delete (next as Partial<ProductPatch>).designer;
+        delete (next as Partial<ProductPatch>).artworkDeadline;
+        if (packType !== undefined || designer !== undefined || artworkDeadline !== undefined)
+          next.pack = {
+            ...p.pack,
+            ...(packType !== undefined ? { type: packType } : {}),
+            ...(designer !== undefined ? { designer } : {}),
+            ...(artworkDeadline !== undefined ? { artworkDeadline } : {}),
+          };
+        if (patch.sizes !== undefined) next.sizes = patch.sizes.trim() || undefined;
+        // Familles et sous-familles rattachées à leur rayon (arborescence de la fiche)
+        if (next.rayon && next.famille && (patch.rayon !== undefined || patch.famille !== undefined || patch.sousFamille !== undefined))
+          classTree = treeAdd(classTree, next.rayon, next.famille, next.sousFamille);
+        return next;
+      });
       return { ...s, brands, settings: { ...s.settings, lists, ...(classTree ? { classTree } : {}) }, products };
     }
+    case 'setProductCustoms':
+      return mapP(s, a.productId, (p) => {
+        const c: ProductCustoms = {
+          ...(a.customs.hs?.trim() ? { hs: a.customs.hs.trim() } : {}),
+          ...(a.customs.duty !== undefined ? { duty: a.customs.duty } : {}),
+          ...(a.customs.antidumping ? { antidumping: a.customs.antidumping } : {}),
+        };
+        return { ...p, customs: Object.keys(c).length ? c : undefined };
+      });
+    case 'setLanded':
+      return { ...s, settings: { ...s.settings, landed: a.landed } };
     case 'addClassNode':
       return { ...s, settings: { ...s.settings, classTree: treeAdd(s.settings.classTree, a.rayon, a.famille, a.sousFamille) } };
     case 'removeClassNode': {
@@ -2951,6 +3013,13 @@ function describe(s: State, a: Action): { target?: string; text: string } | null
       return { text: `Capacité par défaut → ${a.capacity} packs / semaine` };
     case 'setFx':
       return { text: `Cours ${a.currency} → ${a.rate} €` };
+    case 'setProductCustoms':
+      return {
+        target: ref(a.productId),
+        text: `Douane : ${a.customs.hs ? `SH ${a.customs.hs} · ` : ''}droits ${a.customs.duty ?? 0} %${a.customs.antidumping ? ` · antidumping ${a.customs.antidumping} %` : ''}`,
+      };
+    case 'setLanded':
+      return { text: `Prix de revient : fret ${a.landed.container} ${a.landed.freight[a.landed.container]} ${a.landed.freightCurrency}, frais ${a.landed.fees} €, remplissage ${a.landed.fill} %` };
     case 'addClassNode':
       return { text: a.sousFamille ? `Sous-famille « ${a.sousFamille} » ajoutée : ${a.rayon} › ${a.famille}` : `Famille « ${a.famille} » ajoutée au rayon ${a.rayon}` };
     case 'removeClassNode':

@@ -24,7 +24,7 @@ import {
   Truck,
   Warehouse,
 } from 'lucide-react';
-import { byId, canEditProduct, canQuote, currentUser, containerEta, containerEtd, packDone, productQuantities, useStore, type State, brandOf, purchasePrice } from '../data/store';
+import { byId, canEditProduct, canQuote, landedCost, currentUser, containerEta, containerEtd, packDone, productQuantities, useStore, type State, brandOf, purchasePrice } from '../data/store';
 import { DEV_STAGES, type Product } from '../data/types';
 import { SITES } from '../data/seed';
 import PackFlow from '../components/PackFlow';
@@ -36,6 +36,7 @@ import { BrandLogo, ContainerStatusPill, PackPill, Pill, ProformaStatusPill, Pro
 import LabelAdviceCard from '../components/LabelAdviceCard';
 import MarketingCard from '../components/MarketingCard';
 import AssortmentCard from '../components/AssortmentCard';
+import LandedCostCard from '../components/LandedCost';
 import ProductChat from '../components/ProductChat';
 import { RfqDialog } from '../components/QuoteDialogs';
 import DuplicateProduct from '../components/DuplicateProduct';
@@ -141,8 +142,9 @@ export default function ProductDetail() {
           </div>
         </div>
         <div className="grow" />
-        <div className="kpis" style={{ gridTemplateColumns: 'repeat(5, minmax(100px, 1fr))' }}>
+        <div className="kpis" style={{ gridTemplateColumns: 'repeat(6, minmax(100px, 1fr))' }}>
           <Stat l="PA" v={money(purchasePrice(state, p.id).price, purchasePrice(state, p.id).currency)} />
+          <Stat l="Prix de revient" v={money(landedCost(state, p).total, 'EUR')} />
           <Stat l="PCB" v={String(p.pcb)} />
           <Stat l="Qté totale" v={num(q.ordered)} />
           <Stat l="En transit" v={num(q.inTransit)} />
@@ -177,6 +179,7 @@ export default function ProductDetail() {
       {tab === 'info' && (
         <>
           <ProductInfoView product={p} />
+          <LandedCostCard key={`lc-${p.id}`} p={p} />
           <AssortmentCard key={p.id} p={p} />
         </>
       )}
