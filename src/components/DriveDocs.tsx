@@ -1,0 +1,211 @@
+import { useState } from 'react';
+import { Link } from 'react-router-dom';
+import { Download, ExternalLink, FolderSearch, Loader2 } from 'lucide-react';
+import { canPackFiles, currentUser, useStore } from '../data/store';
+import type { PackFileKind, Product } from '../data/types';
+import { DRIVE_MAX, downloadDriveFile, driveToken, searchProductDocs, searchTerms, type DriveFile } from '../lib/drive';
+import { fsize, newFileId, putBlob, supplierScope } from '../lib/files';
+import { fdate } from '../lib/format';
+import { Dialog } from './QuoteDialogs';
+import { toast } from './ui-shared';
+
+const KIND_LABEL: Record<DriveFile['kind'], string> = { diecut: 'Die cut', oldpack: 'Ancien pack' };
+
+/**
+ * Fiche produit › « Rechercher docs existants » : la plateforme cherche dans Google Drive (Mon Drive et Drive partagés)
+ * les fichiers au nom de la réf. JONAS, de la réf. fournisseur ou de l'EAN du produit, propose die cut / ancien pack,
+ * et importe ceux qu'on coche dans le pack du produit.
+ */
+export function DriveDocsButton({ p }: { p: Product }) {
+  const { state } = useStore();
+  const me = currentUser(state);
+  const [open, setOpen] = useState(false);
+  if (!canPackFiles(state, me, p.id, 'oldpack') && !canPackFiles(state, me, p.id, 'diecut')) return null;
+  return (
+    <>
+      <button className="btn" onClick={() => setOpen(true)} title="Chercher dans Google Drive les die cuts et anciens packs de ce produit">
+        <FolderSearch size={16} /> Rechercher docs existants
+      </button>
+      {open && <DriveDocsDialog p={p} onClose={() => setOpen(false)} />}
+    </>
+  );
+}
+
+function DriveDocsDialog({ p, onClose }: { p: Product; onClose: () => void }) {
+  const { state, dispatch } = useStore();
+  const me = currentUser(state);
+  const clientId = state.settings.driveClientId;
+  const demo = !!import.meta.env.VITE_ARTIFACT;
+  const [phase, setPhase] = useState<'idle' | 'search' | 'done' | 'import'>('idle');
+  const [files, setFiles] = useState<DriveFile[]>([]);
+  const [pick, setPick] = useState<Record<string, DriveFile['kind'] | ''>>({});
+  const [error, setError] = useState('');
+  const terms = searchTerms(p);
+  const already = new Set((p.pack.files ?? []).map((f) => `${f.kind}|${f.name}`));
+
+  const search = async () => {
+    setError('');
+    setPhase('search');
+    try {
+      const tok = await driveToken(clientId!);
+      const found = await searchProductDocs(tok, p);
+      setFiles(found);
+      // Coché d'office : les fichiers importables pas encore dans le pack
+      setPick(Object.fromEntries(found.map((f) => [f.id, f.size <= DRIVE_MAX && !already.has(`${f.kind}|${f.name}`) ? f.kind : ''])));
+      setPhase('done');
+    } catch (e) {
+      setError(
+        (e as Error).message === 'refused' || (e as Error).message === 'popup_closed'
+          ? 'Connexion Google annulée.'
+          : 'Recherche impossible : vérifiez la connexion Google (compte jonas-france.com) puis réessayez.',
+      );
+      setPhase('idle');
+    }
+  };
+
+  const chosen = files.filter((f) => pick[f.id]);
+  const importAll = async () => {
+    setPhase('import');
+    let n = 0;
+    try {
+      const tok = await driveToken(clientId!);
+      const byKind = new Map<PackFileKind, { id: string; name: string; path: string; size: number; type: string }[]>();
+      for (const [i, f] of chosen.entries()) {
+        const kind = pick[f.id] as DriveFile['kind'];
+        if (!canPackFiles(state, me, p.id, kind)) continue;
+        const blob = await downloadDriveFile(tok, f);
+        const id = newFileId(supplierScope(p.supplierId), `${p.id}-${kind}`, i);
+        await putBlob(id, blob);
+        byKind.set(kind, [...(byKind.get(kind) ?? []), { id, name: f.name, path: f.folder ? `${f.folder}/${f.name}` : f.name, size: blob.size, type: blob.type || f.mimeType }]);
+        n++;
+      }
+      for (const [kind, list] of byKind) dispatch({ type: 'addPackFiles', productId: p.id, kind, files: list });
+      toast(`${n} document(s) importé(s) depuis Google Drive dans le pack de ${p.ref}`);
+      onClose();
+    } catch {
+      toast(n ? `${n} document(s) importé(s), les autres n’ont pas pu être téléchargés` : 'Import impossible : réessayez');
+      setPhase('done');
+    }
+  };
+
+  return (
+    <Dialog
+      title="Rechercher les docs existants"
+      sub={`${p.ref} · ${p.name} — Google Drive (Mon Drive et Drive partagés)`}
+      onClose={onClose}
+      foot={
+        <>
+          <span>{phase === 'done' ? `${files.length} fichier(s) trouvé(s) · ${chosen.length} à importer` : `Recherche : ${terms.join(' · ') || '—'}`}</span>
+          <button type="button" className="btn ghost" onClick={onClose}>
+            Fermer
+          </button>
+          {phase === 'done' || phase === 'import' ? (
+            <button type="button" className="btn primary" disabled={!chosen.length || phase === 'import'} onClick={importAll}>
+              {phase === 'import' ? <Loader2 size={16} className="spin" /> : <Download size={16} />} Importer dans le pack ({chosen.length})
+            </button>
+          ) : (
+            <button type="button" className="btn primary" disabled={demo || !clientId || !terms.length || phase === 'search'} onClick={search}>
+              {phase === 'search' ? <Loader2 size={16} className="spin" /> : <FolderSearch size={16} />} {phase === 'search' ? 'Recherche…' : 'Rechercher dans Google Drive'}
+            </button>
+          )}
+        </>
+      }
+    >
+      {demo ? (
+        <p className="bk-wide small orange">Démo : la recherche Google Drive est disponible sur la plateforme (jonas-buying.vercel.app).</p>
+      ) : !clientId ? (
+        <p className="bk-wide small orange">
+          Google Drive n’est pas encore connecté à la plateforme : le pilote renseigne l’identifiant client Google dans{' '}
+          {me.role === 'pilote' ? <Link to="/parametres">Paramètres › Google Drive</Link> : 'Paramètres › Google Drive'}.
+        </p>
+      ) : phase === 'idle' || phase === 'search' ? (
+        <p className="bk-wide small muted">
+          La plateforme cherche les fichiers dont le nom contient <b>{terms.join('</b>, <b>') || '—'}</b> (réf. JONAS, réf. fournisseur, EAN), et ceux des dossiers à ce nom. Les die cuts sont reconnus
+          à leur nom (« die cut », « dieline », « découpe »…), le reste est proposé en ancien pack. Une fenêtre Google demande votre accord (lecture seule) la première fois.
+        </p>
+      ) : null}
+      {error && <p className="bk-wide small red">{error}</p>}
+      {phase !== 'idle' && phase !== 'search' && (
+        <div className="bk-wide drv-list" role="table" aria-label="Fichiers trouvés dans Google Drive">
+          {!files.length && <div className="empty small">Aucun fichier au nom de {terms.join(', ')} dans Google Drive.</div>}
+          {files.map((f) => {
+            const tooBig = f.size > DRIVE_MAX;
+            const dup = already.has(`${f.kind}|${f.name}`);
+            return (
+              <div key={f.id} className={`drv-row ${pick[f.id] ? 'on' : ''}`} role="row">
+                <input type="checkbox" aria-label={`Importer ${f.name}`} disabled={tooBig} checked={!!pick[f.id]} onChange={(e) => setPick({ ...pick, [f.id]: e.target.checked ? f.kind : '' })} />
+                <div className="grow" style={{ minWidth: 0 }}>
+                  <b className="drv-name" title={f.name}>
+                    {f.name}
+                  </b>
+                  <small className="muted">
+                    {fsize(f.size)}
+                    {f.modifiedTime ? ` · ${fdate(f.modifiedTime.slice(0, 10))}` : ''}
+                    {f.folder ? ` · dossier ${f.folder}` : ''} · trouvé par {f.match}
+                    {dup ? ' · déjà dans le pack' : ''}
+                    {tooBig ? ' · trop lourd pour l’import (ouvrir dans Drive)' : ''}
+                  </small>
+                </div>
+                <select
+                  className="input"
+                  aria-label={`Type de ${f.name}`}
+                  value={pick[f.id] || f.kind}
+                  disabled={tooBig}
+                  onChange={(e) => {
+                    const k = e.target.value as DriveFile['kind'];
+                    setFiles(files.map((x) => (x.id === f.id ? { ...x, kind: k } : x)));
+                    if (pick[f.id]) setPick({ ...pick, [f.id]: k });
+                  }}
+                >
+                  {(Object.keys(KIND_LABEL) as DriveFile['kind'][]).map((k) => (
+                    <option key={k} value={k}>
+                      {KIND_LABEL[k]}
+                    </option>
+                  ))}
+                </select>
+                {f.webViewLink && (
+                  <a className="icon-btn" href={f.webViewLink} target="_blank" rel="noreferrer" aria-label={`Ouvrir ${f.name} dans Drive`} title="Ouvrir dans Google Drive">
+                    <ExternalLink size={15} />
+                  </a>
+                )}
+              </div>
+            );
+          })}
+        </div>
+      )}
+    </Dialog>
+  );
+}
+
+/** Paramètres › Google Drive : identifiant client OAuth (public) de l'application Google de JONAS */
+export function DriveSettingsCard() {
+  const { state, dispatch } = useStore();
+  const [v, setV] = useState(state.settings.driveClientId ?? '');
+  const valid = /^[\w-]+\.apps\.googleusercontent\.com$/.test(v.trim());
+  return (
+    <section className="card pad" aria-label="Google Drive">
+      <div className="card-title">
+        <FolderSearch size={18} className="green" /> Google Drive · docs existants
+      </div>
+      <p className="small muted">
+        Permet à « Rechercher docs existants » (fiche produit) de retrouver les die cuts et anciens packs dans Google Drive. Chaque utilisateur se connecte avec son compte Google, en lecture seule.
+        Collez ici l’identifiant client OAuth de type « Application Web » (Google Cloud), avec l’origine autorisée {location.origin}.
+      </p>
+      <div className="row" style={{ gap: 8 }}>
+        <input className="input grow" aria-label="Identifiant client Google" placeholder="123456789-xxxx.apps.googleusercontent.com" value={v} onChange={(e) => setV(e.target.value)} />
+        <button
+          type="button"
+          className="btn primary"
+          disabled={(!!v.trim() && !valid) || v.trim() === (state.settings.driveClientId ?? '')}
+          onClick={() => {
+            dispatch({ type: 'setDriveClientId', clientId: v });
+            toast(v.trim() ? 'Google Drive connecté à la plateforme' : 'Google Drive déconnecté');
+          }}
+        >
+          Enregistrer
+        </button>
+      </div>
+      {!!v.trim() && !valid && <small className="red">L’identifiant se termine par « .apps.googleusercontent.com »</small>}
+    </section>
+  );
+}

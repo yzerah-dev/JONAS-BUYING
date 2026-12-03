@@ -39,6 +39,7 @@ import AssortmentCard from '../components/AssortmentCard';
 import ProductChat from '../components/ProductChat';
 import { RfqDialog } from '../components/QuoteDialogs';
 import DuplicateProduct from '../components/DuplicateProduct';
+import { DriveDocsButton } from '../components/DriveDocs';
 import { unreadCount } from '../lib/chat';
 import { TODAY, dec, fdate, fshort, money, num, weekLabel } from '../lib/format';
 import { cur0, curSumLabel, sumCur } from '../lib/curr';
@@ -90,6 +91,7 @@ export default function ProductDetail() {
           </button>
         )}
         {dup && <DuplicateProduct p={p} onClose={() => setDup(false)} />}
+        <DriveDocsButton p={p} />
         <button className="btn ghost" onClick={() => go(-1)}>
           <ChevronLeft />
         </button>

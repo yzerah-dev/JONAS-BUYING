@@ -694,6 +694,8 @@ export interface Settings {
   lists?: Partial<Record<ListKey, string[]>>;
   /** Consignes (prompts) de la création d'images ChatGPT, rédigées à l'avance (sinon textes par défaut) */
   visualPrompts?: Partial<Record<'blanc' | 'ambiance' | 'mockup', string>>;
+  /** Google Drive : identifiant client OAuth (public) pour « Rechercher les docs existants » */
+  driveClientId?: string;
 }
 
 /** Listes de valeurs de la fiche produit, gérées dans Paramètres */

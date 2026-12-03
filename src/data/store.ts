@@ -279,6 +279,7 @@ export type Action =
   | { type: 'setCapacity'; designer: string; capacity: number | null }
   | { type: 'setDefaultCapacity'; capacity: number }
   | { type: 'setCompany'; company: Company }
+  | { type: 'setDriveClientId'; clientId: string }
   | { type: 'setFx'; currency: 'USD' | 'CNY'; rate: number }
   | { type: 'setProformaCurrency'; id: string; currency: 'EUR' | 'USD' | 'CNY' }
   | { type: 'setForwarder'; containerId: string; forwarder: Forwarder }
@@ -490,6 +491,7 @@ const ACTION_PERM: Partial<Record<Action['type'], Perm>> = {
   setDefaultCapacity: 'users.manage',
   setFx: 'finance.pay',
   setCompany: 'proforma.sign',
+  setDriveClientId: 'users.manage',
   setProformaCurrency: 'proforma.edit',
   setForwarder: 'logistics.plan',
   remindBooking: 'logistics.booking',
@@ -2332,6 +2334,8 @@ function applyAction(s: State, a: Action): State {
       return { ...s, settings: { ...s.settings, fx: { ...s.settings.fx, [a.currency]: a.rate } } };
     case 'setCompany':
       return { ...s, settings: { ...s.settings, company: a.company } };
+    case 'setDriveClientId':
+      return { ...s, settings: { ...s.settings, driveClientId: a.clientId.trim() || undefined } };
     case 'setProformaCurrency':
       return mapPF(s, a.id, (pf) => {
         // Même valeur en € : les prix de ligne sont convertis dans la nouvelle devise
@@ -2915,6 +2919,8 @@ function describe(s: State, a: Action): { target?: string; text: string } | null
       return { text: `Capacité par défaut → ${a.capacity} packs / semaine` };
     case 'setFx':
       return { text: `Cours ${a.currency} → ${a.rate} €` };
+    case 'setDriveClientId':
+      return { text: a.clientId.trim() ? 'Google Drive connecté (identifiant client enregistré)' : 'Google Drive déconnecté' };
     case 'setCompany':
       return { text: `Tampon société : ${a.company.name} · TVA ${a.company.vat || '—'}` };
     case 'setProformaCurrency':

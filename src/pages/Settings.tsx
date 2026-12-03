@@ -1,5 +1,6 @@
 import ProductLists from '../components/ProductLists';
 import { VisualPromptsCard } from '../components/VisualPrompts';
+import { DriveSettingsCard } from '../components/DriveDocs';
 import { useState } from 'react';
 import { CompanyStamp } from '../components/ProformaVersions';
 import { Check, Lock, RotateCcw, Users } from 'lucide-react';
@@ -203,6 +204,7 @@ export default function Settings() {
 
       <CompanyCard />
       <VisualPromptsCard />
+      {admin && <DriveSettingsCard />}
       <ProductLists />
 
       <div className="card pad mb">
