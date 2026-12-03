@@ -1,6 +1,6 @@
 import { useState, type ReactNode } from 'react';
 import { Boxes, FlaskConical, IdCard, Tags } from 'lucide-react';
-import { brandOf, canEditProduct, currentUser, listValues, productPatchErrors, purchasePrice, useStore } from '../data/store';
+import { brandOf, canEditProduct, currentUser, familleOptions, listValues, sousFamilleOptions, productPatchErrors, purchasePrice, useStore } from '../data/store';
 import { DEV_STAGES, type Brand, type Currency, type Product, type ProductPatch } from '../data/types';
 import { dec, fdate, money, num } from '../lib/format';
 import { brandFor } from '../lib/productSheet';
@@ -263,7 +263,24 @@ export default function ProductInfoView({ product: p }: { product: Product }) {
             return ro ? (
               <Field key={k} label={label} value={v} big optional={optional} />
             ) : (
-              <Edit key={k} id={`pi-${k}`} label={label} kind="list" value={v} options={listValues(state, k)} onSave={list(k, label)} big optional={optional} />
+              <Edit
+                key={k === 'famille' ? `${k}-${p.rayon}` : k === 'sousFamille' ? `${k}-${p.rayon}-${p.famille ?? ''}` : k}
+                id={`pi-${k}`}
+                label={label}
+                kind="list"
+                value={v}
+                // Famille : celles du rayon ; sous-famille : celles de la famille
+                options={k === 'famille' ? familleOptions(state, p.rayon) : k === 'sousFamille' ? sousFamilleOptions(state, p.rayon, p.famille ?? '') : listValues(state, k)}
+                onSave={
+                  k === 'rayon'
+                    ? (val: string) => (familleOptions(state, val).includes(p.famille ?? '') ? save(label, { rayon: val }) : save(label, { rayon: val, famille: '', sousFamille: '' }))
+                    : k === 'famille'
+                      ? (val: string) => (sousFamilleOptions(state, p.rayon, val).includes(p.sousFamille ?? '') ? save(label, { famille: val }) : save(label, { famille: val, sousFamille: '' }))
+                      : list(k, label)
+                }
+                big
+                optional={optional}
+              />
             );
           })}
         </Block>

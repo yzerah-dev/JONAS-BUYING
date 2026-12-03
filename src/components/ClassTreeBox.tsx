@@ -1,0 +1,130 @@
+import { useState } from 'react';
+import { ChevronRight, FolderTree, Plus, X } from 'lucide-react';
+import { canEditProduct, currentUser, familleOptions, listValues, sousFamilleOptions, useStore } from '../data/store';
+import { toast } from './ui-shared';
+
+/**
+ * Listes produit › Arborescence Rayon › Famille › Sous-famille : on choisit un rayon, on voit ses familles,
+ * puis les sous-familles d'une famille ; ajout et retrait (une valeur utilisée par des produits reste).
+ */
+export default function ClassTreeBox() {
+  const { state, dispatch } = useStore();
+  const edit = canEditProduct(currentUser(state));
+  const rayons = listValues(state, 'rayon');
+  const [rayon, setRayon] = useState(() => rayons.find((r) => familleOptions(state, r).length) ?? rayons[0] ?? '');
+  const [famille, setFamille] = useState('');
+  const [newFam, setNewFam] = useState('');
+  const [newSf, setNewSf] = useState('');
+  const familles = familleOptions(state, rayon);
+  const sous = famille ? sousFamilleOptions(state, rayon, famille) : [];
+  const used = (fam: string, sf?: string) => state.products.filter((p) => p.rayon === rayon && p.famille === fam && (!sf || p.sousFamille === sf)).length;
+  const inTree = (fam: string, sf?: string) => (sf ? !!state.settings.classTree?.[rayon]?.[fam]?.includes(sf) : !!state.settings.classTree?.[rayon]?.[fam]);
+  const remove = (fam: string, sf?: string) => {
+    const n = used(fam, sf);
+    if (n) return toast(`« ${sf ?? fam} » est utilisé par ${n} produit(s) : changez-les d’abord`);
+    dispatch({ type: 'removeClassNode', rayon, famille: fam, sousFamille: sf });
+    if (!sf && famille === fam) setFamille('');
+  };
+  return (
+    <section className="card pad ct-box" aria-label="Rayon › Famille › Sous-famille">
+      <div className="card-title">
+        <FolderTree size={18} className="green" /> Rayon › Famille › Sous-famille
+      </div>
+      <p className="small muted" style={{ marginTop: 0 }}>
+        Sur la fiche produit, on ne choisit que les familles du rayon, puis les sous-familles de la famille. Une famille saisie sur une fiche est rattachée ici à son rayon automatiquement.
+      </p>
+      <label className="ct-rayon">
+        <span>Rayon</span>
+        <select
+          className="input"
+          aria-label="Rayon de l’arborescence"
+          value={rayon}
+          onChange={(e) => {
+            setRayon(e.target.value);
+            setFamille('');
+          }}
+        >
+          {rayons.map((r) => (
+            <option key={r} value={r}>
+              {r} {familleOptions(state, r).length ? `(${familleOptions(state, r).length})` : ''}
+            </option>
+          ))}
+        </select>
+      </label>
+      <div className="ct-cols">
+        <div className="ct-col" aria-label={`Familles de ${rayon}`}>
+          <b className="small">Familles ({familles.length})</b>
+          {!familles.length && <div className="xs muted">Aucune famille pour ce rayon.</div>}
+          {familles.map((f) => (
+            <div key={f} className={`ct-item ${famille === f ? 'on' : ''}`}>
+              <button type="button" className="ct-pick" onClick={() => setFamille(f)}>
+                {f} <small className="muted">{used(f) ? `${used(f)} pdt` : ''}</small> <ChevronRight size={14} />
+              </button>
+              {edit && (inTree(f) || used(f) === 0) && (
+                <button type="button" className="icon-btn" aria-label={`Retirer la famille ${f}`} onClick={() => remove(f)}>
+                  <X size={14} />
+                </button>
+              )}
+            </div>
+          ))}
+          {edit && (
+            <form
+              className="ct-add"
+              onSubmit={(e) => {
+                e.preventDefault();
+                const v = newFam.trim();
+                if (!v) return;
+                if (familles.some((x) => x.toLowerCase() === v.toLowerCase())) return toast(`« ${v} » existe déjà dans ${rayon}`);
+                dispatch({ type: 'addClassNode', rayon, famille: v });
+                toast(`Famille « ${v} » ajoutée au rayon ${rayon}`);
+                setNewFam('');
+                setFamille(v);
+              }}
+            >
+              <input className="input" aria-label={`Nouvelle famille pour ${rayon}`} placeholder="Nouvelle famille" value={newFam} onChange={(e) => setNewFam(e.target.value)} />
+              <button type="submit" className="btn sm" disabled={!newFam.trim()} aria-label="Ajouter la famille">
+                <Plus size={14} />
+              </button>
+            </form>
+          )}
+        </div>
+        <div className="ct-col" aria-label={famille ? `Sous-familles de ${famille}` : 'Sous-familles'}>
+          <b className="small">{famille ? `Sous-familles de « ${famille} » (${sous.length})` : 'Sous-familles'}</b>
+          {!famille && <div className="xs muted">Choisissez une famille.</div>}
+          {famille && !sous.length && <div className="xs muted">Aucune sous-famille.</div>}
+          {sous.map((sf) => (
+            <div key={sf} className="ct-item">
+              <span className="ct-pick">
+                {sf} <small className="muted">{used(famille, sf) ? `${used(famille, sf)} pdt` : ''}</small>
+              </span>
+              {edit && (
+                <button type="button" className="icon-btn" aria-label={`Retirer la sous-famille ${sf}`} onClick={() => remove(famille, sf)}>
+                  <X size={14} />
+                </button>
+              )}
+            </div>
+          ))}
+          {edit && famille && (
+            <form
+              className="ct-add"
+              onSubmit={(e) => {
+                e.preventDefault();
+                const v = newSf.trim();
+                if (!v) return;
+                if (sous.some((x) => x.toLowerCase() === v.toLowerCase())) return toast(`« ${v} » existe déjà dans ${famille}`);
+                dispatch({ type: 'addClassNode', rayon, famille, sousFamille: v });
+                toast(`Sous-famille « ${v} » ajoutée à ${famille}`);
+                setNewSf('');
+              }}
+            >
+              <input className="input" aria-label={`Nouvelle sous-famille pour ${famille}`} placeholder="Nouvelle sous-famille" value={newSf} onChange={(e) => setNewSf(e.target.value)} />
+              <button type="submit" className="btn sm" disabled={!newSf.trim()} aria-label="Ajouter la sous-famille">
+                <Plus size={14} />
+              </button>
+            </form>
+          )}
+        </div>
+      </div>
+    </section>
+  );
+}

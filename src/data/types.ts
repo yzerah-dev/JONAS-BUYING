@@ -705,6 +705,8 @@ export interface Settings {
   lists?: Partial<Record<ListKey, string[]>>;
   /** Consignes (prompts) de la création d'images ChatGPT, rédigées à l'avance (sinon textes par défaut) */
   visualPrompts?: Partial<Record<'blanc' | 'ambiance' | 'mockup', string>>;
+  /** Arborescence de classification : rayon → familles → sous-familles */
+  classTree?: ClassTree;
   /** Google Drive : identifiant client OAuth (public) pour « Rechercher les docs existants » */
   driveClientId?: string;
 }
@@ -833,3 +835,6 @@ export interface SupplierCart {
   updatedAt: string;
   updatedBy: string;
 }
+
+/** Arborescence Rayon › Famille › Sous-familles (la fiche ne propose que les familles du rayon, puis les sous-familles de la famille) */
+export type ClassTree = Record<string, Record<string, string[]>>;

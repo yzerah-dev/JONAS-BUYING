@@ -21,6 +21,7 @@ import type {
   Product,
   ProductPhoto,
   ProductVisuals,
+  ClassTree,
   SupplierCart,
   ProductDesignations,
   PackLang,
@@ -258,6 +259,8 @@ export type Action =
   | { type: 'setProductText'; productId: string; name: string; description: { en?: string; fr?: string } }
   /** Fiches produit modifiées (formulaire ou import Excel) ; marques créées au passage */
   | { type: 'setList'; key: ListKey; values: string[] }
+  | { type: 'addClassNode'; rayon: string; famille: string; sousFamille?: string }
+  | { type: 'removeClassNode'; rayon: string; famille: string; sousFamille?: string }
   | { type: 'setBrands'; brands: Brand[] }
   /** Espace marque : dépôt de fichiers (charte graphique, images produit, packs) et retrait */
   | { type: 'addBrandAssets'; brandId: string; kind: BrandAssetKind; files: Omit<BrandAsset, 'kind' | 'uploadedAt' | 'uploadedBy'>[] }
@@ -563,6 +566,9 @@ export function isAllowed(s: State, a: Action): boolean {
       return canEditProduct(u) && a.items.length > 0 && !productPatchErrors(s, a.items, a.brands).length;
     case 'setList':
       return canEditProduct(u);
+    case 'addClassNode':
+    case 'removeClassNode':
+      return canEditProduct(u) && !!a.rayon.trim() && !!a.famille.trim();
     case 'renameListValue':
       return canEditProduct(u) && !!a.from.trim() && !!a.to.trim();
     case 'setBrands':
@@ -2389,11 +2395,8 @@ function applyAction(s: State, a: Action): State {
           const cur = lists[k] ?? listValues(s, k);
           if (v?.trim() && !cur.some((x) => x.toLowerCase() === v.trim().toLowerCase())) lists[k] = [...cur, v.trim()];
         }
-      return {
-        ...s,
-        brands,
-        settings: { ...s.settings, lists },
-        products: s.products.map((p) => {
+      let classTree = s.settings.classTree;
+      const products = s.products.map((p) => {
           const patch = patches.get(p.id);
           if (!patch) return p;
           const next: Product = { ...p, ...patch };
@@ -2417,9 +2420,22 @@ function applyAction(s: State, a: Action): State {
               ...(artworkDeadline !== undefined ? { artworkDeadline } : {}),
             };
           if (patch.sizes !== undefined) next.sizes = patch.sizes.trim() || undefined;
+          // Familles et sous-familles rattachées à leur rayon (arborescence de la fiche)
+          if (next.rayon && next.famille && (patch.rayon !== undefined || patch.famille !== undefined || patch.sousFamille !== undefined))
+            classTree = treeAdd(classTree, next.rayon, next.famille, next.sousFamille);
           return next;
-        }),
-      };
+        });
+      return { ...s, brands, settings: { ...s.settings, lists, ...(classTree ? { classTree } : {}) }, products };
+    }
+    case 'addClassNode':
+      return { ...s, settings: { ...s.settings, classTree: treeAdd(s.settings.classTree, a.rayon, a.famille, a.sousFamille) } };
+    case 'removeClassNode': {
+      const tree = structuredClone(s.settings.classTree ?? {});
+      const fam = tree[a.rayon] ?? {};
+      if (a.sousFamille) fam[a.famille] = (fam[a.famille] ?? []).filter((x) => x !== a.sousFamille);
+      else delete fam[a.famille];
+      tree[a.rayon] = fam;
+      return { ...s, settings: { ...s.settings, classTree: tree } };
     }
     case 'setList':
       return { ...s, settings: { ...s.settings, lists: { ...(s.settings.lists ?? {}), [a.key]: [...new Set(a.values.map((v) => v.trim()).filter(Boolean))] } } };
@@ -2935,6 +2951,10 @@ function describe(s: State, a: Action): { target?: string; text: string } | null
       return { text: `Capacité par défaut → ${a.capacity} packs / semaine` };
     case 'setFx':
       return { text: `Cours ${a.currency} → ${a.rate} €` };
+    case 'addClassNode':
+      return { text: a.sousFamille ? `Sous-famille « ${a.sousFamille} » ajoutée : ${a.rayon} › ${a.famille}` : `Famille « ${a.famille} » ajoutée au rayon ${a.rayon}` };
+    case 'removeClassNode':
+      return { text: a.sousFamille ? `Sous-famille « ${a.sousFamille} » retirée : ${a.rayon} › ${a.famille}` : `Famille « ${a.famille} » retirée du rayon ${a.rayon}` };
     case 'setDriveClientId':
       return { text: a.clientId.trim() ? 'Google Drive connecté (identifiant client enregistré)' : 'Google Drive déconnecté' };
     case 'setCompany':
@@ -3161,6 +3181,33 @@ export const PRODUCT_FIELD: Record<ListKey, (p: Product) => string | undefined> 
   sizes: (p) => p.sizes,
   packType: (p) => p.pack.type,
 };
+/** Ajoute une famille (et une sous-famille) sous son rayon dans l'arborescence */
+export function treeAdd(tree: ClassTree | undefined, rayon: string, famille: string, sousFamille?: string): ClassTree {
+  const r = rayon.trim();
+  const f = famille.trim();
+  const sf = sousFamille?.trim();
+  const cur = tree?.[r]?.[f];
+  if (cur && (!sf || cur.includes(sf))) return tree!;
+  const next = { ...(tree ?? {}) };
+  next[r] = { ...(next[r] ?? {}), [f]: [...(cur ?? []), ...(sf && !cur?.includes(sf) ? [sf] : [])] };
+  return next;
+}
+const uniq = (vs: (string | undefined)[]) => {
+  const out: string[] = [];
+  for (const v of vs) if (v?.trim() && !out.some((x) => x.toLowerCase() === v.trim().toLowerCase())) out.push(v.trim());
+  return out.sort((a, b) => a.localeCompare(b, 'fr'));
+};
+/** Familles proposées pour un rayon : celles de l'arborescence et celles déjà utilisées avec ce rayon */
+export function familleOptions(s: State, rayon: string): string[] {
+  if (!rayon) return [];
+  return uniq([...Object.keys(s.settings.classTree?.[rayon] ?? {}), ...s.products.filter((p) => p.rayon === rayon).map((p) => p.famille)]);
+}
+/** Sous-familles proposées pour une famille d'un rayon */
+export function sousFamilleOptions(s: State, rayon: string, famille: string): string[] {
+  if (!rayon || !famille) return [];
+  return uniq([...(s.settings.classTree?.[rayon]?.[famille] ?? []), ...s.products.filter((p) => p.rayon === rayon && p.famille === famille).map((p) => p.sousFamille)]);
+}
+
 /** Valeurs d'une liste de la fiche : celles des Paramètres (sinon par défaut), plus celles déjà utilisées */
 export function listValues(s: State, key: ListKey): string[] {
   const base = s.settings.lists?.[key] ?? DEFAULT_LISTS[key];

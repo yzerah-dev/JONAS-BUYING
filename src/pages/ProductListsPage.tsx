@@ -1,3 +1,4 @@
+import ClassTreeBox from '../components/ClassTreeBox';
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { Check, ListChecks, Lock, Pencil, Plus, Search, X } from 'lucide-react';
@@ -7,7 +8,8 @@ import { brandFor } from '../lib/productSheet';
 import { Pill } from '../components/ui';
 import { toast } from '../components/ui-shared';
 
-const KEYS: ListKey[] = LIST_KEYS;
+// Famille et sous-famille : gérées dans l'arborescence Rayon › Famille › Sous-famille
+const KEYS: ListKey[] = LIST_KEYS.filter((k) => k !== 'famille' && k !== 'sousFamille');
 const FIELD = PRODUCT_FIELD;
 
 interface Row {
@@ -205,6 +207,7 @@ export default function ProductListsPage() {
           }}
           onRemove={(r) => dispatch({ type: 'setBrands', brands: state.brands.filter((b) => b.id !== r.id) })}
         />
+        <ClassTreeBox />
         {KEYS.map((k) => (
           <ListBox
             key={k}

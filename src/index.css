@@ -3041,3 +3041,14 @@ tr.picked td { background: var(--green-softer); }
 .drv-row.on { border-color: var(--green, #0f7a5c); background: var(--green-softer, #f1f8f5); }
 .drv-row .input { width: 130px; flex: 0 0 auto; }
 .drv-name { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ct-box { grid-column: 1 / -1; }
+.ct-rayon { display: grid; gap: 4px; max-width: 360px; font-size: 12px; font-weight: 700; margin-bottom: 10px; }
+.ct-cols { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
+@media (max-width: 700px) { .ct-cols { grid-template-columns: 1fr; } }
+.ct-col { display: grid; gap: 4px; align-content: start; padding: 10px; border: 1px solid var(--line, #e3e9e6); border-radius: 12px; }
+.ct-item { display: flex; align-items: center; gap: 6px; border-radius: 8px; }
+.ct-item.on { background: var(--green-softer, #f1f8f5); }
+.ct-pick { flex: 1; display: flex; align-items: center; gap: 6px; padding: 6px 8px; background: none; border: 0; text-align: left; font: inherit; cursor: pointer; }
+span.ct-pick { cursor: default; }
+.ct-add { display: flex; gap: 6px; margin-top: 6px; }
+.ct-add .input { flex: 1; min-width: 0; }

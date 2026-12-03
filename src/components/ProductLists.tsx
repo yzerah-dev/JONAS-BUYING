@@ -7,7 +7,8 @@ import { brandFor } from '../lib/productSheet';
 import { Pill } from './ui';
 import { toast } from './ui-shared';
 
-const KEYS: ListKey[] = LIST_KEYS;
+// Famille et sous-famille : arborescence dans Listes produit
+const KEYS: ListKey[] = LIST_KEYS.filter((k) => k !== 'famille' && k !== 'sousFamille');
 
 /** Paramètres : listes déroulantes de la fiche produit (marques, rayons, collections, genres, matières, tailles, types de pack) */
 export default function ProductLists() {
