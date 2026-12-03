@@ -13,8 +13,13 @@ type Key =
   | 'name'
   | 'brand'
   | 'supplierId'
+  | 'univers'
   | 'rayon'
+  | 'famille'
+  | 'sousFamille'
   | 'collection'
+  | 'saison'
+  | 'gamme'
   | 'gender'
   | 'material'
   | 'sizes'
@@ -52,8 +57,13 @@ export default function ProductEdit({ product: p }: { product: Product }) {
       name: p.name,
       brand: brandName(p.brandId),
       supplierId: p.supplierId,
+      univers: p.univers ?? '',
       rayon: p.rayon,
+      famille: p.famille ?? '',
+      sousFamille: p.sousFamille ?? '',
       collection: p.collection,
+      saison: p.saison ?? '',
+      gamme: p.gamme ?? '',
       gender: p.gender,
       material: p.material,
       sizes: p.sizes ?? '',
@@ -74,7 +84,30 @@ export default function ProductEdit({ product: p }: { product: Product }) {
   const save = () => {
     if (!f) return;
     const patch: ProductPatch = {};
-    const txt = (k: 'ref' | 'ean' | 'supplierRef' | 'name' | 'rayon' | 'collection' | 'gender' | 'material' | 'sizes' | 'packType' | 'designer' | 'artworkDeadline' | 'devDeadline' | 'nextAction', v: string, cur: string | undefined) => {
+    const txt = (
+      k:
+        | 'ref'
+        | 'ean'
+        | 'supplierRef'
+        | 'name'
+        | 'univers'
+        | 'rayon'
+        | 'famille'
+        | 'sousFamille'
+        | 'collection'
+        | 'saison'
+        | 'gamme'
+        | 'gender'
+        | 'material'
+        | 'sizes'
+        | 'packType'
+        | 'designer'
+        | 'artworkDeadline'
+        | 'devDeadline'
+        | 'nextAction',
+      v: string,
+      cur: string | undefined,
+    ) => {
       const x = k === 'ref' || k === 'supplierRef' ? v.trim().toUpperCase() : v.trim();
       if (x !== (cur ?? '')) patch[k] = x;
     };
@@ -82,8 +115,13 @@ export default function ProductEdit({ product: p }: { product: Product }) {
     txt('ean', f.ean.replace(/\s/g, ''), p.ean);
     txt('supplierRef', f.supplierRef, p.supplierRef);
     txt('name', f.name, p.name);
+    txt('univers', f.univers, p.univers);
     txt('rayon', f.rayon, p.rayon);
+    txt('famille', f.famille, p.famille);
+    txt('sousFamille', f.sousFamille, p.sousFamille);
     txt('collection', f.collection, p.collection);
+    txt('saison', f.saison, p.saison);
+    txt('gamme', f.gamme, p.gamme);
     txt('gender', f.gender, p.gender);
     txt('material', f.material, p.material);
     txt('sizes', f.sizes, p.sizes);
@@ -118,7 +156,14 @@ export default function ProductEdit({ product: p }: { product: Product }) {
   const input = (k: Key, label: string, opts: { type?: 'num' | 'date'; wide?: boolean } = {}) => (
     <label htmlFor={`pe-${k}`} className={opts.wide ? 'bk-wide' : ''}>
       {label}
-      <input id={`pe-${k}`} className="input" type={opts.type === 'date' ? 'date' : 'text'} inputMode={opts.type === 'num' ? 'decimal' : undefined} value={f![k]} onChange={(e) => set(k)(e.target.value)} />
+      <input
+        id={`pe-${k}`}
+        className="input"
+        type={opts.type === 'date' ? 'date' : 'text'}
+        inputMode={opts.type === 'num' ? 'decimal' : undefined}
+        value={f![k]}
+        onChange={(e) => set(k)(e.target.value)}
+      />
     </label>
   );
   const list = (k: Key, label: string, options: string[], extra: { allowNew?: boolean; empty?: string } = {}) => (
@@ -170,8 +215,14 @@ export default function ProductEdit({ product: p }: { product: Product }) {
                   ))}
                 </select>
               </label>
+              <h3 className="bk-wide pe-section">Classification</h3>
+              {list('univers', 'Univers', listValues(state, 'univers'), { empty: '— À classer —' })}
               {list('rayon', 'Rayon', listValues(state, 'rayon'))}
+              {list('famille', 'Famille', listValues(state, 'famille'), { empty: '— À classer —' })}
+              {list('sousFamille', 'Sous-famille', listValues(state, 'sousFamille'), { empty: '— À classer —' })}
               {list('collection', 'Collection', listValues(state, 'collection'))}
+              {list('saison', 'Saison', listValues(state, 'saison'), { empty: '— À classer —' })}
+              {list('gamme', 'Gamme', listValues(state, 'gamme'), { empty: '— À classer —' })}
               {list('gender', 'Genre', listValues(state, 'gender'))}
               {list('material', 'Matière', listValues(state, 'material'))}
               {list('sizes', 'Tailles', listValues(state, 'sizes'), { empty: '— Sans taille —' })}

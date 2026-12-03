@@ -178,7 +178,8 @@ export default function ProductInfoView({ product: p }: { product: Product }) {
   };
   const text = (k: 'name' | 'ref' | 'ean' | 'supplierRef' | 'nextAction' | 'devDeadline' | 'artworkDeadline', label: string) => (v: string) =>
     save(label, { [k]: k === 'ref' || k === 'supplierRef' ? v.toUpperCase() : k === 'ean' ? v.replace(/\s/g, '') : v });
-  const list = (k: 'rayon' | 'collection' | 'gender' | 'material' | 'sizes' | 'packType' | 'designer', label: string) => (v: string) => save(label, { [k]: v });
+  const list = (k: 'univers' | 'rayon' | 'famille' | 'sousFamille' | 'collection' | 'saison' | 'gamme' | 'gender' | 'material' | 'sizes' | 'packType' | 'designer', label: string) => (v: string) =>
+    save(label, { [k]: v });
   const number = (k: 'pcb' | 'weight' | 'cbmCarton' | 'targetQty', label: string) => (v: string) => {
     const n = toNum(v);
     if (!Number.isFinite(n)) {
@@ -205,7 +206,11 @@ export default function ProductInfoView({ product: p }: { product: Product }) {
           {ro ? <Field label="Désignation" value={p.name} big wide /> : <Edit id="pi-name" label="Désignation" value={p.name} onSave={text('name', 'Désignation')} big wide />}
           {ro ? <Field label="Réf. JONAS" value={p.ref} big /> : <Edit id="pi-ref" label="Réf. JONAS" value={p.ref} onSave={text('ref', 'Réf. JONAS')} big />}
           {ro ? <Field label="EAN" value={p.ean && <span className="mono">{p.ean}</span>} big /> : <Edit id="pi-ean" label="EAN" value={p.ean} onSave={text('ean', 'EAN')} big />}
-          {ro ? <Field label="Réf. fournisseur" value={p.supplierRef} big /> : <Edit id="pi-supplierRef" label="Réf. fournisseur" value={p.supplierRef ?? ''} onSave={text('supplierRef', 'Réf. fournisseur')} big />}
+          {ro ? (
+            <Field label="Réf. fournisseur" value={p.supplierRef} big />
+          ) : (
+            <Edit id="pi-supplierRef" label="Réf. fournisseur" value={p.supplierRef ?? ''} onSave={text('supplierRef', 'Réf. fournisseur')} big />
+          )}
           {ro ? (
             <Field label="Fournisseur" value={supplier?.name} />
           ) : (
@@ -241,19 +246,26 @@ export default function ProductInfoView({ product: p }: { product: Product }) {
           )}
           {(
             [
+              ['univers', 'Univers', p.univers ?? ''],
               ['rayon', 'Rayon', p.rayon],
+              ['famille', 'Famille', p.famille ?? ''],
+              ['sousFamille', 'Sous-famille', p.sousFamille ?? ''],
               ['collection', 'Collection', p.collection],
+              ['saison', 'Saison', p.saison ?? ''],
+              ['gamme', 'Gamme', p.gamme ?? ''],
               ['gender', 'Genre', p.gender],
               ['material', 'Matière', p.material],
               ['sizes', 'Tailles', p.sizes ?? ''],
             ] as const
-          ).map(([k, label, v]) =>
-            ro ? (
-              <Field key={k} label={label} value={v} big optional={k === 'sizes'} />
+          ).map(([k, label, v]) => {
+            // Nouveaux champs de classification : facultatifs (comptés « à compléter » seulement s'ils sont vides partout)
+            const optional = k === 'sizes' || k === 'univers' || k === 'famille' || k === 'sousFamille' || k === 'saison' || k === 'gamme';
+            return ro ? (
+              <Field key={k} label={label} value={v} big optional={optional} />
             ) : (
-              <Edit key={k} id={`pi-${k}`} label={label} kind="list" value={v} options={listValues(state, k)} onSave={list(k, label)} big optional={k === 'sizes'} />
-            ),
-          )}
+              <Edit key={k} id={`pi-${k}`} label={label} kind="list" value={v} options={listValues(state, k)} onSave={list(k, label)} big optional={optional} />
+            );
+          })}
         </Block>
 
         <Block title="Achat & conditionnement" icon={<Boxes size={20} />}>
@@ -280,22 +292,45 @@ export default function ProductInfoView({ product: p }: { product: Product }) {
                   />
                 </div>
                 <div style={{ width: 92 }}>
-                  <Edit id="pi-currency" label="Devise" kind="list" allowNew={false} value={pa.currency} options={['EUR', 'USD', 'CNY']} onSave={(v) => save('Devise', { paSupplier: { price: r4(pa.price), currency: v as Currency } })} big />
+                  <Edit
+                    id="pi-currency"
+                    label="Devise"
+                    kind="list"
+                    allowNew={false}
+                    value={pa.currency}
+                    options={['EUR', 'USD', 'CNY']}
+                    onSave={(v) => save('Devise', { paSupplier: { price: r4(pa.price), currency: v as Currency } })}
+                    big
+                  />
                 </div>
               </div>
               <div className="pi-hint">{pa.from ? `d'après la proforma ${pa.from}` : p.paSupplier ? 'saisi sur la fiche' : 'PA en euros de la fiche'}</div>
             </div>
           )}
           {ro ? <Field label="PCB (pièces / carton)" value={num(p.pcb)} big /> : <Edit id="pi-pcb" label="PCB (pièces / carton)" kind="num" value={String(p.pcb)} onSave={number('pcb', 'PCB')} big />}
-          {ro ? <Field label="Poids unitaire" value={`${dec(p.weight, 2)} kg`} big /> : <Edit id="pi-weight" label="Poids unitaire (kg)" kind="num" value={String(p.weight)} onSave={number('weight', 'Poids unitaire')} big />}
-          {ro ? <Field label="CBM carton" value={`${dec(p.cbmCarton, 3)} m³`} big /> : <Edit id="pi-cbm" label="CBM carton (m³)" kind="num" value={String(p.cbmCarton)} onSave={number('cbmCarton', 'CBM carton')} big />}
+          {ro ? (
+            <Field label="Poids unitaire" value={`${dec(p.weight, 2)} kg`} big />
+          ) : (
+            <Edit id="pi-weight" label="Poids unitaire (kg)" kind="num" value={String(p.weight)} onSave={number('weight', 'Poids unitaire')} big />
+          )}
+          {ro ? (
+            <Field label="CBM carton" value={`${dec(p.cbmCarton, 3)} m³`} big />
+          ) : (
+            <Edit id="pi-cbm" label="CBM carton (m³)" kind="num" value={String(p.cbmCarton)} onSave={number('cbmCarton', 'CBM carton')} big />
+          )}
           <Field label="Cartons / 40HC" value={num(perCtn)} hint="calculé" />
           <Field label="Pièces / 40HC" value={num(perCtn * p.pcb)} hint="calculé" />
         </Block>
 
         <Block title="Développement & pack" icon={<FlaskConical size={20} />}>
           {ro ? (
-            <Field label="Étape de développement" value={`${p.devStage + 1} / ${DEV_STAGES.length} — ${DEV_STAGES[p.devStage]}`} big wide hint={p.developed ? 'Produit développé' : 'En développement'} />
+            <Field
+              label="Étape de développement"
+              value={`${p.devStage + 1} / ${DEV_STAGES.length} — ${DEV_STAGES[p.devStage]}`}
+              big
+              wide
+              hint={p.developed ? 'Produit développé' : 'En développement'}
+            />
           ) : (
             <Edit
               id="pi-devStage"
@@ -311,12 +346,36 @@ export default function ProductInfoView({ product: p }: { product: Product }) {
               hint={p.developed ? 'Produit développé' : 'En développement'}
             />
           )}
-          {ro ? <Field label="Date limite développement" value={fdate(p.devDeadline)} big /> : <Edit id="pi-devDeadline" label="Date limite développement" kind="date" value={p.devDeadline} onSave={text('devDeadline', 'Date limite développement')} big />}
-          {ro ? <Field label="Quantité cible" value={num(p.targetQty)} big /> : <Edit id="pi-targetQty" label="Quantité cible" kind="num" value={String(p.targetQty)} onSave={number('targetQty', 'Quantité cible')} big />}
-          {ro ? <Field label="Prochaine action" value={p.nextAction} wide /> : <Edit id="pi-nextAction" label="Prochaine action" value={p.nextAction} onSave={text('nextAction', 'Prochaine action')} wide />}
-          {ro ? <Field label="Type de pack" value={p.pack.type} big /> : <Edit id="pi-packType" label="Type de pack" kind="list" value={p.pack.type} options={listValues(state, 'packType')} onSave={list('packType', 'Type de pack')} big />}
-          {ro ? <Field label="Designer" value={p.pack.designer} big /> : <Edit id="pi-designer" label="Designer" kind="list" allowNew={false} value={p.pack.designer} options={designers} onSave={list('designer', 'Designer')} big />}
-          {ro ? <Field label="Date limite artwork" value={fdate(p.pack.artworkDeadline)} /> : <Edit id="pi-artworkDeadline" label="Date limite artwork" kind="date" value={p.pack.artworkDeadline} onSave={text('artworkDeadline', 'Date limite artwork')} />}
+          {ro ? (
+            <Field label="Date limite développement" value={fdate(p.devDeadline)} big />
+          ) : (
+            <Edit id="pi-devDeadline" label="Date limite développement" kind="date" value={p.devDeadline} onSave={text('devDeadline', 'Date limite développement')} big />
+          )}
+          {ro ? (
+            <Field label="Quantité cible" value={num(p.targetQty)} big />
+          ) : (
+            <Edit id="pi-targetQty" label="Quantité cible" kind="num" value={String(p.targetQty)} onSave={number('targetQty', 'Quantité cible')} big />
+          )}
+          {ro ? (
+            <Field label="Prochaine action" value={p.nextAction} wide />
+          ) : (
+            <Edit id="pi-nextAction" label="Prochaine action" value={p.nextAction} onSave={text('nextAction', 'Prochaine action')} wide />
+          )}
+          {ro ? (
+            <Field label="Type de pack" value={p.pack.type} big />
+          ) : (
+            <Edit id="pi-packType" label="Type de pack" kind="list" value={p.pack.type} options={listValues(state, 'packType')} onSave={list('packType', 'Type de pack')} big />
+          )}
+          {ro ? (
+            <Field label="Designer" value={p.pack.designer} big />
+          ) : (
+            <Edit id="pi-designer" label="Designer" kind="list" allowNew={false} value={p.pack.designer} options={designers} onSave={list('designer', 'Designer')} big />
+          )}
+          {ro ? (
+            <Field label="Date limite artwork" value={fdate(p.pack.artworkDeadline)} />
+          ) : (
+            <Edit id="pi-artworkDeadline" label="Date limite artwork" kind="date" value={p.pack.artworkDeadline} onSave={text('artworkDeadline', 'Date limite artwork')} />
+          )}
           <Field label="État du pack" value={<PackPill product={p} />} />
         </Block>
       </div>

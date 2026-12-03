@@ -1,13 +1,13 @@
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { ListChecks, Lock, Plus, X } from 'lucide-react';
-import { canEditProduct, currentUser, LIST_LABELS, listUsage, listValues, useStore } from '../data/store';
+import { canEditProduct, currentUser, LIST_KEYS, LIST_LABELS, listUsage, listValues, useStore } from '../data/store';
 import type { ListKey } from '../data/types';
 import { brandFor } from '../lib/productSheet';
 import { Pill } from './ui';
 import { toast } from './ui-shared';
 
-const KEYS: ListKey[] = ['rayon', 'collection', 'gender', 'material', 'sizes', 'packType'];
+const KEYS: ListKey[] = LIST_KEYS;
 
 /** Paramètres : listes déroulantes de la fiche produit (marques, rayons, collections, genres, matières, tailles, types de pack) */
 export default function ProductLists() {
@@ -128,7 +128,9 @@ export default function ProductLists() {
             value={value}
             onChange={(e) => setValue(e.target.value)}
           />
-          {tab === 'brands' && <input className="input" style={{ maxWidth: 180 }} aria-label="Signature de la marque" placeholder="Signature (ex. PARIS)" value={tagline} onChange={(e) => setTagline(e.target.value)} />}
+          {tab === 'brands' && (
+            <input className="input" style={{ maxWidth: 180 }} aria-label="Signature de la marque" placeholder="Signature (ex. PARIS)" value={tagline} onChange={(e) => setTagline(e.target.value)} />
+          )}
           <button type="submit" className="btn">
             <Plus size={14} /> Ajouter
           </button>

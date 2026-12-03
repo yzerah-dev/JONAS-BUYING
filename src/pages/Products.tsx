@@ -13,7 +13,7 @@ import PhotoImport from '../components/PhotoImport';
 import ProductSheetImport from '../components/ProductSheetImport';
 import { RfqDialog } from '../components/QuoteDialogs';
 
-const NO_FILTER = { brand: 'all', rayon: 'all', supplier: 'all', collection: 'all', pack: 'all', dev: 'all', flow: 'all' };
+const NO_FILTER = { brand: 'all', univers: 'all', rayon: 'all', famille: 'all', saison: 'all', gamme: 'all', supplier: 'all', collection: 'all', pack: 'all', dev: 'all', flow: 'all' };
 
 export default function Products() {
   const canOrder = useCanOrder();
@@ -50,7 +50,11 @@ export default function Products() {
       .map((p) => ({ p, qty: productQuantities(state, p.id) }))
       .filter(({ p }) => !s || `${p.ref} ${p.name} ${p.ean} ${p.supplierRef ?? ''}`.toLowerCase().includes(s))
       .filter(({ p }) => f.brand === 'all' || p.brandId === f.brand)
+      .filter(({ p }) => f.univers === 'all' || (p.univers ?? '') === f.univers)
       .filter(({ p }) => f.rayon === 'all' || p.rayon === f.rayon)
+      .filter(({ p }) => f.famille === 'all' || (p.famille ?? '') === f.famille)
+      .filter(({ p }) => f.saison === 'all' || (p.saison ?? '') === f.saison)
+      .filter(({ p }) => f.gamme === 'all' || (p.gamme ?? '') === f.gamme)
       .filter(({ p }) => f.supplier === 'all' || p.supplierId === f.supplier)
       .filter(({ p }) => f.collection === 'all' || p.collection === f.collection)
       .filter(({ p }) => matchTrack(p, f.pack as TrackFilter))
@@ -65,6 +69,11 @@ export default function Products() {
 
   const rayons = [...new Set(state.products.map((p) => p.rayon))];
   const collections = [...new Set(state.products.map((p) => p.collection))];
+  // Classification : valeurs présentes (et « À classer » pour les fiches sans valeur)
+  const values = (get: (p: (typeof state.products)[number]) => string | undefined) => {
+    const v = [...new Set(state.products.map((p) => get(p) ?? ''))].sort((a, b) => a.localeCompare(b, 'fr'));
+    return v.length > 1 || v[0] ? v.map((x) => ({ id: x, label: x || 'À classer' })) : [];
+  };
 
   return (
     <>
@@ -112,7 +121,11 @@ export default function Products() {
             options={[{ id: '', label: 'À définir' }, ...state.brands.map((b) => ({ id: b.id, label: b.name }))]}
           />
           <FilterChip label="Collection" allLabel="Toutes" value={f.collection} onChange={pickF('collection')} options={collections.map((c) => ({ id: c, label: c }))} />
+          {values((p) => p.univers).length > 0 && <FilterChip label="Univers" allLabel="Tous" value={f.univers} onChange={pickF('univers')} options={values((p) => p.univers)} />}
           <FilterChip label="Rayon" allLabel="Tous les rayons" value={f.rayon} onChange={pickF('rayon')} options={rayons.map((r) => ({ id: r, label: r }))} />
+          {values((p) => p.famille).length > 0 && <FilterChip label="Famille" allLabel="Toutes" value={f.famille} onChange={pickF('famille')} options={values((p) => p.famille)} />}
+          {values((p) => p.saison).length > 0 && <FilterChip label="Saison" allLabel="Toutes" value={f.saison} onChange={pickF('saison')} options={values((p) => p.saison)} />}
+          {values((p) => p.gamme).length > 0 && <FilterChip label="Gamme" allLabel="Toutes" value={f.gamme} onChange={pickF('gamme')} options={values((p) => p.gamme)} />}
           <FilterChip
             label="Statut du pack"
             allLabel="Tous"

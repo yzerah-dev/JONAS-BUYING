@@ -509,7 +509,13 @@ export interface ContainerInfo {
 }
 /** Clients destinataires proposés (saisie libre possible) */
 export const CONTAINER_CLIENTS = ['JONAS', 'RAVATE', 'MAA'];
-const INFO_LABEL: Record<keyof ContainerInfo, string> = { supplierRef: 'Réf. fournisseur', clientRef: 'Réf. JONAS / client', client: 'Client', portFrom: 'Port de chargement', portTo: 'Port de destination' };
+const INFO_LABEL: Record<keyof ContainerInfo, string> = {
+  supplierRef: 'Réf. fournisseur',
+  clientRef: 'Réf. JONAS / client',
+  client: 'Client',
+  portFrom: 'Port de chargement',
+  portTo: 'Port de destination',
+};
 
 /** Conteneur modifiable par un fournisseur : le sien, pas encore booké, plan non validé */
 function supplierOwnsOpenContainer(s: State, u: User, containerId: string) {
@@ -1022,7 +1028,10 @@ export function nextJonasCodes(s: State, supplierId: string, n: number): { ref: 
   }
   const prefix = [...count.entries()].sort((a, b) => b[1] - a[1])[0]?.[0] ?? 'JO-N';
   // Références ET identifiants déjà pris : une fiche dont la réf. a été changée garde son identifiant (ex. JO-N044 → BAK025)
-  const used = s.products.flatMap((p) => [p.ref, p.id]).map((r) => r.match(pat)).filter((m) => m && m[1] === prefix) as RegExpMatchArray[];
+  const used = s.products
+    .flatMap((p) => [p.ref, p.id])
+    .map((r) => r.match(pat))
+    .filter((m) => m && m[1] === prefix) as RegExpMatchArray[];
   const width = Math.max(3, ...used.map((m) => m[2].length));
   let next = used.reduce((mx, m) => Math.max(mx, Number(m[2])), 0) + 1;
   const gs1 = (s.settings.company.gs1Prefix || DEFAULT_GS1).replace(/\D/g, '').slice(0, 11);
@@ -1876,7 +1885,9 @@ function applyAction(s: State, a: Action): State {
         return {
           ...pf,
           newProformaAsked: { at, by: me, reason: a.reason.trim() },
-          versions: pf.versions?.map((v) => (doc && v.version === doc.version ? { ...v, status: 'refusee' as const, refused: { at, by: me, reason: `Nouvelle proforma demandée : ${a.reason.trim()}` } } : v)),
+          versions: pf.versions?.map((v) =>
+            doc && v.version === doc.version ? { ...v, status: 'refusee' as const, refused: { at, by: me, reason: `Nouvelle proforma demandée : ${a.reason.trim()}` } } : v,
+          ),
           history: [...pf.history, hist(me, `Nouvelle proforma demandée au fournisseur : ${a.reason.trim()}`)],
         };
       });
@@ -2363,8 +2374,13 @@ function applyAction(s: State, a: Action): State {
       const lists = { ...(s.settings.lists ?? {}) };
       for (const { patch } of a.items)
         for (const [k, v] of [
+          ['univers', patch.univers],
           ['rayon', patch.rayon],
+          ['famille', patch.famille],
+          ['sousFamille', patch.sousFamille],
           ['collection', patch.collection],
+          ['saison', patch.saison],
+          ['gamme', patch.gamme],
           ['gender', patch.gender],
           ['material', patch.material],
           ['sizes', patch.sizes],
@@ -2926,7 +2942,12 @@ function describe(s: State, a: Action): { target?: string; text: string } | null
     case 'setProformaCurrency':
       return { target: a.id, text: `Devise → ${a.currency}` };
     case 'setContainerInfo':
-      return { target: a.containerId, text: `Conteneur : ${Object.entries(a.info).map(([k, v]) => `${INFO_LABEL[k as keyof ContainerInfo]} ${v || '—'}`).join(' · ')}` };
+      return {
+        target: a.containerId,
+        text: `Conteneur : ${Object.entries(a.info)
+          .map(([k, v]) => `${INFO_LABEL[k as keyof ContainerInfo]} ${v || '—'}`)
+          .join(' · ')}`,
+      };
     case 'setForwarder':
       return { target: ctn(a.containerId), text: `Transitaire → ${a.forwarder}` };
   }
@@ -3037,17 +3058,102 @@ export const CONTAINER_STATUS_LABEL: Record<ContainerStatus, string> = {
 // Sélecteurs / règles de calcul
 
 /** Libellés des listes de la fiche produit */
-export const LIST_LABELS: Record<ListKey, string> = { rayon: 'Rayons', collection: 'Collections', gender: 'Genres', material: 'Matières', sizes: 'Tailles', packType: 'Types de pack' };
+export const LIST_LABELS: Record<ListKey, string> = {
+  univers: 'Univers',
+  rayon: 'Rayons',
+  famille: 'Familles',
+  sousFamille: 'Sous-familles',
+  collection: 'Collections',
+  saison: 'Saisons',
+  gamme: 'Gammes',
+  gender: 'Genres',
+  material: 'Matières',
+  sizes: 'Tailles',
+  packType: 'Types de pack',
+};
+/** Listes de la fiche produit, dans l'ordre de la classification */
+export const LIST_KEYS: ListKey[] = ['univers', 'rayon', 'famille', 'sousFamille', 'collection', 'saison', 'gamme', 'gender', 'material', 'sizes', 'packType'];
 /** Valeurs proposées au départ (avant toute personnalisation dans Paramètres) */
 const DEFAULT_LISTS: Record<ListKey, string[]> = {
-  rayon: ['Accessoires', 'Bagagerie', 'Beauté', 'Chaussures', 'Divers', 'Jardin', 'Maison', 'Parfumerie'],
+  univers: [
+    'Maison',
+    'Cuisine & table',
+    'Hygiène & beauté',
+    'Parfumerie',
+    'Mode & accessoires',
+    'Textile',
+    'Chaussures',
+    'Bagagerie',
+    'Épicerie',
+    'Bricolage & jardin',
+    'Loisirs & enfant',
+    'Fêtes & saisonnier',
+  ],
+  // Rayons de la plateforme, puis ceux de la base TCI
+  rayon: [
+    'Accessoires',
+    'Bagagerie',
+    'Beauté',
+    'Chaussures',
+    'Divers',
+    'Jardin',
+    'Maison',
+    'Parfumerie',
+    'ARTICLES MENAGERS',
+    'ACCESSOIRES BEAUTE',
+    'ART DE LA TABLE',
+    'HYGIENE DU QUOTIDIEN',
+    'PARFUMERIE',
+    'PARAPHARMACIE',
+    'ACCESSOIRES DE MODE FEMME',
+    'ACCESSOIRES DE MODE HOMME',
+    'SOIN CORPS ET CHEVEUX',
+    'PAPETERIE',
+    'BRICOLAGE',
+    "PRODUITS D'ENTRETIEN",
+    'USTENSILE DE CUISINE',
+    'RANGEMENT & BUANDERIE',
+    'CUISSON',
+    'CONSERVATION',
+    'CHAUSSURE FEMME',
+    'CHAUSSURE HOMME',
+    'CHAUSSURE ENFANT',
+    'LINGE DE MAISON & LITERIE',
+    'SALLE DE BAIN & WC',
+    'DÉCORATION',
+    'MAROQUINERIE',
+    'MAQUILLAGE',
+    'VALISES',
+    'ACCESSOIRES DE BAGAGES',
+    'CHARIOTS ET SACS',
+    'JEUX ET JOUETS',
+    'FESTIF',
+    'PLEIN AIR',
+    'MOBILIER',
+    'APPAREIL DE CUISINE',
+    'ELECTRICITE ECLAIRAGE',
+    'EMBALLAGES',
+    'JETABLE',
+    'EPICERIE SUCREE',
+    'EPICERIE SALEE',
+    'SOIN DU LINGE',
+  ],
+  famille: [],
+  sousFamille: [],
+  saison: ['Permanent', 'Printemps-Été', 'Automne-Hiver', 'Noël', 'Ramadan', 'Rentrée', 'Saint-Valentin', 'Fête des mères', 'Fête des pères', 'Halloween', 'Pâques'],
+  gamme: ['Premier prix', 'Cœur de gamme', 'Premium'],
   collection: ['Nouveauté', 'Permanent'],
   gender: ['Femme', 'Homme', 'Mixte', 'Enfant', 'Bébé'],
   material: ['À préciser', 'ABS', 'Bambou', 'Bois', 'Céramique', 'Coton', 'Cuir', 'EVA', 'Métal', 'Papier / carton', 'Plastique', 'Polycarbonate', 'Polyester', 'PVC', 'Textile', 'Verre'],
   sizes: [],
   packType: ['À définir', 'Bandeau', 'Boîte', 'Boîte + papier de soie', 'Carte + crochet', 'Carton imprimé', 'Coffret rigide', 'Étiquette volante', 'Étui', 'Hangtag', 'Polybag'],
 };
-const PRODUCT_FIELD: Record<ListKey, (p: Product) => string | undefined> = {
+export const PRODUCT_FIELD: Record<ListKey, (p: Product) => string | undefined> = {
+  univers: (p) => p.univers,
+  famille: (p) => p.famille,
+  sousFamille: (p) => p.sousFamille,
+  saison: (p) => p.saison,
+  gamme: (p) => p.gamme,
   rayon: (p) => p.rayon,
   collection: (p) => p.collection,
   gender: (p) => p.gender,
@@ -3129,8 +3235,13 @@ export const PATCH_LABELS: Record<keyof ProductPatch, string> = {
   name: 'Désignation',
   brandId: 'Marque',
   supplierId: 'Fournisseur',
+  univers: 'Univers',
   rayon: 'Rayon',
+  famille: 'Famille',
+  sousFamille: 'Sous-famille',
   collection: 'Collection',
+  saison: 'Saison',
+  gamme: 'Gamme',
   gender: 'Genre',
   material: 'Matière',
   sizes: 'Tailles',

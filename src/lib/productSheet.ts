@@ -31,8 +31,13 @@ const COLS = [
   { key: 'name', label: 'Désignation', aliases: ['designation', 'libelle', 'nom'] },
   { key: 'brand', label: 'Marque', aliases: ['marque', 'brand'] },
   { key: 'supplier', label: 'Fournisseur', aliases: ['fournisseur', 'supplier'] },
+  { key: 'univers', label: 'Univers', aliases: ['univers'] },
   { key: 'rayon', label: 'Rayon', aliases: ['rayon'] },
+  { key: 'famille', label: 'Famille', aliases: ['famille', 'family'] },
+  { key: 'sousFamille', label: 'Sous-famille', aliases: ['sous-famille', 'sous famille', 'sousfamille', 'sub-family', 'subfamily'] },
   { key: 'collection', label: 'Collection', aliases: ['collection'] },
+  { key: 'saison', label: 'Saison', aliases: ['saison', 'season', 'evenement', 'événement'] },
+  { key: 'gamme', label: 'Gamme', aliases: ['gamme', 'segment', 'range'] },
   { key: 'gender', label: 'Genre', aliases: ['genre'] },
   { key: 'material', label: 'Matière', aliases: ['matiere', 'material'] },
   { key: 'sizes', label: 'Tailles', aliases: ['tailles', 'taille', 'sizes'] },
@@ -71,8 +76,13 @@ export async function exportProducts(products: Product[], s: State, pa: (id: str
       name: p.name,
       brand: brand(p.brandId),
       supplier: s.suppliers.find((x) => x.id === p.supplierId)?.name ?? p.supplierId,
+      univers: p.univers ?? '',
       rayon: p.rayon,
+      famille: p.famille ?? '',
+      sousFamille: p.sousFamille ?? '',
       collection: p.collection,
+      saison: p.saison ?? '',
+      gamme: p.gamme ?? '',
       gender: p.gender,
       material: p.material,
       sizes: p.sizes ?? '',
@@ -114,7 +124,14 @@ export interface SheetUpdate {
   unchanged: number;
 }
 
-const toNum = (v: unknown) => (typeof v === 'number' ? v : Number(String(v ?? '').replace(/\s/g, '').replace(',', '.')));
+const toNum = (v: unknown) =>
+  typeof v === 'number'
+    ? v
+    : Number(
+        String(v ?? '')
+          .replace(/\s/g, '')
+          .replace(',', '.'),
+      );
 const cellText = (v: unknown) => (typeof v === 'number' ? String(v) : String(v ?? '')).trim();
 
 /** Lit un Excel de fiches et calcule les modifications à appliquer (sans rien enregistrer) */
@@ -149,7 +166,11 @@ export async function readProductSheet(file: Blob, s: State, pa: (id: string) =>
       continue;
     }
     const patch: ProductPatch = {};
-    const text = (k: 'supplierRef' | 'name' | 'rayon' | 'collection' | 'gender' | 'material' | 'sizes', cur: string | undefined, upper = false) => {
+    const text = (
+      k: 'supplierRef' | 'name' | 'univers' | 'rayon' | 'famille' | 'sousFamille' | 'collection' | 'saison' | 'gamme' | 'gender' | 'material' | 'sizes',
+      cur: string | undefined,
+      upper = false,
+    ) => {
       const v = cellText(get(k));
       if (v && (upper ? v.toUpperCase() : v) !== (cur ?? '')) patch[k] = upper ? v.toUpperCase() : v;
     };
@@ -157,8 +178,13 @@ export async function readProductSheet(file: Blob, s: State, pa: (id: string) =>
     if (ean && ean !== p.ean) patch.ean = ean;
     text('supplierRef', p.supplierRef, true);
     text('name', p.name);
+    text('univers', p.univers);
     text('rayon', p.rayon);
+    text('famille', p.famille);
+    text('sousFamille', p.sousFamille);
     text('collection', p.collection);
+    text('saison', p.saison);
+    text('gamme', p.gamme);
     text('gender', p.gender);
     text('material', p.material);
     text('sizes', p.sizes);

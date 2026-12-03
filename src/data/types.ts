@@ -156,8 +156,13 @@ export interface ProductPatch {
   name?: string;
   brandId?: string;
   supplierId?: string;
+  univers?: string;
   rayon?: string;
+  famille?: string;
+  sousFamille?: string;
   collection?: string;
+  saison?: string;
+  gamme?: string;
   gender?: string;
   material?: string;
   sizes?: string;
@@ -189,6 +194,12 @@ export interface Product {
   brandId: string;
   supplierId: string;
   rayon: string;
+  /** Classification (alignée sur la base TCI) : univers > rayon > famille > sous-famille ; saison et gamme */
+  univers?: string;
+  famille?: string;
+  sousFamille?: string;
+  saison?: string;
+  gamme?: string;
   collection: string;
   gender: string;
   material: string;
@@ -699,7 +710,7 @@ export interface Settings {
 }
 
 /** Listes de valeurs de la fiche produit, gérées dans Paramètres */
-export type ListKey = 'rayon' | 'collection' | 'gender' | 'material' | 'sizes' | 'packType';
+export type ListKey = 'univers' | 'rayon' | 'famille' | 'sousFamille' | 'collection' | 'saison' | 'gamme' | 'gender' | 'material' | 'sizes' | 'packType';
 
 export interface Company {
   name: string;

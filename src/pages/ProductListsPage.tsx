@@ -1,21 +1,14 @@
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { Check, ListChecks, Lock, Pencil, Plus, Search, X } from 'lucide-react';
-import { canEditProduct, currentUser, LIST_LABELS, listUsage, listValues, useStore } from '../data/store';
+import { canEditProduct, currentUser, LIST_KEYS, LIST_LABELS, PRODUCT_FIELD, listUsage, listValues, useStore } from '../data/store';
 import type { ListKey, Product } from '../data/types';
 import { brandFor } from '../lib/productSheet';
 import { Pill } from '../components/ui';
 import { toast } from '../components/ui-shared';
 
-const KEYS: ListKey[] = ['rayon', 'collection', 'gender', 'material', 'sizes', 'packType'];
-const FIELD: Record<ListKey, (p: Product) => string | undefined> = {
-  rayon: (p) => p.rayon,
-  collection: (p) => p.collection,
-  gender: (p) => p.gender,
-  material: (p) => p.material,
-  sizes: (p) => p.sizes,
-  packType: (p) => p.pack.type,
-};
+const KEYS: ListKey[] = LIST_KEYS;
+const FIELD = PRODUCT_FIELD;
 
 interface Row {
   id: string;
