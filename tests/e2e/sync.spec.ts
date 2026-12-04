@@ -31,6 +31,19 @@ test('suppression et changements reçus d’un autre utilisateur', () => {
   expect(diffState(changed, removed).deletes).toEqual([{ collection: 'proformas', id: pf.id }]);
 });
 
+test('paramètres reçus d’un autre onglet : pas renvoyés s’ils n’ont pas changé (pas de ping-pong)', () => {
+  const s = load();
+  const change = { collection: 'settings' as const, id: 'main', data: structuredClone(s.settings) };
+  // Base de comparaison et état local recréent chacun leur objet paramètres
+  const base = applyRemoteChange(s, change);
+  const local = applyRemoteChange(s, { ...change, data: structuredClone(s.settings) });
+  expect(local.settings).not.toBe(base.settings);
+  expect(diffState(base, local).upserts).toEqual([]);
+  // Un vrai changement part toujours
+  const edited = { ...local, settings: { ...local.settings, defaultCapacity: 99 } };
+  expect(diffState(base, edited).upserts.map((u) => u.collection)).toEqual(['settings']);
+});
+
 test('journal en ajout seul : jamais de suppression envoyée', () => {
   const s = { ...load(), currentUserId: 'direction' };
   const trimmed = { ...s, journal: s.journal.slice(1) };

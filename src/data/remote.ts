@@ -114,7 +114,8 @@ export function diffState(prev: State, next: State): { upserts: Doc[]; deletes: 
     }
     for (const id of old.keys()) if (!seen.has(id)) deletes.push({ collection: 'users', id });
   }
-  if (prev.settings !== next.settings) upserts.push({ collection: 'settings', id: 'main', data: next.settings });
+  // Comparaison du contenu : une modification reçue recrée l'objet paramètres ; sans ça, deux onglets se le renvoient sans fin
+  if (prev.settings !== next.settings && JSON.stringify(prev.settings) !== JSON.stringify(next.settings)) upserts.push({ collection: 'settings', id: 'main', data: next.settings });
   return { upserts, deletes };
 }
 
