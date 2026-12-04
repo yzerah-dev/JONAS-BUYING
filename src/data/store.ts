@@ -1387,6 +1387,7 @@ function materializeLines(s: State, supplierId: string, lines: ImportLine[], etd
       tint: '#eef1f5',
       pa: Math.round(l.price * fx * 100) / 100,
       paSupplier: { price: l.price, currency, from: pfId },
+      ...(pfId ? { createdFrom: pfId } : {}),
       pcb: n.pcb,
       cbmCarton: n.cbmCarton,
       weight: 0.5,
@@ -1503,6 +1504,35 @@ export function lastPricePaid(s: State, productId: string, currency: Currency): 
 
 /** Prochain numéro de proforma (PF-AAAA-NNNN), hors reliquats */
 /** Toutes les proformas, annulées comprises (la vue les range à part) */
+/** Article présent sur une proforma ou une commande (hors proformas annulées) */
+export function orderedProductIds(s: State): Set<string> {
+  const ids = new Set<string>();
+  for (const pf of s.proformas) if (!pf.cancelled) for (const l of pf.lines) ids.add(l.productId);
+  return ids;
+}
+
+/**
+ * Articles qui disparaissent avec la proforma supprimée : créés par elle (ou, pour les anciens, prix venu d'elle),
+ * présents nulle part ailleurs (autre proforma, panier, offre de prix) et sans travail engagé (pack, stock, transit).
+ */
+export function productsLeftByDelete(s: State, pfId: string): Product[] {
+  const pf = allPfs(s).find((x) => x.id === pfId);
+  if (!pf) return [];
+  const used = new Set<string>();
+  for (const o of allPfs(s)) if (o.id !== pfId) for (const l of [...o.lines, ...(o.cancelledLines ?? [])]) used.add(l.productId);
+  for (const c of s.carts ?? []) for (const l of c.lines) used.add(l.productId);
+  for (const q of s.quotations) if (q.productId) used.add(q.productId);
+  const onPf = new Set([...pf.lines, ...(pf.cancelledLines ?? [])].map((l) => l.productId));
+  return s.products.filter((p) => {
+    if (!onPf.has(p.id) || used.has(p.id)) return false;
+    const mine = p.createdFrom ? p.createdFrom === pfId : p.paSupplier?.from === pfId && !p.developed;
+    if (!mine) return false;
+    const packWork = (p.pack.files?.length ?? 0) > 0 || Object.values(p.pack.validations).some((v) => v.state === 'done');
+    const q = productQuantities(s, p.id);
+    return !packWork && !q.stock && !q.inTransit;
+  });
+}
+
 export const allPfs = (s: State): Proforma[] => (s.archived?.length ? [...s.proformas, ...s.archived] : s.proformas);
 /** Fait partie d'une expédition partielle (proforma d'origine ou reliquat) : à gérer depuis l'expédition */
 const inSplit = (s: State, pf: Proforma) => !!pf.split || allPfs(s).some((x) => x.split?.root === pf.id);
@@ -1977,7 +2007,14 @@ function applyAction(s: State, a: Action): State {
     }
     case 'deleteProforma': {
       const next = withoutAllocations(s, a.id);
-      return { ...next, proformas: next.proformas.filter((p) => p.id !== a.id) };
+      // Articles créés par cette proforma et commandés nulle part ailleurs : retirés avec elle (pas de doublons à la réimportation)
+      const gone = new Set(productsLeftByDelete(s, a.id).map((p) => p.id));
+      return {
+        ...next,
+        proformas: next.proformas.filter((p) => p.id !== a.id),
+        ...(next.archived ? { archived: next.archived.filter((p) => p.id !== a.id) } : {}),
+        products: gone.size ? next.products.filter((p) => !gone.has(p.id)) : next.products,
+      };
     }
     case 'logSupplierMail': {
       // Trace de l'e-mail : historique de la proforma (le journal reçoit la même ligne)

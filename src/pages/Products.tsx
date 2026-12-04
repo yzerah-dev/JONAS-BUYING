@@ -4,7 +4,7 @@ import { useCanOrder } from '../lib/cart';
 import { useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { FileQuestion, LayoutGrid, List, Search, X } from 'lucide-react';
-import { brandOf, byId, canQuote, currentUser, matchTrack, packTrack, productQuantities, TRACK_ORDER, useStore, type TrackFilter } from '../data/store';
+import { brandOf, byId, canQuote, currentUser, matchTrack, orderedProductIds, packTrack, productQuantities, TRACK_ORDER, useStore, type TrackFilter } from '../data/store';
 import PackTrackDots from '../components/PackTrack';
 import { BrandLogo, ProductPic, Pill, ProductThumb, PA } from '../components/ui';
 import { num, weekLabel } from '../lib/format';
@@ -39,6 +39,8 @@ export default function Products() {
   const [limit, setLimit] = useState(60);
   const [f, setF] = useState(NO_FILTER);
   const [sortBy, setSortBy] = useState<'ref' | 'pack'>('ref');
+  // Base article : les produits commandés (proforma / commande en cours, en transit ou en stock) ; les autres à part
+  const [noOrder, setNoOrder] = useState(false);
   // Rayon › Famille › Sous-famille › Sous-sous-famille : changer un niveau remet les niveaux en dessous à « tous »
   const pickF = (k: keyof typeof f) => (v: string) =>
     setF({
@@ -73,8 +75,10 @@ export default function Products() {
 
   const rows = useMemo(() => {
     const s = q.trim().toLowerCase();
+    const ordered = orderedProductIds(state);
     return state.products
       .map((p) => ({ p, qty: productQuantities(state, p.id) }))
+      .filter(({ p, qty }) => (ordered.has(p.id) || qty.stock > 0 || qty.inTransit > 0) !== noOrder)
       .filter(({ p }) => !s || `${p.ref} ${p.name} ${p.ean} ${p.supplierRef ?? ''}`.toLowerCase().includes(s))
       .filter(({ p }) => f.brand === 'all' || p.brandId === f.brand)
       .filter(({ p }) => f.univers === 'all' || (p.univers ?? '') === f.univers)
@@ -94,7 +98,14 @@ export default function Products() {
           ? TRACK_ORDER[packTrack(a.p).status] - TRACK_ORDER[packTrack(b.p).status] || Number(packTrack(b.p).dieCutMissing) - Number(packTrack(a.p).dieCutMissing) || a.p.ref.localeCompare(b.p.ref)
           : 0,
       );
-  }, [state, q, f, sortBy]);
+  }, [state, q, f, sortBy, noOrder]);
+  const withoutOrder = useMemo(() => {
+    const ordered = orderedProductIds(state);
+    return state.products.filter((p) => {
+      const qty = productQuantities(state, p.id);
+      return !ordered.has(p.id) && !qty.stock && !qty.inTransit;
+    }).length;
+  }, [state]);
 
   const rayons = [...new Set(state.products.map((p) => p.rayon))];
   const collections = [...new Set(state.products.map((p) => p.collection))];
@@ -108,7 +119,18 @@ export default function Products() {
     <>
       <div className="page-head">
         <h1>Total – Tous les produits</h1>
-        <span className="pill green">{state.products.length} références</span>
+        <span className="pill green">{state.products.length - withoutOrder} références</span>
+        {(withoutOrder > 0 || noOrder) && (
+          <button
+            type="button"
+            className={`btn sm ${noOrder ? 'primary' : ''}`}
+            aria-pressed={noOrder}
+            onClick={() => setNoOrder(!noOrder)}
+            title="Articles créés sans commande (offres, duplications, développements)"
+          >
+            {noOrder ? '← Base article (commandés)' : `Sans commande (${withoutOrder})`}
+          </button>
+        )}
         <div className="grow" />
         {canOrder && <CartButton />}
         <span className="pr-tools">

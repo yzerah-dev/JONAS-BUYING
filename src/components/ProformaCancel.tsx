@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { Ban, RotateCcw, Trash2, X } from 'lucide-react';
-import { byId, cancelBlock, canCancelLines, canCancelProforma, canDeleteProforma, currentUser, proformaTotals, useAuth, useStore } from '../data/store';
+import { byId, cancelBlock, canCancelLines, canCancelProforma, canDeleteProforma, currentUser, productsLeftByDelete, proformaTotals, useAuth, useStore } from '../data/store';
 import type { Proforma } from '../data/types';
 import { ProductPic, ProformaStatusPill } from './ui';
 import { toast } from './ui-shared';
@@ -79,7 +79,7 @@ function CancelDialog({ pf, mode, onClose }: { pf: Proforma; mode: Mode; onClose
           {del ? (
             <>
               <p className="small" style={{ margin: 0 }}>
-                La proforma, ses lignes, ses versions et son historique sont <b>effacés définitivement</b>. Les produits créés restent dans le catalogue.
+                La proforma, ses lignes, ses versions et son historique sont <b>effacés définitivement</b>. Les articles qu’elle a créés et qui n’ont pas d’autre commande sont retirés de la base article.
               </p>
               <p className="small muted" style={{ margin: 0 }}>
                 Pour garder une trace (et pouvoir la rétablir), préférez <b>Annuler</b>.
@@ -110,6 +110,7 @@ function CancelDialog({ pf, mode, onClose }: { pf: Proforma; mode: Mode; onClose
               Ses quantités sont retirées des conteneurs {containers.map((c) => c.number ?? c.id).join(', ')}.
             </p>
           )}
+          {del && <LeftProducts pf={pf} />}
           {del && (
             <label className="row small" style={{ gap: 8 }}>
               <input type="checkbox" checked={sure} onChange={(e) => setSure(e.target.checked)} /> Je confirme la suppression définitive de {pf.id}
@@ -227,6 +228,7 @@ function CancelDialogDeleteOnly({ pf, onClose, onDone }: { pf: Proforma; onClose
           </button>
         </header>
         <div className="bk-form">
+          <LeftProducts pf={pf} />
           <label className="row small" style={{ gap: 8 }}>
             <input type="checkbox" checked={sure} onChange={(e) => setSure(e.target.checked)} /> Je confirme la suppression définitive de {pf.id}
           </label>
@@ -303,8 +305,8 @@ export function LineCancelButton({ pf, productId, compact }: { pf: Proforma; pro
             </header>
             <div className="bk-form" style={{ display: 'grid', gap: 10 }}>
               <p className="small" style={{ margin: 0 }}>
-                Le produit ({line ? `${num(line.qty)} pcs` : ''}) sort de la proforma {pf.id} : totaux, CBM et conteneurs sont recalculés. Il reste affiché <b>ANNULÉ</b> sur la proforma et peut
-                être rétabli tant qu’elle n’est pas signée.
+                Le produit ({line ? `${num(line.qty)} pcs` : ''}) sort de la proforma {pf.id} : totaux, CBM et conteneurs sont recalculés. Il reste affiché <b>ANNULÉ</b> sur la proforma et peut être
+                rétabli tant qu’elle n’est pas signée.
               </p>
               <label htmlFor="pfl-reason" className="bk-wide">
                 Motif (facultatif)
@@ -380,6 +382,25 @@ export function CancelledLines({ pf }: { pf: Proforma }) {
           );
         })}
       </div>
+    </div>
+  );
+}
+
+/** Articles créés par la proforma, sans autre commande : supprimés avec elle */
+function LeftProducts({ pf }: { pf: Proforma }) {
+  const { state } = useStore();
+  const gone = productsLeftByDelete(state, pf.id);
+  const kept = pf.lines.length - gone.length;
+  return (
+    <div className="small bk-wide">
+      {gone.length > 0 ? (
+        <>
+          <b>{gone.length} article(s) créé(s) par cette proforma seront aussi supprimés de la base article</b> (aucune autre commande) : {gone.map((p) => p.ref).join(', ')}.
+        </>
+      ) : (
+        'Aucun article ne sera supprimé de la base article.'
+      )}
+      {kept > 0 && <span className="muted"> {kept} article(s) déjà commandé(s) ailleurs ou en cours (pack, stock) restent dans la base.</span>}
     </div>
   );
 }

@@ -250,6 +250,8 @@ export interface Product {
   assortment?: AssortmentItem[];
   /** Douane : code SH (nomenclature), droits de douane et antidumping en % de la valeur en douane */
   customs?: ProductCustoms;
+  /** Proforma qui a créé l'article : supprimer cette proforma retire l'article s'il n'a pas d'autre commande */
+  createdFrom?: string;
   /** Grille tarifaire : PR arrivage, PVP, coefs et grilles ERP actuelles (prix de vente calculés par lib/priceGrid) */
   priceGrid?: PriceGridData;
   /** Désignation traduite pour les packs (DE ES IT PL PT RO ET AR), créée automatiquement par Claude, modifiable */
