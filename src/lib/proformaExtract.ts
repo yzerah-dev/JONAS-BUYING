@@ -28,6 +28,24 @@ export interface Extraction {
   lines: ExtractedLine[];
   engine: 'claude' | 'texte' | 'excel' | 'aucun';
   currency?: string;
+  /** En-tête lu sur la proforma (fournisseur, n°, dates, incoterm, paiement) */
+  header?: ExtractedHeader;
+}
+
+export interface ExtractedHeader {
+  supplierName?: string;
+  piNumber?: string;
+  piDate?: string;
+  orderNumber?: string;
+  shipDate?: string;
+  deliveryTerms?: string;
+  incoterm?: string;
+  portFrom?: string;
+  portTo?: string;
+  depositPct?: number;
+  balanceDays?: number;
+  paymentTerms?: string;
+  total?: number;
 }
 
 // ---------------------------------------------------------------------------
@@ -161,7 +179,9 @@ export async function sampleCap(): Promise<Sample | null> {
 const PROMPT = `Tu lis une proforma d'un fournisseur (Asie) pour l'importateur JONAS.
 Renvoie UNIQUEMENT un objet JSON : {"currency": "USD|EUR|CNY|…", "lines": [{"ref": "référence article DU FOURNISSEUR (colonne « ours », « Item No. », « Factory no. »)", "jonasRef": "référence de l'ACHETEUR = référence JONAS (colonne « buyer », « Buyer item no. », « Customer item »), sinon vide", "name": "désignation", "ean": "code-barres EAN (colonne « Barcode », « EAN », « Gencod »), chiffres seulement", "qty": nombre de pièces, "price": prix unitaire par pièce, "pcb": pièces par carton si indiqué (« Outer », « PCS/CTN »), "cbmCarton": m³ par carton si indiqué}]}.
 Quand « Item No. » a deux sous-colonnes « buyer » et « ours » : buyer → jonasRef, ours → ref. S'il n'y a qu'une seule référence, mets-la dans ref.
-Une ligne par article commandé ; ignore totaux, frais, acomptes. Nombres sans séparateur de milliers (point décimal).`;
+Une ligne par article commandé ; ignore totaux, frais, acomptes. Nombres sans séparateur de milliers (point décimal).
+Ajoute "header" : {"supplierName", "piNumber", "piDate", "orderNumber", "shipDate", "deliveryTerms", "incoterm", "portFrom", "portTo", "depositPct", "balanceDays", "paymentTerms", "total"} ("" ou 0 si absent) :
+supplierName = la société qui ÉMET la proforma (pas JONAS) ; dates en AAAA-MM-JJ ; shipDate = date d'expédition / de chargement si une date est écrite ; depositPct = acompte en % ; balanceDays = jours du solde après départ / B/L.`;
 
 function clean(v: unknown): Extraction | null {
   const o = v as { currency?: string; lines?: Partial<ExtractedLine>[] } | null;
@@ -183,7 +203,28 @@ function clean(v: unknown): Extraction | null {
       cbmCarton: l.cbmCarton ? Number(l.cbmCarton) || undefined : undefined,
     }))
     .filter((l) => (l.ref || l.jonasRef || l.name) && l.qty > 0 && l.price >= 0);
-  return { lines, engine: 'claude', currency: o.currency };
+  const h = (o as { header?: Record<string, unknown> }).header;
+  const str = (v: unknown) => (typeof v === 'string' && v.trim() ? v.trim() : undefined);
+  const nb = (v: unknown) => (typeof v === 'number' && Number.isFinite(v) && v > 0 ? v : undefined);
+  const date = (v: unknown) => (typeof v === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(v.trim()) ? v.trim() : undefined);
+  const header: ExtractedHeader | undefined = h
+    ? {
+        supplierName: str(h.supplierName),
+        piNumber: str(h.piNumber),
+        piDate: date(h.piDate),
+        orderNumber: str(h.orderNumber),
+        shipDate: date(h.shipDate),
+        deliveryTerms: str(h.deliveryTerms),
+        incoterm: str(h.incoterm),
+        portFrom: str(h.portFrom),
+        portTo: str(h.portTo),
+        depositPct: typeof h.depositPct === 'number' && h.depositPct >= 0 && h.depositPct <= 100 ? h.depositPct : undefined,
+        balanceDays: nb(h.balanceDays),
+        paymentTerms: str(h.paymentTerms),
+        total: nb(h.total),
+      }
+    : undefined;
+  return { lines, engine: 'claude', currency: o.currency, header };
 }
 
 /** Plateforme (hors claude.ai) : lecture par Claude via la fonction serveur /api/lire-proforma */
@@ -257,7 +298,9 @@ export async function extractProforma(file: Blob, type: string, name = ''): Prom
     }
   } else {
     // Plateforme : Claude côté serveur (texte du PDF, sinon le fichier lui-même : PDF scanné ou photo)
-    const r = await serverRead(isPdf && text.length ? { text: text.join('\n') } : { file: file.type ? file : new Blob([file], { type: type }) });
+    // Le document lui-même (Claude lit les pages : tableaux, en-tête, zones scannées) ; texte seul s'il est trop lourd
+    const asFile = file.type ? file : new Blob([file], { type });
+    const r = await serverRead(!isPdf || file.size <= 3_000_000 || !text.length ? { file: asFile } : { text: text.join('\n') });
     if (r) return r;
   }
   const lines = parseTextLines(text);

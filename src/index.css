@@ -3085,3 +3085,4 @@ span.ct-pick { cursor: default; }
 .ccard-name .icon-btn:hover { opacity: 1; }
 .ccard-name-in { padding: 4px 8px; font-size: 13px; }
 .ccard-dates { display: flex; justify-content: space-between; gap: 6px; flex-wrap: wrap; color: var(--muted, #5f6d68); border-top: 1px dashed var(--line, #e3e9e6); padding-top: 4px; }
+.np-read { display: grid; gap: 6px; padding: 10px 12px; border-radius: 12px; background: var(--green-softer, #f1f8f5); border: 1px solid var(--line, #e3e9e6); }

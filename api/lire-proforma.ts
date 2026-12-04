@@ -9,6 +9,21 @@ import { membre } from './_membre.js';
 
 const Result = z.object({
   currency: z.string(),
+  header: z.object({
+    supplierName: z.string(),
+    piNumber: z.string(),
+    piDate: z.string(),
+    orderNumber: z.string(),
+    shipDate: z.string(),
+    deliveryTerms: z.string(),
+    incoterm: z.string(),
+    portFrom: z.string(),
+    portTo: z.string(),
+    depositPct: z.number(),
+    balanceDays: z.number(),
+    paymentTerms: z.string(),
+    total: z.number(),
+  }),
   lines: z.array(
     z.object({
       ref: z.string(),
@@ -32,7 +47,13 @@ Extrais une ligne par article commandé (ignore totaux, frais, acomptes) :
 - ean : code-barres EAN (colonne « Barcode », « EAN », « Gencod », « UPC »), chiffres seulement, sinon ""
 - qty : nombre de pièces ; price : prix unitaire par pièce
 - pcb : pièces par carton (0 si non indiqué) ; cbmCarton : m³ par carton (0 si non indiqué)
-currency : la devise de la proforma (USD, EUR, CNY…).`;
+currency : la devise de la proforma (USD, EUR, CNY…).
+header : l'en-tête de la proforma ("" ou 0 si absent) —
+  supplierName (vendeur / « Seller » / en-tête de la société qui émet la proforma, PAS l'acheteur JONAS), piNumber (n° de la proforma / « P/I No. »), piDate (date de la proforma, AAAA-MM-JJ),
+  orderNumber (n° de commande de l'acheteur / « Order No. »), shipDate (date d'expédition / de chargement / « Delivery date », AAAA-MM-JJ si une date est écrite, sinon ""),
+  deliveryTerms (délai écrit tel quel, ex. « 45 days after artwork confirm »), incoterm (FOB, EXW, CIF…), portFrom (port de chargement), portTo (port de destination),
+  depositPct (acompte en %, ex. 30 ; 0 si paiement 100 % au B/L), balanceDays (jours de paiement du solde après départ / B/L, ex. 90), paymentTerms (conditions de paiement telles qu'écrites), total (montant total)
+Lis tout le document, y compris les zones scannées ou manuscrites (tampons, dates écrites à la main).`;
 
 type Body = { text?: string; file?: { data: string; type: string } };
 

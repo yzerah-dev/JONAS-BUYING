@@ -11,7 +11,9 @@ import { NewSupplierButton } from './NewSupplier';
 import Combobox from './Combobox';
 import LinesEditor from './LinesEditor';
 import { emptyLine, fromExtraction, toImport, withLinePhotos, type EditLine } from '../lib/editLines';
-import { extractProforma } from '../lib/proformaExtract';
+import { extractProforma, type ExtractedHeader } from '../lib/proformaExtract';
+import type { Supplier } from '../data/types';
+import { matchSupplier } from '../lib/supplierMatch';
 import { isSheet, readSheet, sheetMime, SHEET_ACCEPT } from '../lib/excelImport';
 import { Seg } from './ui';
 
@@ -63,16 +65,35 @@ function NewProformaDialog({ onClose, onCreated }: { onClose: () => void; onCrea
   const terms = supplierTerms(state, supplierId);
   const currency = terms.currency;
   // Proforma jointe : on lit ses lignes et on les rapproche des produits du fournisseur
+  // En-tête lu sur la proforma (fournisseur, n°, dates, paiement) : récapitulatif et écarts avec la fiche fournisseur
+  const [read, setRead] = useState<{ header: ExtractedHeader; currency?: string; matched?: string } | null>(null);
   const attach = async (f: File) => {
     if (!OK_TYPES.includes(f.type) && !isSheet(f)) return toast(t('pv.badType'));
     setFile(f);
     setReading(true);
-    const ex = await extractProforma(f, f.type, f.name).catch(() => ({ lines: [], engine: 'aucun' as const }));
+    const ex = await extractProforma(f, f.type, f.name).catch(() => ({ lines: [], engine: 'aucun' as const, header: undefined, currency: undefined }));
     setReading(false);
-    if (ex.lines.length) {
-      setLines(fromExtraction(ex.lines, products, state.products));
-      toast(t('ex.found', { n: ex.lines.length }));
-    } else toast(t('ex.none'));
+    const h = ex.header ?? {};
+    // Fournisseur reconnu à son nom (JONAS seulement : le fournisseur dépose pour lui-même)
+    let sid = supplierId;
+    const found = !supplierSide && h.supplierName ? matchSupplier(state.suppliers, h.supplierName) : undefined;
+    if (found) {
+      sid = found.id;
+      setSupplierId(found.id);
+    }
+    const prods = state.products.filter((p) => p.supplierId === sid);
+    if (ex.lines.length) setLines(fromExtraction(ex.lines, prods, state.products));
+    if (!title.trim() && (h.piNumber || h.orderNumber))
+      setTitle([h.piNumber ? `PI ${h.piNumber}` : '', h.orderNumber && h.orderNumber !== h.piNumber ? `commande ${h.orderNumber}` : ''].filter(Boolean).join(' · '));
+    if (h.shipDate && h.shipDate >= TODAY) {
+      setEtd(h.shipDate);
+      setEta(addDays(h.shipDate, 35));
+    }
+    setRead(Object.values(h).some((v) => v !== undefined) || ex.currency ? { header: h, currency: ex.currency, matched: found?.id } : null);
+    const extra = [found && 'fournisseur', h.piNumber && 'n° de PI', h.shipDate && h.shipDate >= TODAY && 'date d’expédition'].filter(Boolean);
+    if (ex.lines.length) toast(`${t('ex.found', { n: ex.lines.length })}${extra.length ? ` · rempli : ${extra.join(', ')}` : ''}`);
+    else if (extra.length) toast(`Proforma lue · rempli : ${extra.join(', ')}`);
+    else toast(t('ex.none'));
   };
 
   const importOrder = async (f: File) => {
@@ -219,6 +240,7 @@ function NewProformaDialog({ onClose, onCreated }: { onClose: () => void; onCrea
                 <Loader2 size={14} className="spin" /> {t('ex.reading')}
               </span>
             )}
+            {read && !reading && <ReadSummary read={read} supplier={state.suppliers.find((s) => s.id === supplierId)} terms={terms} />}
           </div>
 
           <div className="bk-wide">
@@ -261,6 +283,53 @@ function NewProformaDialog({ onClose, onCreated }: { onClose: () => void; onCrea
           </button>
         </footer>
       </form>
+    </div>
+  );
+}
+
+/** Récapitulatif de ce qui a été lu sur la proforma, avec les écarts par rapport aux conditions du fournisseur */
+function ReadSummary({
+  read,
+  supplier,
+  terms,
+}: {
+  read: { header: ExtractedHeader; currency?: string; matched?: string };
+  supplier?: Supplier;
+  terms: { currency: string; depositPct: number; balanceDays: number };
+}) {
+  const h = read.header;
+  const rows: [string, string | undefined][] = [
+    ['Fournisseur', h.supplierName ? `${h.supplierName}${read.matched ? ` → ${supplier?.name ?? ''}` : ' (non trouvé : choisissez-le ou créez-le)'}` : undefined],
+    ['Proforma', [h.piNumber && `n° ${h.piNumber}`, h.piDate && `du ${h.piDate.split('-').reverse().join('/')}`].filter(Boolean).join(' ') || undefined],
+    ['Commande', h.orderNumber],
+    ['Expédition', h.shipDate ? h.shipDate.split('-').reverse().join('/') : h.deliveryTerms],
+    ['Incoterm / ports', [h.incoterm, h.portFrom && `${h.portFrom}`, h.portTo && `→ ${h.portTo}`].filter(Boolean).join(' ') || undefined],
+    ['Paiement', h.paymentTerms ?? ([h.depositPct !== undefined && `${h.depositPct} % d’acompte`, h.balanceDays && `solde J+${h.balanceDays}`].filter(Boolean).join(' · ') || undefined)],
+    ['Total', h.total ? `${h.total.toLocaleString('fr-FR')} ${read.currency ?? ''}`.trim() : undefined],
+  ];
+  const gaps = [
+    read.currency && read.currency !== terms.currency && `devise ${read.currency} (fiche : ${terms.currency})`,
+    h.depositPct !== undefined && h.depositPct !== terms.depositPct && `acompte ${h.depositPct} % (fiche : ${terms.depositPct} %)`,
+    h.balanceDays && h.balanceDays !== terms.balanceDays && `solde J+${h.balanceDays} (fiche : J+${terms.balanceDays})`,
+  ].filter(Boolean);
+  return (
+    <div className="np-read" role="status" aria-label="Lu sur la proforma">
+      <b className="small">Lu sur la proforma</b>
+      <dl className="kv small">
+        {rows
+          .filter(([, v]) => v)
+          .map(([k, v]) => (
+            <div key={k} style={{ display: 'contents' }}>
+              <dt>{k}</dt>
+              <dd>{v}</dd>
+            </div>
+          ))}
+      </dl>
+      {gaps.length > 0 && (
+        <p className="small orange" style={{ margin: 0 }}>
+          Différent de la fiche de {supplier?.shortName ?? 'ce fournisseur'} : {gaps.join(' · ')}. Les conditions de la fiche s’appliquent : mettez-la à jour si la proforma fait foi.
+        </p>
+      )}
     </div>
   );
 }
