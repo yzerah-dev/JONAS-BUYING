@@ -19,6 +19,7 @@ import {
   History,
   Info,
   LayoutGrid,
+  Recycle,
   Palette,
   ShoppingCart,
   Tag,
@@ -61,11 +62,13 @@ import ProductChat from '../components/ProductChat';
 import { RfqDialog } from '../components/QuoteDialogs';
 import DuplicateProduct from '../components/DuplicateProduct';
 import { DriveDocsButton } from '../components/DriveDocs';
+import ProductDocs from '../components/ProductDocs';
+import PpwrTab from '../components/PpwrTab';
 import { unreadCount } from '../lib/chat';
 import { TODAY, dec, fdate, fshort, money, num, weekLabel } from '../lib/format';
 import { cur0, curSumLabel, sumCur } from '../lib/curr';
 
-type Tab = 'info' | 'overview' | 'design' | 'marketing' | 'discussion' | 'dev' | 'commandes' | 'production' | 'logistique' | 'stock' | 'docs';
+type Tab = 'info' | 'ppwr' | 'overview' | 'design' | 'marketing' | 'discussion' | 'dev' | 'commandes' | 'production' | 'logistique' | 'stock' | 'docs';
 
 export default function ProductDetail() {
   const { id } = useParams();
@@ -191,6 +194,7 @@ export default function ProductDetail() {
         onChange={setTab}
         tabs={[
           { id: 'info', label: 'Informations produit', icon: <Info size={16} /> },
+          { id: 'ppwr', label: 'PPWR', icon: <Recycle size={16} /> },
           { id: 'overview', label: 'Vue d’ensemble', icon: <LayoutGrid size={16} /> },
           { id: 'design', label: 'Design & Pack', icon: <Palette size={16} /> },
           { id: 'marketing', label: 'Marketing', icon: <Megaphone size={16} /> },
@@ -215,6 +219,7 @@ export default function ProductDetail() {
           <AssortmentCard key={p.id} p={p} />
         </>
       )}
+      {tab === 'ppwr' && <PpwrTab key={p.id} p={p} />}
       {tab === 'overview' && (
         <div className="split3">
           <div className="col gap-lg">
@@ -661,11 +666,7 @@ function DocsCard({ p, state }: { p: Product; state: State }) {
   return (
     <div className="grid2">
       <Card title="Documents" icon={<FileText size={18} className="green" />}>
-        {['Fiche technique.pdf', `Pack ${p.ref} v${p.pack.artworkVersions}.ai`, 'Die cut.pdf', 'Rendus.jpg', 'Certificat conformité.pdf'].map((d) => (
-          <div key={d} className="alert-line">
-            <FileText size={15} className="green" /> {d}
-          </div>
-        ))}
+        <ProductDocs p={p} />
       </Card>
       <Card title="Historique" icon={<History size={18} className="green" />}>
         {events.map((e, i) => (

@@ -1,10 +1,11 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
-import { Archive, Check, Download, Lock, Package, Scissors, File as FileIcon, FileImage, FileText, Folder, FolderUp, Loader2, Trash2, Upload, X } from 'lucide-react';
+import { Archive, Check, Download, Eye, Lock, Package, Scissors, File as FileIcon, FileImage, FileText, Folder, FolderUp, Loader2, Trash2, Upload, X } from 'lucide-react';
 import { canPackFiles, currentUser, packFileLocked, useAuth, useStore } from '../data/store';
 import type { PackFile, PackFileKind, Product } from '../data/types';
 import { deleteBlob, newFileId, supplierScope, ext, fromDrop, fromInput, fsize, getBlob, putBlob, saveBlob, zipBlobs, type PickedFile } from '../lib/files';
 import { fstamp } from '../lib/format';
 import { toast } from './ui-shared';
+import PdfViewer from './PdfViewer';
 
 const IMAGE = new Set(['png', 'jpg', 'jpeg', 'gif', 'webp', 'svg']);
 const isImage = (f: PackFile) => IMAGE.has(ext(f.name));
@@ -113,6 +114,7 @@ export default function PackFiles({ p, round, onRound }: { p: Product; round?: P
   const of = (kind: PackFileKind) => files.filter((f) => f.kind === kind);
   const packs = of('pack').sort((a, b) => (b.version ?? 0) - (a.version ?? 0));
   const [busy, setBusy] = useState<string | null>(null);
+  const [viewed, setViewed] = useState<{ blob: Blob; name: string; title: string } | null>(null);
   const [over, setOver] = useState<PackFileKind | null>(null);
   const [overRound, setOverRound] = useState<Round | null>(null);
   const [preview, setPreview] = useState<string | null>(null);
@@ -194,6 +196,12 @@ export default function PackFiles({ p, round, onRound }: { p: Product; round?: P
     }
   }
 
+  async function view(f: PackFile) {
+    const blob = await getBlob(f.id);
+    if (!blob) return toast('Fichier introuvable sur cet appareil.');
+    setViewed({ blob, name: f.name, title: f.kind === 'quality' && f.docType ? f.docType : (SECTIONS.find((s) => s.kind === f.kind)?.title ?? f.name) });
+  }
+
   async function download(f: PackFile) {
     const blob = await getBlob(f.id);
     if (!blob) return toast('Fichier introuvable sur cet appareil.');
@@ -265,6 +273,9 @@ export default function PackFiles({ p, round, onRound }: { p: Product; round?: P
       <span className="ps-ok" aria-hidden>
         <Check size={13} strokeWidth={3} />
       </span>
+      <button className="icon-btn" title="Voir" aria-label={`Voir ${f.name}`} onClick={() => void view(f)}>
+        <Eye size={16} />
+      </button>
       <button className="icon-btn" title="Télécharger" onClick={() => download(f)}>
         <Download size={16} />
       </button>
@@ -351,6 +362,7 @@ export default function PackFiles({ p, round, onRound }: { p: Product; round?: P
 
   return (
     <div className="pf-files pack-space">
+      {viewed && <PdfViewer {...viewed} onClose={() => setViewed(null)} />}
       {/* Trois ronds : die cut, pack, documents — vert quand c'est uploadé */}
       <div className="ps-rounds" role="tablist">
         {ROUNDS.map((r) => {
@@ -396,138 +408,130 @@ export default function PackFiles({ p, round, onRound }: { p: Product; round?: P
       </div>
 
       <div className={`ps-grid ${open === 'pack' ? '' : 'single'}`}>
-        {open === 'pack' && section(
-          'brief',
-          pick('brief', 'Ajouter des photos', {
-            multiple: true,
-            accept: 'image/*',
-          }),
-          <>
-            {canBrief ? (
-              <textarea
-                className="input ps-brief"
-                rows={2}
-                id="ps-brief"
-                aria-label="Texte du brief marketing"
-                placeholder="Écrire le brief : cible, univers, couleurs, mentions, prix…"
-                value={brief}
-                onChange={(e) => setBrief(e.target.value)}
-                onBlur={() => {
-                  if (brief.trim() === (p.pack.brief ?? '')) return;
-                  dispatch({ type: 'setPackBrief', productId: p.id, brief });
-                  toast('Brief marketing enregistré');
-                }}
-              />
-            ) : p.pack.brief ? (
-              <p className="ps-brief-text">{p.pack.brief}</p>
-            ) : (
-              <p className="ps-brief-text muted">Pas de brief écrit.</p>
-            )}
-            {of('brief').length > 0 && (
-              <div className="ps-inspis">
-                {of('brief').map((f) => (
-                  <div key={f.id} className="ps-inspi-box">
-                    <Thumb f={f} onOpen={setPreview} big />
-                    {can('brief') && (
-                      <button className="icon-btn danger-ico" title="Supprimer" onClick={() => remove(f)}>
-                        <Trash2 size={14} />
-                      </button>
-                    )}
-                  </div>
-                ))}
-              </div>
-            )}
-          </>,
-        )}
-
-        {open === 'diecut' && section(
-          'diecut',
-          pick('diecut', 'Déposer le die cut', { multiple: true }),
-          <>
-            {of('diecut').map((f) => fileLine(f))}
-          </>,
-        )}
-
-        {open === 'pack' && section(
-          'pack',
-          pick('pack', packs.length ? 'Nouvelle version' : 'Uploader le pack', {
-            primary: true,
-          }),
-          <>
-            {packs.map((f, i) => (
-              <div key={f.id} className={i === 0 ? 'pf-current' : 'pf-old'}>
-                {fileLine(f, <span className={`pf-ver ${i === 0 ? 'on' : ''}`}>V{f.version}</span>)}
-              </div>
-            ))}
-          </>,
-        )}
-
-        {open === 'pack' && section(
-          'crea',
-          can('crea') && (
+        {open === 'pack' &&
+          section(
+            'brief',
+            pick('brief', 'Ajouter des photos', {
+              multiple: true,
+              accept: 'image/*',
+            }),
             <>
-              {pick('crea', 'Ajouter des fichiers', { multiple: true })}
-              <input
-                ref={(el) => {
-                  inputs.current.dir = el;
-                }}
-                type="file"
-                multiple
-                hidden
-                aria-label="Déposer un dossier : Dossier pack"
-                {...({ webkitdirectory: '', directory: '' } as Record<string, string>)}
-                onChange={(e) => (upload('crea', fromInput(e.target.files)), (e.target.value = ''))}
-              />
-              <button className="btn sm" onClick={() => inputs.current.dir?.click()} disabled={!!busy}>
-                <FolderUp size={14} /> Ajouter un dossier
-              </button>
-            </>
-          ),
-          <>
-            {[...folders.entries()].map(([dir, list]) => (
-              <div key={dir || '/'} className="pf-folder">
-                {dir && (
-                  <div className="pf-folder-name">
-                    <Folder size={15} /> {dir} <small>{list.length}</small>
-                  </div>
-                )}
-                {list.map((f) => fileLine(f))}
-              </div>
-            ))}
-          </>,
-        )}
-
-        {open === 'pack' && section(
-          'oldpack',
-          pick('oldpack', "Déposer l'ancien pack", { multiple: true }),
-          <>
-            {of('oldpack').map((f) => fileLine(f))}
-          </>,
-        )}
-
-        {open === 'docs' && section(
-          'quality',
-          can('quality') && (
-            <>
-              <select className="input ps-doctype" aria-label="Type de fiche qualité" value={docType} onChange={(e) => setDocType(e.target.value)}>
-                {QUALITY_TYPES.map((t) => (
-                  <option key={t}>{t}</option>
-                ))}
-              </select>
-              {pick('quality', 'Déposer', { multiple: true })}
-            </>
-          ),
-          <>
-            {qualityTypes.map((t) => (
-              <div key={t} className="pf-folder">
-                <div className="pf-folder-name">
-                  <FileText size={15} /> {t}
+              {canBrief ? (
+                <textarea
+                  className="input ps-brief"
+                  rows={2}
+                  id="ps-brief"
+                  aria-label="Texte du brief marketing"
+                  placeholder="Écrire le brief : cible, univers, couleurs, mentions, prix…"
+                  value={brief}
+                  onChange={(e) => setBrief(e.target.value)}
+                  onBlur={() => {
+                    if (brief.trim() === (p.pack.brief ?? '')) return;
+                    dispatch({ type: 'setPackBrief', productId: p.id, brief });
+                    toast('Brief marketing enregistré');
+                  }}
+                />
+              ) : p.pack.brief ? (
+                <p className="ps-brief-text">{p.pack.brief}</p>
+              ) : (
+                <p className="ps-brief-text muted">Pas de brief écrit.</p>
+              )}
+              {of('brief').length > 0 && (
+                <div className="ps-inspis">
+                  {of('brief').map((f) => (
+                    <div key={f.id} className="ps-inspi-box">
+                      <Thumb f={f} onOpen={setPreview} big />
+                      {can('brief') && (
+                        <button className="icon-btn danger-ico" title="Supprimer" onClick={() => remove(f)}>
+                          <Trash2 size={14} />
+                        </button>
+                      )}
+                    </div>
+                  ))}
                 </div>
-                {quality.filter((f) => (f.docType ?? 'Autre') === t).map((f) => fileLine(f))}
-              </div>
-            ))}
-          </>,
-        )}
+              )}
+            </>,
+          )}
+
+        {open === 'diecut' && section('diecut', pick('diecut', 'Déposer le die cut', { multiple: true }), <>{of('diecut').map((f) => fileLine(f))}</>)}
+
+        {open === 'pack' &&
+          section(
+            'pack',
+            pick('pack', packs.length ? 'Nouvelle version' : 'Uploader le pack', {
+              primary: true,
+            }),
+            <>
+              {packs.map((f, i) => (
+                <div key={f.id} className={i === 0 ? 'pf-current' : 'pf-old'}>
+                  {fileLine(f, <span className={`pf-ver ${i === 0 ? 'on' : ''}`}>V{f.version}</span>)}
+                </div>
+              ))}
+            </>,
+          )}
+
+        {open === 'pack' &&
+          section(
+            'crea',
+            can('crea') && (
+              <>
+                {pick('crea', 'Ajouter des fichiers', { multiple: true })}
+                <input
+                  ref={(el) => {
+                    inputs.current.dir = el;
+                  }}
+                  type="file"
+                  multiple
+                  hidden
+                  aria-label="Déposer un dossier : Dossier pack"
+                  {...({ webkitdirectory: '', directory: '' } as Record<string, string>)}
+                  onChange={(e) => (upload('crea', fromInput(e.target.files)), (e.target.value = ''))}
+                />
+                <button className="btn sm" onClick={() => inputs.current.dir?.click()} disabled={!!busy}>
+                  <FolderUp size={14} /> Ajouter un dossier
+                </button>
+              </>
+            ),
+            <>
+              {[...folders.entries()].map(([dir, list]) => (
+                <div key={dir || '/'} className="pf-folder">
+                  {dir && (
+                    <div className="pf-folder-name">
+                      <Folder size={15} /> {dir} <small>{list.length}</small>
+                    </div>
+                  )}
+                  {list.map((f) => fileLine(f))}
+                </div>
+              ))}
+            </>,
+          )}
+
+        {open === 'pack' && section('oldpack', pick('oldpack', "Déposer l'ancien pack", { multiple: true }), <>{of('oldpack').map((f) => fileLine(f))}</>)}
+
+        {open === 'docs' &&
+          section(
+            'quality',
+            can('quality') && (
+              <>
+                <select className="input ps-doctype" aria-label="Type de fiche qualité" value={docType} onChange={(e) => setDocType(e.target.value)}>
+                  {QUALITY_TYPES.map((t) => (
+                    <option key={t}>{t}</option>
+                  ))}
+                </select>
+                {pick('quality', 'Déposer', { multiple: true })}
+              </>
+            ),
+            <>
+              {qualityTypes.map((t) => (
+                <div key={t} className="pf-folder">
+                  <div className="pf-folder-name">
+                    <FileText size={15} /> {t}
+                  </div>
+                  {quality.filter((f) => (f.docType ?? 'Autre') === t).map((f) => fileLine(f))}
+                </div>
+              ))}
+            </>,
+          )}
       </div>
 
       {files.length > 0 && (

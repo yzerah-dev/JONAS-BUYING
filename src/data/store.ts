@@ -2,6 +2,7 @@ import { createContext, useContext } from 'react';
 import * as seed from './seed';
 import { FOB_SALE } from './types';
 import type { PriceGridData, PriceParams } from '../lib/priceGrid';
+import type { PpwrCompany, PpwrData, PpwrDoc } from '../lib/ppwr';
 import type {
   AiResearch,
   StoredFile,
@@ -296,6 +297,10 @@ export type Action =
   | { type: 'setProductCustoms'; productId: string; customs: ProductCustoms }
   | { type: 'setPriceGrid'; productId: string; data: PriceGridData }
   | { type: 'setPriceParams'; params: Partial<PriceParams> }
+  | { type: 'setPpwr'; productId: string; data: Omit<PpwrData, 'docs' | 'at' | 'by'>; label?: string }
+  | { type: 'addPpwrDocs'; productId: string; docs: Omit<PpwrDoc, 'uploadedAt' | 'uploadedBy'>[] }
+  | { type: 'removePpwrDoc'; productId: string; docId: string }
+  | { type: 'setPpwrCompany'; company: PpwrCompany }
   | { type: 'importPriceGrids'; items: { productId: string; data: PriceGridData }[]; source: string }
   | { type: 'setLanded'; landed: LandedSettings }
   | { type: 'addClassNode'; rayon: string; famille: string; sousFamille?: string; sousSousFamille?: string }
@@ -379,6 +384,8 @@ function mapQ(s: State, id: string, f: (q: Quotation) => Quotation): State {
 
 /** Peut demander des prix et décider des offres (acheteurs, Direction, Pilote) */
 /** Grilles tarifaires (prix de vente) : équipe JONAS qui gère les fiches, Direction, Finance */
+/** PPWR (emballages) : équipe produit, Direction, Pilote */
+export const canPpwr = (u: User) => u.active && !isSupplier(u) && u.role !== 'transitaire' && (canEditProduct(u) || can(u, 'proforma.sign'));
 export const canPriceGrid = (u: User) => u.active && !isSupplier(u) && u.role !== 'transitaire' && (canEditProduct(u) || can(u, 'proforma.sign') || can(u, 'finance.pay'));
 export const canQuote = (u: User) => u.active && !isSupplier(u) && u.role !== 'transitaire' && (can(u, 'proforma.edit') || can(u, 'proforma.sign'));
 
@@ -685,6 +692,20 @@ export function isAllowed(s: State, a: Action): boolean {
       return (
         canPriceGrid(u) && s.products.some((p) => p.id === a.productId) && [a.data.pr, a.data.pvp, a.data.pvpErp, a.data.coef1, a.data.coef7].every((v) => v === undefined || (v >= 0 && v < 100000))
       );
+    case 'setPpwr':
+      return (
+        canPpwr(u) &&
+        s.products.some((p) => p.id === a.productId) &&
+        (a.data.components ?? []).every((c) => (c.weightG === undefined || (c.weightG >= 0 && c.weightG < 1e6)) && (c.recycledPct === undefined || (c.recycledPct >= 0 && c.recycledPct <= 100))) &&
+        (a.data.emptySpacePct == null || (a.data.emptySpacePct >= 0 && a.data.emptySpacePct <= 100)) &&
+        (a.data.heavyMetalsMgKg === undefined || a.data.heavyMetalsMgKg >= 0)
+      );
+    case 'addPpwrDocs':
+      return canPpwr(u) && s.products.some((p) => p.id === a.productId) && a.docs.length > 0;
+    case 'removePpwrDoc':
+      return canPpwr(u) && !!s.products.find((p) => p.id === a.productId)?.ppwr?.docs?.some((d) => d.id === a.docId);
+    case 'setPpwrCompany':
+      return canPpwr(u) && (can(u, 'proforma.sign') || canEditProduct(u));
     case 'setPriceParams':
       // Coefs des grilles tarifaires : Direction, Finance, Pilote
       return (can(u, 'proforma.sign') || can(u, 'finance.pay')) && Object.values(a.params).every((v) => v === undefined || (typeof v === 'number' && v >= 0 && v < 100));
@@ -2897,6 +2918,27 @@ function applyAction(s: State, a: Action): State {
       return { ...s, settings: { ...s.settings, landed: a.landed } };
     case 'setPriceParams':
       return { ...s, settings: { ...s.settings, priceParams: a.params } };
+    case 'setPpwr':
+      return mapP(s, a.productId, (p) => ({ ...p, ppwr: { ...p.ppwr, ...a.data, at: nowStamp(), by: me } }));
+    case 'addPpwrDocs':
+      return mapP(s, a.productId, (p) => ({
+        ...p,
+        ppwr: { ...p.ppwr, docs: [...(p.ppwr?.docs ?? []), ...a.docs.map((d) => ({ ...d, uploadedAt: nowStamp(), uploadedBy: me }))] },
+      }));
+    case 'removePpwrDoc':
+      return mapP(s, a.productId, (p) => ({ ...p, ppwr: { ...p.ppwr, docs: (p.ppwr?.docs ?? []).filter((d) => d.id !== a.docId) } }));
+    case 'setPpwrCompany':
+      return {
+        ...s,
+        settings: {
+          ...s.settings,
+          ppwr: Object.fromEntries(
+            Object.entries(a.company)
+              .map(([k, v]) => [k, (v ?? '').trim()])
+              .filter(([, v]) => v),
+          ),
+        },
+      };
     case 'addClassNode': {
       const classTree = treeAdd(s.settings.classTree, a.rayon, a.famille, a.sousFamille);
       if (!a.sousFamille || !a.sousSousFamille) return { ...s, settings: { ...s.settings, classTree } };
@@ -3478,6 +3520,14 @@ function describe(s: State, a: Action): { target?: string; text: string } | null
         target: ref(a.productId),
         text: `Recherche IA : NC ${a.research.hs || '—'} · droits ${a.research.dutyFr} %${a.research.antidumping ? ` · antidumping ${a.research.antidumping} %` : ''}`,
       };
+    case 'setPpwr':
+      return { target: ref(a.productId), text: `PPWR : ${a.label ?? 'fiche emballage modifiée'}` };
+    case 'addPpwrDocs':
+      return { target: ref(a.productId), text: `PPWR : ${a.docs.map((d) => `${d.docType} (${d.name})`).join(', ')} ajouté(s)` };
+    case 'removePpwrDoc':
+      return { target: ref(a.productId), text: `PPWR : document retiré (${s.products.find((p) => p.id === a.productId)?.ppwr?.docs?.find((d) => d.id === a.docId)?.name ?? a.docId})` };
+    case 'setPpwrCompany':
+      return { text: 'PPWR : données producteur (UID, éco-organisme) modifiées' };
     case 'setPriceGrid':
       return { target: ref(a.productId), text: `Grille tarifaire modifiée${a.data.pvp ? ` · PVP ${a.data.pvp} € TTC` : ''}${a.data.pr ? ` · PR ${a.data.pr} €` : ''}` };
     case 'setPriceParams':

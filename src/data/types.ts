@@ -1,4 +1,5 @@
 import type { PriceGridData, PriceParams } from '../lib/priceGrid';
+import type { PpwrCompany, PpwrData } from '../lib/ppwr';
 // Modèle de données JONAS BUYING.
 // Principe : une information saisie une fois est réutilisée partout (références par id).
 
@@ -277,6 +278,8 @@ export interface Product {
   createdFrom?: string;
   /** Grille tarifaire : PR arrivage, PVP, coefs et grilles ERP actuelles (prix de vente calculés par lib/priceGrid) */
   priceGrid?: PriceGridData;
+  /** Conformité PPWR de l'emballage (règlement UE 2025/40) */
+  ppwr?: PpwrData;
   /** Désignation traduite pour les packs (DE ES IT PL PT RO ET AR), créée automatiquement par Claude, modifiable */
   designations?: ProductDesignations;
   /** Discussion JONAS ↔ fournisseur sur ce produit (comme une conversation WhatsApp) */
@@ -800,6 +803,8 @@ export interface Settings {
   landed?: LandedSettings;
   /** Paramètres des grilles tarifaires (coefs cibles, seuils, diviseur BOM25) ; sinon valeurs par défaut */
   priceParams?: Partial<PriceParams>;
+  /** PPWR : identifiant unique REP, éco-organisme, registre des producteurs */
+  ppwr?: PpwrCompany;
   /** Arborescence de classification : rayon → familles → sous-familles */
   classTree?: ClassTree;
   /** Codes de l'arborescence (TCI) : « RAYON », « RAYON › FAMILLE », « RAYON › FAMILLE › SOUS-FAMILLE » → code */
