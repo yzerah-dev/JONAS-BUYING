@@ -1,4 +1,4 @@
-import { useState, type ReactNode } from 'react';
+import { useState, type ReactNode, type CSSProperties } from 'react';
 import { CONTAINER_CAPACITY } from '../data/types';
 import { Boxes, FlaskConical, IdCard, Tags } from 'lucide-react';
 import {
@@ -155,9 +155,9 @@ function Edit({
 
 function Block({ title, icon, children }: { title: string; icon: ReactNode; children: ReactNode }) {
   return (
-    <section className="card pad pi-block" aria-label={title}>
+    <section className="card pi-block" aria-label={title}>
       <h3 className="pi-title">
-        {icon} {title}
+        <span className="pi-ic">{icon}</span> {title}
       </h3>
       <div className="pi-grid">{children}</div>
     </section>
@@ -207,7 +207,10 @@ export default function ProductInfoView({ product: p }: { product: Product }) {
   const ro = !edit;
   return (
     <div className="pi-view">
-      <div className="pi-head card pad">
+      <div className="pi-head card">
+        <div className={`pi-ring ${todo ? 'warn' : 'ok'}`} style={{ '--pct': `${pct}%` } as CSSProperties} aria-hidden>
+          <span>{pct} %</span>
+        </div>
         <div>
           <div className="pi-label">Fiche produit</div>
           <div className={`pi-complete ${todo ? 'warn' : 'ok'}`}>{todo ? `Fiche complète à ${pct} % — ${todo} champ(s) à compléter` : 'Fiche complète'}</div>
