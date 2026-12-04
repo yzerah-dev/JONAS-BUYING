@@ -6,7 +6,9 @@ import {
   containerCbm,
   containerEta,
   containerEtd,
-  hasDeposit,
+  depositToPay,
+  isCommitted,
+  toSign,
   packDone,
   packLate,
   packTrack,
@@ -81,7 +83,7 @@ export function purchases(s: State, today: ISODate) {
     const t = proformaTotals(s, pf);
     const k = weekStart(pf.etd);
     if (byWeek.has(k)) byWeek.set(k, byWeek.get(k)! + t.amount);
-    if (pf.status !== 'arrive') {
+    if (pf.status !== 'arrive' && isCommitted(pf)) {
       const x = bySupplier.get(pf.supplierId) ?? { eur: 0, cur: 0 };
       bySupplier.set(pf.supplierId, { eur: x.eur + t.amount, cur: x.cur + t.amountCur });
     }
@@ -93,8 +95,8 @@ export function purchases(s: State, today: ISODate) {
       .map(([id, x]) => ({ id, name: byId(s.suppliers, id).shortName, eur: x.eur, cur: x.cur, currency: supplierTerms(s, id).currency }))
       .sort((a, b) => b.eur - a.eur),
     engagedEur: [...bySupplier.values()].reduce((t, x) => t + x.eur, 0),
-    toSign: pfs.filter((p) => p.status === 'a_signer'),
-    deposits: pfs.filter((p) => hasDeposit(p) && !p.depositPaid),
+    toSign: pfs.filter(toSign),
+    deposits: pfs.filter(depositToPay),
   };
 }
 

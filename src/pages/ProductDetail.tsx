@@ -1,4 +1,5 @@
 import { useState, type ReactNode } from 'react';
+import { CONTAINER_CAPACITY } from '../data/types';
 import { Link, useNavigate, useParams, useLocation } from 'react-router-dom';
 import {
   Copy,
@@ -312,9 +313,9 @@ function PriceCard({ p, q }: { p: Product; q: number }) {
         <dt>CBM carton</dt>
         <dd>{dec(p.cbmCarton, 3)} m³</dd>
         <dt>Cartons / 40HC</dt>
-        <dd>{num(Math.floor(69 / p.cbmCarton))}</dd>
+        <dd>{num(Math.floor(CONTAINER_CAPACITY['40HC'] / p.cbmCarton))}</dd>
         <dt>Pièces / 40HC</dt>
-        <dd>{num(Math.floor(69 / p.cbmCarton) * p.pcb)}</dd>
+        <dd>{num(Math.floor(CONTAINER_CAPACITY['40HC'] / p.cbmCarton) * p.pcb)}</dd>
         <dt>CBM total ({num(q)})</dt>
         <dd>{dec(cbmPiece * q, 1)} m³</dd>
       </dl>

@@ -33,6 +33,8 @@ export interface PdfContext {
   products: Product[];
   /** Société JONAS portée sur le tampon */
   company: Company;
+  /** Taux (€ pour 1 unité de chaque devise) : un acompte négocié est stocké en € */
+  fx?: Partial<Record<string, number>>;
 }
 
 /** Proforma « déposée » des données de démo : régénérée depuis la proforma (pas de fichier stocké) */

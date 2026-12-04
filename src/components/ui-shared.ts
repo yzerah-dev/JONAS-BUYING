@@ -1,3 +1,4 @@
+import { CONTAINER_CAPACITY } from '../data/types';
 // Constantes et utilitaires d'interface partagés (sans composant React)
 import type { LucideIcon } from 'lucide-react';
 import { Box, CheckCircle2, Code2, PenLine, Settings, Truck } from 'lucide-react';
@@ -54,6 +55,7 @@ export function onToast(fn: ToastListener) {
 }
 
 /** Volume utile d'un 40HC pour estimer le nombre de containers */
-export const CBM_40HC = 68;
+/** Capacité de référence d'un 40HC (la même partout : Paramètres, équivalent conteneurs, booking, prix de revient) */
+export const CBM_40HC = CONTAINER_CAPACITY['40HC'];
 export const estimateContainers = (cbm: number) => Math.max(1, Math.ceil(cbm / CBM_40HC));
 export const CARRIERS = ['MSC', 'CMA CGM', 'Maersk', 'COSCO', 'Hapag-Lloyd', 'ONE', 'Evergreen'];

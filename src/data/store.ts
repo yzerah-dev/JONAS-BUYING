@@ -1050,6 +1050,16 @@ function isoWeekOf(iso: ISODate) {
 
 /** Proforma avec acompte (0 % : pas d'acompte, donc pas d'échéance d'acompte) */
 export const hasDeposit = (pf: Pick<Proforma, 'depositPct'>) => (pf.depositPct ?? 0) > 0;
+/** Commande envoyée au fournisseur, sans proforma reçue en retour : rien à signer ni à payer */
+export const awaitingSupplier = (pf: Proforma) => !!pf.order && !pf.versions?.length && pf.status === 'a_signer';
+/** Commande engagée : signée (plus « à signer ») et non annulée */
+export const isCommitted = (pf: Proforma) => !pf.cancelled && pf.status !== 'a_signer';
+/** Proforma à signer : reçue (ou version fournisseur en attente), non annulée */
+export const toSign = (pf: Proforma) => !pf.cancelled && (!!pendingVersion(pf) || (pf.status === 'a_signer' && !awaitingSupplier(pf)));
+/** Acompte réellement à régler : acompte prévu, impayé, proforma ni annulée ni en attente du fournisseur */
+export const depositToPay = (pf: Proforma) => hasDeposit(pf) && !pf.depositPaid && !pf.cancelled && !awaitingSupplier(pf);
+/** Échéance de l'acompte : 7 jours après la signature (date de la proforma à défaut) */
+export const depositDue = (pf: Proforma) => addDays(signedVersion(pf)?.signature?.date ?? pf.date, 7);
 /** Jours entre le départ et le paiement du solde */
 export const balanceDaysOf = (s: State, pf: Proforma) => pf.balanceDays ?? supplierTerms(s, pf.supplierId).balanceDays;
 /** Départ réel de la marchandise (dernier conteneur parti), s'il y en a un */
@@ -3852,6 +3862,7 @@ export function productQuantities(s: State, productId: string) {
   let ordered = 0;
   let open = 0; // commandé non encore arrivé
   for (const pf of s.proformas) {
+    if (pf.cancelled) continue;
     for (const l of pf.lines) {
       if (l.productId !== productId) continue;
       ordered += l.qty;
@@ -3864,7 +3875,11 @@ export function productQuantities(s: State, productId: string) {
     for (const a of c.allocations) {
       if (a.productId !== productId) continue;
       if (c.status === 'en_transit') inTransit += a.qty;
-      if (c.status === 'arrive') received += a.qty;
+      // Arrivé : quantité réellement reçue au contrôle de réception (un manquant reste « à recevoir »)
+      if (c.status === 'arrive') {
+        const rl = c.reception?.lines.find((x) => x.productId === productId && x.proformaId === a.proformaId);
+        received += rl ? Math.min(rl.received, a.qty) : a.qty;
+      }
       if (c.status !== 'arrive') {
         const eta = containerEta(c);
         if (!nextArrival || eta < nextArrival) nextArrival = eta;
@@ -3937,6 +3952,7 @@ export interface Payment {
 export function payments(s: State): Payment[] {
   const out: Payment[] = [];
   for (const pf of s.proformas) {
+    if (pf.cancelled || awaitingSupplier(pf)) continue;
     const t = proformaTotals(s, pf);
     const c = t.currency;
     if (hasDeposit(pf))
@@ -3947,7 +3963,7 @@ export function payments(s: State): Payment[] {
         amount: t.deposit,
         currency: c,
         amountCur: t.depositCur,
-        due: addDays(pf.date, 7),
+        due: depositDue(pf),
         paid: pf.depositPaid,
         paidCur: paymentPaid(pf, 'deposit'),
       });

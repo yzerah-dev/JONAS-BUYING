@@ -39,6 +39,7 @@ import {
   packLate,
   packState,
   hasDeposit,
+  depositDue,
   balanceDaysOf,
   realDeparture,
   byId,
@@ -621,10 +622,10 @@ function DetailsTab({ pf, state }: { pf: Proforma; state: State }) {
                 </div>
               )}
             </dd>
-            <dt>Acompte ({pf.depositPct} %)</dt>
+            <dt>Acompte ({t.amountCur ? Math.round((t.depositCur / t.amountCur) * 1000) / 10 : pf.depositPct} %)</dt>
             <dd>
               {hasDeposit(pf) ? (
-                <PayLine pf={pf} kind="deposit" amountCur={t.depositCur} currency={t.currency} paid={pf.depositPaid} due={addDays(pf.date, 7)} />
+                <PayLine pf={pf} kind="deposit" amountCur={t.depositCur} currency={t.currency} paid={pf.depositPaid} due={depositDue(pf)} />
               ) : (
                 <span className="muted">Pas d’acompte : rien à payer à la commande</span>
               )}

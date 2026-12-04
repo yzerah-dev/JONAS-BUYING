@@ -7,6 +7,7 @@ export interface PoContext {
   supplier: Supplier;
   products: Product[];
   company: Company;
+  fx?: Partial<Record<string, number>>;
 }
 
 const NAVY = rgb(0.133, 0.176, 0.29);
@@ -376,7 +377,9 @@ export async function purchaseOrderDoc(pf: Proforma, ctx: PoContext, opts: { pho
     y = H - 98;
   }
   y -= 14;
-  const deposit = pf.depositAmount ?? (total * pf.depositPct) / 100;
+  // Acompte négocié (ex. après expédition partielle) : stocké en €, converti dans la devise de la commande
+  const rate = cur === 'EUR' ? 1 : ctx.fx?.[cur];
+  const deposit = pf.depositAmount !== undefined && rate ? pf.depositAmount / rate : (total * pf.depositPct) / 100;
   const balanceDays = opts.balanceDays ?? pf.balanceDays;
   const condW = 320;
   const conds = [

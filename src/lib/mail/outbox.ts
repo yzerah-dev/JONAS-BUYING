@@ -125,7 +125,7 @@ export async function prepareMail(s: State, ev: MailEvent): Promise<PreparedMail
   const to = mailRecipients(sup);
   const lang = supplierLang(sup);
   const pf: Proforma | undefined = ev.proformaId ? s.proformas.find((p) => p.id === ev.proformaId) : ev.productIds ? proformaOf(s, ev.productIds) : undefined;
-  const ctx = { supplier: sup, products: s.products, company: s.settings.company };
+  const ctx = { supplier: sup, products: s.products, company: s.settings.company, fx: s.settings.fx };
   const files: { filename: string; blob: Blob | null | undefined | Promise<Blob | null | undefined> }[] = [];
   const t = pf ? proformaTotals(s, pf) : undefined;
   const ctnOf = ev.containerId ? s.containers.find((x) => x.id === ev.containerId) : undefined;

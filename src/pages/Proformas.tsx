@@ -1,4 +1,5 @@
 import { useMemo, useState } from 'react';
+import { CONTAINER_CAPACITY } from '../data/types';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { ArrowUpDown, Calendar, Check, CheckCircle2, ChevronDown, ChevronRight, ChevronUp, Factory, LayoutGrid, List, PenLine, Rows3, Search } from 'lucide-react';
 import {
@@ -354,7 +355,7 @@ function Group({
             {items.length} proforma{items.length > 1 ? 's' : ''}
           </span>
           <span>{dec(cbm)} m³</span>
-          <span>≈ {dec(cbm / 69)} containers</span>
+          <span>≈ {dec(cbm / CONTAINER_CAPACITY['40HC'])} containers</span>
           {showMoney && <b>{curSumLabel(amount)}</b>}
         </div>
         <span className="pf-chevron">{open ? <ChevronUp size={24} /> : <ChevronDown size={24} />}</span>

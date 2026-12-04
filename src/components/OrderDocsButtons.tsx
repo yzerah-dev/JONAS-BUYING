@@ -15,7 +15,7 @@ export default function OrderDocsButtons({ pf }: { pf: Proforma }) {
   const [busy, setBusy] = useState('');
   const sup = state.suppliers.find((x) => x.id === pf.supplierId);
   if (!sup) return null;
-  const ctx = { supplier: sup, products: state.products, company: state.settings.company };
+  const ctx = { supplier: sup, products: state.products, company: state.settings.company, fx: state.settings.fx };
   const signed = !!signedVersion(pf);
   const hasPi = !!pf.versions?.length;
   const run = (k: string, f: () => Promise<unknown>) => async () => {

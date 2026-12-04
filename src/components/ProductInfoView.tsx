@@ -1,4 +1,5 @@
 import { useState, type ReactNode } from 'react';
+import { CONTAINER_CAPACITY } from '../data/types';
 import { Boxes, FlaskConical, IdCard, Tags } from 'lucide-react';
 import { brandOf, canEditProduct, currentUser, familleOptions, listValues, sousFamilleOptions, productPatchErrors, purchasePrice, useStore } from '../data/store';
 import { DEV_STAGES, type Brand, type Currency, type Product, type ProductPatch } from '../data/types';
@@ -158,7 +159,7 @@ export default function ProductInfoView({ product: p }: { product: Product }) {
   const pa = purchasePrice(state, p.id);
   const supplier = state.suppliers.find((s) => s.id === p.supplierId);
   const brand = brandOf(state.brands, p.brandId);
-  const perCtn = Math.floor(69 / p.cbmCarton);
+  const perCtn = Math.floor(CONTAINER_CAPACITY['40HC'] / p.cbmCarton);
   const checks = [p.name, p.ref, p.ean, p.supplierRef, p.rayon, p.collection, p.gender, p.material, p.pack.type, p.pack.designer, p.nextAction];
   const todo = checks.filter(missing).length;
   const pct = Math.round(((checks.length - todo) / checks.length) * 100);

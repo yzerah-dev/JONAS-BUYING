@@ -8,7 +8,7 @@ import {
   containerEta,
   containerEtd,
   currentValidator,
-  hasDeposit,
+  depositToPay,
   packDone,
   packLate,
   payments,
@@ -115,7 +115,7 @@ export default function Home() {
     },
     { m: 'conteneurs', to: '/conteneurs', icon: Ship, n: log.delayed.length, text: 'ETA révisée(s)', tone: 'red' },
     { m: 'finance', to: '/finance', icon: Euro, n: pays.filter((p) => !p.paid && p.due < TODAY).length, text: 'échéance(s) en retard', tone: 'red' },
-    { m: 'finance', to: '/finance', icon: FileText, n: state.proformas.filter((p) => hasDeposit(p) && !p.depositPaid).length, text: 'acompte(s) à faire', tone: 'orange' },
+    { m: 'finance', to: '/finance', icon: FileText, n: state.proformas.filter(depositToPay).length, text: 'acompte(s) à faire', tone: 'orange' },
   ];
   const todo = todoAll.filter((x) => x.n > 0 && auth.canSee(x.m));
 

@@ -378,7 +378,7 @@ function OrderBox({ pf, supplierSide, waiting }: { pf: Proforma; supplierSide: b
   const { state } = useStore();
   const { t, fmt } = useT();
   const o = pf.order!;
-  const ctx = () => ({ supplier: byId(state.suppliers, pf.supplierId), products: state.products, company: state.settings.company });
+  const ctx = () => ({ supplier: byId(state.suppliers, pf.supplierId), products: state.products, company: state.settings.company, fx: state.settings.fx });
   const save = async (blob: Blob | undefined, name: string) => {
     if (!blob) return;
     const r = await saveBlob(blob, name);
@@ -477,7 +477,7 @@ export function AskedBanner({ pf }: { pf: Proforma }) {
   const supplierSide = ROLE_DEFS[currentUser(state).role].portal;
   const downloadPo = async () => {
     const name = `${pf.poNumber || pf.id}_bon-de-commande-mis-a-jour.pdf`;
-    const r = await saveBlob(await purchaseOrderPdf(pf, { supplier: byId(state.suppliers, pf.supplierId), products: state.products, company: state.settings.company }), name);
+    const r = await saveBlob(await purchaseOrderPdf(pf, { supplier: byId(state.suppliers, pf.supplierId), products: state.products, company: state.settings.company, fx: state.settings.fx }), name);
     if (r === 'saved' || r === 'zipped') toast(t('pv.downloaded', { file: name }));
   };
   return (

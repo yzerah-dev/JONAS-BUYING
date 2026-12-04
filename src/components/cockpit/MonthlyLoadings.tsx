@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { CONTAINER_CAPACITY } from '../../data/types';
 import { Link } from 'react-router-dom';
 import { PROFORMA_STATUS_LABEL, useStore } from '../../data/store';
 import { loadingsByMonth } from '../../lib/cockpit';
@@ -114,7 +115,7 @@ export default function MonthlyLoadings() {
             <b style={{ textTransform: 'capitalize' }}>{sel.label}</b>
             <span className="pill green">{fmt(sel.total)}</span>
             <span className="small muted">
-              {sel.proformas.length} proforma(s) · {dec(sel.cbm, 1)} m³ · ≈ {dec(sel.cbm / 62, 1)} × 40HC
+              {sel.proformas.length} proforma(s) · {dec(sel.cbm, 1)} m³ · ≈ {dec(sel.cbm / CONTAINER_CAPACITY['40HC'], 1)} × 40HC
             </span>
           </div>
           {!sel.proformas.length && <div className="small muted">Aucun chargement prévu ce mois-ci.</div>}
