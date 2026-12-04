@@ -112,6 +112,8 @@ export interface Pack {
   dieCut: DieCutState;
   artworkVersions: number;
   sentToSupplier: boolean;
+  /** Dernier renvoi du pack au fournisseur (e-mail renvoyé) */
+  resentAt?: string;
   /** Le designer a commencé le pack (date + heure, ISO) */
   startedAt?: string;
   /** Date de début annoncée par le designer */

@@ -232,6 +232,8 @@ export type Action =
   | { type: 'receiveDieCut'; productId: string }
   | { type: 'uploadArtwork'; productId: string }
   | { type: 'forwardPack'; productId: string }
+  /** Renvoie le pack au fournisseur (nouvel e-mail), tant qu'il ne l'a pas validé */
+  | { type: 'resendPack'; productId: string }
   | { type: 'allocate'; containerId: string; proformaId: string; productId: string; qty: number }
   | { type: 'deallocate'; containerId: string; proformaId: string; productId: string }
   | { type: 'deleteContainer'; containerId: string }
@@ -594,6 +596,11 @@ export function isAllowed(s: State, a: Action): boolean {
       const step = VALIDATION_STEPS.find((st) => p.pack.validations[st].state !== 'done');
       if (!step || !canValidateStep(u, step)) return false;
       return step !== 'fournisseur' || u.role === 'pilote' || (p.supplierId === u.supplierId && p.pack.sentToSupplier);
+    }
+    case 'resendPack': {
+      const p = s.products.find((x) => x.id === a.productId);
+      if (!p || isSupplier(u) || isForwarder(u) || !p.pack.sentToSupplier || p.pack.validations.fournisseur.state === 'done') return false;
+      return u.role === 'pilote' || can(u, 'pack.design') || can(u, 'pack.reject');
     }
     case 'validateLegal': {
       const p = s.products.find((x) => x.id === a.productId);
@@ -2233,6 +2240,8 @@ function applyAction(s: State, a: Action): State {
       });
     case 'forwardPack':
       return mapP(s, a.productId, (p) => ({ ...p, pack: { ...p.pack, sentToSupplier: true } }));
+    case 'resendPack':
+      return mapP(s, a.productId, (p) => ({ ...p, pack: { ...p.pack, resentAt: new Date().toISOString() } }));
     case 'allocate': {
       const next = mapC(s, a.containerId, (c) => {
         const existing = c.allocations.find((x) => x.proformaId === a.proformaId && x.productId === a.productId);
@@ -3172,6 +3181,8 @@ function describe(s: State, a: Action): { target?: string; text: string } | null
       return { target: ref(a.productId), text: 'Nouvelle version d’artwork' };
     case 'forwardPack':
       return { target: ref(a.productId), text: 'Pack transmis au fournisseur' };
+    case 'resendPack':
+      return { target: ref(a.productId), text: 'Pack renvoyé au fournisseur' };
     case 'allocate':
       return { target: ctn(a.containerId), text: `${a.qty} pcs ${ref(a.productId)} affectées (${a.proformaId})` };
     case 'deallocate':

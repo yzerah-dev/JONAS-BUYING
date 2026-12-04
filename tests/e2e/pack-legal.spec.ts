@@ -76,3 +76,26 @@ test('partie légale : contrôle IA « à corriger » → seul le forçage est p
   await expect(toast(page)).toContainText('Validation légale forcée');
   await expect(page.getByRole('region', { name: 'Validation du pack' })).toContainText('Validation forcée par Rudy Zerah');
 });
+
+test('pack chez le fournisseur : renvoi en un clic, e-mail préparé et tracé', async ({ page }) => {
+  await resetApp(page);
+  await loginAs(page, 'David');
+  await page.evaluate(() => {
+    const k = Object.keys(localStorage).find((x) => x.startsWith('jonas-buying-state'))!;
+    const s = JSON.parse(localStorage.getItem(k)!);
+    const p = s.products.find((x: { ref: string }) => x.ref === 'JO-N370');
+    p.pack.existing = undefined;
+    p.pack.validations = { direction: { state: 'done', date: '2026-12-02' }, moinard: { state: 'done', date: '2026-12-04', via: 'force', by: 'Rudy Zerah' }, fournisseur: { state: 'pending' } };
+    p.pack.sentToSupplier = true;
+    localStorage.setItem(k, JSON.stringify(s));
+  });
+  await go(page, 'produits/JO-N370');
+  await page.reload();
+  await page.getByRole('button', { name: 'Design & Pack' }).click();
+  await page.getByRole('button', { name: 'Renvoyer le pack au fournisseur' }).click();
+  await expect(toast(page)).toContainText('Pack renvoyé');
+  await expect(page.locator('.mo-card').first()).toContainText('E-mail préparé');
+  const card = page.getByRole('region', { name: 'Validation du pack' });
+  await expect(card).toContainText('Renvoyé le');
+  await expect(card).toContainText('Pack renvoyé au fournisseur');
+});

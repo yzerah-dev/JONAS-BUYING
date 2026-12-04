@@ -13,7 +13,22 @@ const FAMILIES: { id: string; label: string; types: string[] }[] = [
   {
     id: 'pack',
     label: 'Packs',
-    types: ['validatePack', 'rejectPack', 'requestDieCut', 'receiveDieCut', 'uploadArtwork', 'forwardPack', 'startPack', 'planPack', 'addPackFiles', 'removePackFile', 'reassignPack', 'toggleUrgent'],
+    types: [
+      'validatePack',
+      'rejectPack',
+      'requestDieCut',
+      'receiveDieCut',
+      'uploadArtwork',
+      'forwardPack',
+      'resendPack',
+      'validateLegal',
+      'startPack',
+      'planPack',
+      'addPackFiles',
+      'removePackFile',
+      'reassignPack',
+      'toggleUrgent',
+    ],
   },
   { id: 'dev', label: 'Développement', types: ['advanceDev', 'markDeveloped'] },
   {

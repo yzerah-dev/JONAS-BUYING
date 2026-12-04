@@ -71,7 +71,7 @@ export function detectMailEvents(prev: State, next: State): MailEvent[] {
     for (const [supplierId, productIds] of by) out.push({ kind, supplierId, productIds });
   };
   group('diecut', (p, o) => p.pack.dieCut === 'requested' && o.pack.dieCut !== 'requested');
-  group('pack', (p, o) => p.pack.sentToSupplier && !o.pack.sentToSupplier);
+  group('pack', (p, o) => (p.pack.sentToSupplier && !o.pack.sentToSupplier) || (!!p.pack.resentAt && p.pack.resentAt !== o.pack.resentAt));
   // Demandes de prix : un e-mail par fournisseur interrogé
   const prevQ = new Set((prev.quotations ?? []).map((q) => q.id));
   const newRfq = new Map<string, string[]>();

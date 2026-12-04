@@ -1,6 +1,6 @@
 import DesignationsCard from './DesignationsCard';
 import { useState } from 'react';
-import { Check, CheckCircle2, Clock, History, PenLine, RefreshCw, ShieldCheck, ThumbsDown, Upload, Zap } from 'lucide-react';
+import { Check, CheckCircle2, Clock, History, PenLine, RefreshCw, Send, ShieldCheck, ThumbsDown, Upload, Zap } from 'lucide-react';
 import { canPackFiles, canRequestNewPack, currentUser, currentValidatorLabel, packDone, useAuth, useStore } from '../data/store';
 import { VALIDATION_LABELS, VALIDATION_STEPS, type PackFileKind, type Product } from '../data/types';
 import { fdate, fstamp } from '../lib/format';
@@ -41,6 +41,11 @@ function Validations({ p }: { p: Product }) {
   const auth = useAuth();
   const canIa = auth.allowed({ type: 'validateLegal', productId: p.id, via: 'ia' });
   const canForce = auth.allowed({ type: 'validateLegal', productId: p.id, via: 'force' });
+  const canResend = auth.allowed({ type: 'resendPack', productId: p.id });
+  const resend = () => {
+    dispatch({ type: 'resendPack', productId: p.id });
+    toast(`Pack renvoyé à ${state.suppliers.find((x) => x.id === p.supplierId)?.name ?? 'au fournisseur'}`);
+  };
   const legal = (via: 'ia' | 'force') => {
     if (via === 'force' && !window.confirm('Forcer la validation de la partie légale sans l’avis de Moinard ? Le pack part ensuite chez le fournisseur.')) return;
     dispatch({ type: 'validateLegal', productId: p.id, via });
@@ -55,7 +60,12 @@ function Validations({ p }: { p: Product }) {
     .filter(
       (j) =>
         j.target === p.ref &&
-        (j.type === 'validatePack' || j.type === 'validateLegal' || j.type === 'rejectPack' || (j.type === 'addPackFiles' && j.text.startsWith('Pack uploadé')) || j.type === 'requestNewPack'),
+        (j.type === 'validatePack' ||
+          j.type === 'validateLegal' ||
+          j.type === 'resendPack' ||
+          j.type === 'rejectPack' ||
+          (j.type === 'addPackFiles' && j.text.startsWith('Pack uploadé')) ||
+          j.type === 'requestNewPack'),
     )
     .slice(0, 6);
   return (
@@ -102,6 +112,14 @@ function Validations({ p }: { p: Product }) {
                       : 'À valider — c’est son tour'
                     : 'À venir'}
               </span>
+              {s === 'fournisseur' && st === 'pending' && canResend && (
+                <span className="row" style={{ gap: 6, flexWrap: 'wrap', marginTop: 6 }}>
+                  <button type="button" className="btn sm" onClick={resend}>
+                    <Send size={14} /> Renvoyer le pack au fournisseur
+                  </button>
+                  {p.pack.resentAt && <small className="muted">Renvoyé le {fstamp(p.pack.resentAt)}</small>}
+                </span>
+              )}
               {s === 'moinard' && st === 'pending' && (canIa || canForce || auth.can('pack.legal')) && (
                 <span className="pk-legal row" style={{ gap: 6, flexWrap: 'wrap', marginTop: 6 }}>
                   <button
