@@ -465,6 +465,8 @@ export interface AiResearch {
   markings: string[];
   documents: string[];
   warnings: string[];
+  /** Classement proposé, choisi dans l'arborescence Rayon › Famille › Sous-famille des Paramètres */
+  classification?: { rayon: string; famille: string; sousFamille: string };
 }
 
 /** Contrôle du visuel de pack par rapport aux règles d'étiquetage */

@@ -3134,3 +3134,5 @@ span.ct-pick { cursor: default; }
 .air-fig small { color: var(--muted, #6b7280); font-size: 11px; }
 .air-warn { margin-top: 12px; padding: 10px 12px; border-radius: 8px; background: #fdf1df; color: #8a4b08; }
 .air-warn b { display: flex; align-items: center; gap: 6px; margin-bottom: 4px; }
+.air-class { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 8px 10px; border: 1px solid var(--line, #e5e7eb); border-radius: 8px; }
+.air-class small { color: var(--muted, #6b7280); font-size: 11px; }

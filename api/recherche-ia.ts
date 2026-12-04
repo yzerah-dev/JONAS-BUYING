@@ -21,6 +21,7 @@ const Research = z.object({
   markings: z.array(z.string()),
   documents: z.array(z.string()),
   warnings: z.array(z.string()),
+  classification: z.object({ rayon: z.string(), famille: z.string(), sousFamille: z.string() }),
 });
 
 const SYSTEM = `Tu es expert en douane (nomenclature combinée UE, TARIC) et en conformité des produits non alimentaires importés d'Asie et vendus en France.
@@ -33,6 +34,7 @@ JONAS INTERNATIONAL (Paris) est l'importateur. À partir de la photo du produit 
 - "markings" : marquages et mentions d'étiquette obligatoires ou recommandés (importateur, origine, CE, Triman, âge, composition…).
 - "documents" : documents et tests à demander au fournisseur (rapports de test, déclaration de conformité, certificat d'origine…).
 - "warnings" : points d'attention (risque de reclassement, jouet, contrefaçon, antidumping, charge maximale…).
+- "classification" : le classement JONAS du produit, choisi UNIQUEMENT dans la liste « Rayon > Famille > Sous-famille » fournie (copie exacte des libellés) ; sous-famille vide si la famille n'en a pas ; tout vide si rien ne convient.
 Sois concret et prudent : n'invente pas ce qui n'est pas visible ; signale les incertitudes. Réponds en français.`;
 
 export async function POST(request: Request): Promise<Response> {
@@ -40,7 +42,8 @@ export async function POST(request: Request): Promise<Response> {
   const who = await membre(request, 'equipe');
   if (who instanceof Response) return who;
 
-  const body = (await request.json().catch(() => null)) as { product?: Record<string, unknown>; photo?: { data?: unknown; type?: unknown } } | null;
+  const body = (await request.json().catch(() => null)) as { product?: Record<string, unknown>; photo?: { data?: unknown; type?: unknown }; classes?: unknown } | null;
+  const classes = Array.isArray(body?.classes) ? body.classes.slice(0, 600).map((c) => String(c).slice(0, 200)) : [];
   const product = Object.fromEntries(Object.entries(body?.product ?? {}).map(([k, v]) => [k, String(v ?? '').slice(0, 3000)]));
   if (!product.name) return Response.json({ error: 'bad_request' }, { status: 400 });
   const photo =
@@ -59,7 +62,7 @@ export async function POST(request: Request): Promise<Response> {
           content: [
             {
               type: 'text',
-              text: `Fiche produit (JSON) :\n${JSON.stringify(product)}\n${photo ? 'Photo du produit ci-dessous.' : 'Pas de photo : recherche d’après la fiche seule (le signaler dans dutyNote).'}`,
+              text: `Fiche produit (JSON) :\n${JSON.stringify(product)}\nClassement JONAS (Rayon > Famille > Sous-famille) :\n${classes.join('\n') || '(aucun)'}\n${photo ? 'Photo du produit ci-dessous.' : 'Pas de photo : recherche d’après la fiche seule (le signaler dans dutyNote).'}`,
             },
             ...(photo ? [{ type: 'image' as const, source: { type: 'base64' as const, media_type: photo.type as 'image/jpeg' | 'image/png' | 'image/webp' | 'image/gif', data: photo.data } }] : []),
           ],

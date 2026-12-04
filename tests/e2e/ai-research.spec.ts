@@ -14,16 +14,28 @@ const R = {
   markings: ['Nom et adresse de l’importateur', 'Charge maximale'],
   documents: ['Rapport de test EN 581'],
   warnings: ['Vérifier la charge maximale indiquée'],
+  classification: { rayon: 'Jardin', famille: 'Mobilier de jardin', sousFamille: 'Fauteuils relax' },
 };
 
 test('recherche IA : bouton en haut, résultat douane et normes, code NC repris dans le prix de revient', async ({ page }) => {
   await page.addInitScript((r) => {
     (window as unknown as { claude: unknown }).claude = {
-      use: async (name: string) => (name !== 'sample' ? null : { json: async (input: string) => (input.includes('nomenclature combinée') ? { ...r, dutyFr: '2,7' } : null) }),
+      use: async (name: string) =>
+        name !== 'sample'
+          ? null
+          : { json: async (input: string) => (input.includes('nomenclature combinée') && input.includes('Jardin > Mobilier de jardin > Fauteuils relax') ? { ...r, dutyFr: '2,7' } : null) },
     };
   }, R);
   await resetApp(page);
   await loginAs(page, 'David');
+  // Arborescence de classement (Paramètres)
+  await page.evaluate(() => {
+    const k = Object.keys(localStorage).find((x) => x.startsWith('jonas-buying-state'))!;
+    const st = JSON.parse(localStorage.getItem(k)!);
+    st.settings.classTree = { Jardin: { 'Mobilier de jardin': ['Fauteuils relax', 'Tables'] } };
+    localStorage.setItem(k, JSON.stringify(st));
+  });
+  await page.reload();
   await go(page, 'produits/CP-B110');
   await page.getByRole('button', { name: 'Recherche IA' }).click();
   await expect(toast(page)).toContainText('code NC 9401 71 00, droits 2.7 %');
@@ -32,6 +44,11 @@ test('recherche IA : bouton en haut, résultat douane et normes, code NC repris 
   await expect(card).toContainText('EN 581-1/2');
   await expect(card).toContainText('Vérifier la charge maximale');
   await expect(page.getByRole('button', { name: 'Refaire la recherche IA' })).toBeVisible();
+  // Classement proposé dans l'arborescence, appliqué d'un clic
+  await expect(card).toContainText('Jardin › Mobilier de jardin › Fauteuils relax');
+  await card.getByRole('button', { name: 'Appliquer ce classement' }).click();
+  await expect(toast(page)).toContainText('CP-B110 classé');
+  await expect(card).toContainText('déjà appliqué');
   // Prix de revient : code NC et droits complétés
   await expect(page.getByLabel(/Code SH/)).toHaveValue('94017100');
   await expect(page.getByLabel(/Droits de douane/)).toHaveValue('2,7');

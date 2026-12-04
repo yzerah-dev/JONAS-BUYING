@@ -53,8 +53,13 @@ export function AiResearchButton({ p }: { p: Product }) {
 }
 
 export function AiResearchCard({ p }: { p: Product }) {
+  const { dispatch } = useStore();
+  const auth = useAuth();
   const r = p.aiResearch;
   if (!r) return null;
+  const cl = r.classification;
+  const same = !!cl && cl.rayon === p.rayon && cl.famille === (p.famille ?? '') && cl.sousFamille === (p.sousFamille ?? '');
+  const apply = cl && { type: 'updateProducts' as const, items: [{ productId: p.id, patch: { rayon: cl.rayon, famille: cl.famille, sousFamille: cl.sousFamille } }], source: 'fiche' as const };
   const list = (title: string, items: string[]) =>
     items.length > 0 && (
       <>
@@ -97,6 +102,33 @@ export function AiResearchCard({ p }: { p: Product }) {
         </div>
       </div>
       {r.dutyNote && <p className="small muted">{r.dutyNote}</p>}
+      <div className="air-class mt">
+        <small>Classement proposé</small>
+        {cl ? (
+          <>
+            <b>{[cl.rayon, cl.famille, cl.sousFamille].filter(Boolean).join(' › ')}</b>
+            {same ? (
+              <span className="xs green">déjà appliqué</span>
+            ) : (
+              apply &&
+              auth.allowed(apply) && (
+                <button
+                  type="button"
+                  className="btn sm primary"
+                  onClick={() => {
+                    dispatch(apply);
+                    toast(`${p.ref} classé : ${[cl.rayon, cl.famille, cl.sousFamille].filter(Boolean).join(' › ')}`);
+                  }}
+                >
+                  Appliquer ce classement
+                </button>
+              )
+            )}
+          </>
+        ) : (
+          <span className="small muted">Aucun classement de vos rayons ne correspond (complétez l’arborescence dans Paramètres).</span>
+        )}
+      </div>
       <div className="xs muted">Code NC et droits repris dans le prix de revient s’ils n’étaient pas déjà saisis (modifiables).</div>
       {r.norms.length > 0 && (
         <>
