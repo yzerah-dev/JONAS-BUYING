@@ -43,6 +43,16 @@ test('commande : prix, quantité, marque et designer modifiables dans le tableau
   await page.getByRole('button', { name: /Historique/ }).click();
   await expect(page.getByText(/Produit CP-B110 modifié : qté \d+ → 1008 pcs/)).toBeVisible();
 
+  // Commande signée, pas encore partie : quantité toujours modifiable, avec avertissement
+  await go(page, 'proformas/PF-2026-0148');
+  await page.getByRole('button', { name: /^Produits/ }).click();
+  await page.getByRole('button', { name: 'Liste' }).click();
+  await expect(page.getByText(/Commande signée : toute modification/)).toBeVisible();
+  const q2 = page.getByLabel('Quantité JO-J201');
+  await q2.fill('2000');
+  await q2.press('Enter');
+  await expect(toast(page)).toContainText('prévenez le fournisseur');
+
   // Proforma partie : prix et quantités figés
   await go(page, 'proformas/PF-2026-0139');
   await page.getByRole('button', { name: /^Produits/ }).click();

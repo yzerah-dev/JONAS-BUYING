@@ -1,6 +1,6 @@
 // Corps de la commande (onglet Produits) : prix, quantité, marque et designer modifiables directement dans le tableau.
 import { useState } from 'react';
-import { UNASSIGNED, brandOf, roundToCarton, useAuth, useStore } from '../data/store';
+import { UNASSIGNED, brandOf, roundToCarton, signedVersion, useAuth, useStore } from '../data/store';
 import type { Product, Proforma } from '../data/types';
 import { money, num } from '../lib/format';
 import { useDesigners } from '../lib/designers';
@@ -58,7 +58,7 @@ export function PriceCell({ pf, p, price, editable }: { pf: Proforma; p: Product
           const a = { type: 'setProformaLine' as const, id: pf.id, productId: p.id, price: v };
           if (!auth.allowed(a)) return toast('Prix refusé : il doit être positif.');
           dispatch(a);
-          toast(`${p.ref} : prix d’achat ${money(v, cur)}`);
+          toast(`${p.ref} : prix d’achat ${money(v, cur)}${signedVersion(pf) ? ' · commande signée : prévenez le fournisseur' : ''}`);
         }}
       />
       <small>{cur}</small>
@@ -80,7 +80,8 @@ export function QtyCell({ pf, p, qty, editable }: { pf: Proforma; p: Product; qt
         if (!auth.allowed(a)) return toast('Quantité refusée : elle doit être supérieure à 0 (pour retirer le produit, annulez-le).');
         dispatch(a);
         const r = roundToCarton(v, p.pcb);
-        toast(r !== v ? `${p.ref} : ${num(r)} pcs (arrondi au colis de ${p.pcb})` : `${p.ref} : ${num(r)} pcs`);
+        const warn = signedVersion(pf) ? ' · commande signée : prévenez le fournisseur' : '';
+        toast(`${r !== v ? `${p.ref} : ${num(r)} pcs (arrondi au colis de ${p.pcb})` : `${p.ref} : ${num(r)} pcs`}${warn}`);
       }}
     />
   );

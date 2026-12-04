@@ -711,7 +711,7 @@ export function isAllowed(s: State, a: Action): boolean {
       if (a.qty === undefined && a.price === undefined) return false;
       if (a.qty !== undefined && !(Number.isFinite(a.qty) && a.qty > 0)) return false;
       if (a.price !== undefined && !(Number.isFinite(a.price) && a.price >= 0)) return false;
-      return !!pf && canCancelLines(u, pf) && pf.lines.some((l) => l.productId === a.productId);
+      return !!pf && canEditLines(u, pf) && pf.lines.some((l) => l.productId === a.productId);
     }
     case 'addProformaLines': {
       const pf = s.proformas.find((x) => x.id === a.id);
@@ -1341,6 +1341,8 @@ export const canDeleteProforma = (s: State, u: User, pf: Proforma) => can(u, 'pr
 /** Annuler un produit : proforma pas encore signée par JONAS (aucune version signée, quel que soit son statut), pas bookée ni partie, équipe achats */
 export const canCancelLines = (u: User | undefined, pf: Proforma) =>
   !!u && (can(u, 'proforma.edit') || can(u, 'proforma.sign')) && !pf.cancelled && !signedVersion(pf) && ['a_signer', 'en_dev', 'en_production'].includes(pf.status) && !pf.split && !pf.booking;
+/** Modifier prix / quantités de la commande : équipe achats, même après signature, tant que la marchandise n'est pas partie */
+export const canEditLines = (u: User | undefined, pf: Proforma) => !!u && (can(u, 'proforma.edit') || can(u, 'proforma.sign')) && !pf.cancelled && !shipped(pf) && !pf.split;
 /** Pourquoi on ne peut pas annuler / supprimer (message affiché) */
 export const cancelBlock = (s: State, pf: Proforma) =>
   shipped(pf) ? 'Marchandise partie : la proforma ne peut plus être annulée.' : inSplit(s, pf) ? 'Expédition partielle en cours : gérez-la depuis l’onglet Expéditions.' : '';
@@ -1727,8 +1729,11 @@ function applyAction(s: State, a: Action): State {
       const what = [qty !== line0.qty ? `qté ${line0.qty} → ${qty} pcs` : '', price !== line0.price ? `PA ${line0.price} → ${price} ${pf0.currency ?? ''}`.trim() : ''].filter(Boolean).join(', ');
       return mapPF({ ...s, containers }, a.id, (pf) => ({
         ...pf,
-        lines: pf.lines.map((l) => (l.productId === a.productId ? { ...l, qty, price } : l)),
-        history: [...pf.history, hist(me, `Produit ${ref} modifié : ${what}`)],
+        // CBM déclaré de la ligne : suit la quantité
+        lines: pf.lines.map((l) => (l.productId === a.productId ? { ...l, qty, price, ...(l.cbm ? { cbm: Math.round(((l.cbm * qty) / line0.qty) * 100) / 100 } : {}) } : l)),
+        // Acompte pas encore payé : recalculé au % sur le nouveau montant (un montant négocié ne vaut plus)
+        ...(pf.depositPaid ? {} : { depositAmount: undefined }),
+        history: [...pf.history, hist(me, `Produit ${ref} modifié : ${what}${signedVersion(pf) ? ' (après signature : à confirmer avec le fournisseur)' : ''}`)],
       }));
     }
     case 'addProformaLines': {

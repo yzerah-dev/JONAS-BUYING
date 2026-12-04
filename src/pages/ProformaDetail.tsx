@@ -61,6 +61,7 @@ import {
   canEditProduct,
   currentUser,
   signedVersion,
+  canEditLines,
 } from '../data/store';
 import type { Container, Product, Proforma, ProformaStatus } from '../data/types';
 import { ProductPic, ContainerStatusPill, PackPill, Pill, ProductThumb, ProformaStatusPill, Progress, Ring, Seg, SupplierLogo, Tabs } from '../components/ui';
@@ -405,13 +406,11 @@ function ProductsTab({ pf, state, mode }: { pf: Proforma; state: State; mode: 'g
         <CancelledLines pf={pf} />
       </>
     );
-  // Équipe achats : pourquoi prix et quantités ne sont plus modifiables
-  const frozen = !cancellable && !pf.cancelled && (canAssign || canDup) && (
-    <div className="small muted mb">
-      {signedVersion(pf)
-        ? 'Proforma signée : prix et quantités figés (le document signé fait foi). Marque et designer restent modifiables.'
-        : 'Marchandise bookée ou partie : prix et quantités figés.'}
-    </div>
+  // Prix et quantités : modifiables jusqu'au départ de la marchandise
+  const editable = canEditLines(currentUser(state), pf);
+  const frozen = !editable && !pf.cancelled && (canAssign || canDup) && <div className="small muted mb">Marchandise partie ou expédition partielle en cours : prix et quantités figés.</div>;
+  const afterSign = editable && !!signedVersion(pf) && (
+    <div className="small muted mb">Commande signée : toute modification de prix ou de quantité est notée dans l’historique, à confirmer avec le fournisseur (nouvelle proforma).</div>
   );
   if (mode === 'liste')
     return (
@@ -419,6 +418,7 @@ function ProductsTab({ pf, state, mode }: { pf: Proforma; state: State; mode: 'g
         {bar}
         {bulk}
         {frozen}
+        {afterSign}
         <div className="card tbl-wrap">
           <table className="tbl">
             <thead>
@@ -465,11 +465,11 @@ function ProductsTab({ pf, state, mode }: { pf: Proforma; state: State; mode: 'g
                       <BrandCell p={p} />
                     </td>
                     <td className="num">
-                      <PriceCell pf={pf} p={p} price={l.price} editable={cancellable} />
+                      <PriceCell pf={pf} p={p} price={l.price} editable={editable} />
                     </td>
                     <td className="num">{p.pcb}</td>
                     <td className="num">
-                      <QtyCell pf={pf} p={p} qty={l.qty} editable={cancellable} />
+                      <QtyCell pf={pf} p={p} qty={l.qty} editable={editable} />
                     </td>
                     <td className="num">{dec(p.cbmCarton, 3)}</td>
                     <td className="num bold">{dec(lineCbm(p, l.qty), 2)} m³</td>
