@@ -206,6 +206,58 @@ export function DriveSettingsCard() {
         </button>
       </div>
       {!!v.trim() && !valid && <small className="red">L’identifiant se termine par « .apps.googleusercontent.com »</small>}
+      <MailViaRow />
     </section>
+  );
+}
+
+/** Paramètres : envoi des e-mails fournisseurs par Gmail (boîte de chacun) ou par Resend (serveur) */
+function MailViaRow() {
+  const { state, dispatch } = useStore();
+  const via = state.settings.mailVia ?? (state.settings.driveClientId ? 'gmail' : 'resend');
+  const clientId = state.settings.driveClientId;
+  return (
+    <div className="mt" style={{ display: 'grid', gap: 8 }}>
+      <label className="row" style={{ gap: 8 }}>
+        <b className="small">Envoi des e-mails fournisseurs</b>
+        <select
+          className="input"
+          style={{ width: 'auto' }}
+          aria-label="Envoi des e-mails fournisseurs"
+          value={via}
+          onChange={(e) => {
+            dispatch({ type: 'setMailVia', via: e.target.value as 'gmail' | 'resend' });
+            toast(e.target.value === 'gmail' ? 'E-mails envoyés par Gmail' : 'E-mails envoyés par Resend');
+          }}
+        >
+          <option value="gmail">Gmail (boîte de la personne qui agit)</option>
+          <option value="resend">Resend (adresse unique, serveur)</option>
+        </select>
+      </label>
+      {via === 'gmail' && (
+        <div className="row small" style={{ gap: 8, flexWrap: 'wrap' }}>
+          <span className="muted grow">
+            Chaque e-mail part de votre Gmail. Activez « Gmail API » dans le même projet Google Cloud. Autorisez une fois par session : les envois partent ensuite seuls pendant une heure (sinon un
+            clic « Envoyer avec Gmail » sur la carte de l’e-mail).
+          </span>
+          <button
+            type="button"
+            className="btn sm"
+            disabled={!clientId}
+            onClick={async () => {
+              try {
+                const { gmailAuthorize } = await import('../lib/mail/gmail');
+                await gmailAuthorize(clientId!);
+                toast('Gmail autorisé : les e-mails partiront automatiquement pendant une heure');
+              } catch {
+                toast('Autorisation Gmail refusée ou impossible');
+              }
+            }}
+          >
+            Autoriser l’envoi Gmail
+          </button>
+        </div>
+      )}
+    </div>
   );
 }

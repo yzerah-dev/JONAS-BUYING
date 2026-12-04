@@ -713,6 +713,8 @@ export interface Settings {
   landed?: LandedSettings;
   /** Arborescence de classification : rayon → familles → sous-familles */
   classTree?: ClassTree;
+  /** Envoi des e-mails fournisseurs : Gmail (boîte de la personne qui agit) ou Resend (serveur) */
+  mailVia?: 'gmail' | 'resend';
   /** Google Drive : identifiant client OAuth (public) pour « Rechercher les docs existants » */
   driveClientId?: string;
 }

@@ -24,12 +24,12 @@ const API = 'https://www.googleapis.com/drive/v3';
 export const DRIVE_MAX = 60 * 1024 * 1024;
 
 type TokenClient = { requestAccessToken: (o?: { prompt?: string }) => void };
-type Gis = { accounts: { oauth2: { initTokenClient: (c: { client_id: string; scope: string; callback: (r: { access_token?: string; error?: string }) => void }) => TokenClient } } };
+export type Gis = { accounts: { oauth2: { initTokenClient: (c: { client_id: string; scope: string; callback: (r: { access_token?: string; error?: string }) => void }) => TokenClient } } };
 
 let token: { value: string; until: number } | null = null;
 let gisLoading: Promise<Gis> | null = null;
 
-function loadGis(): Promise<Gis> {
+export function loadGis(): Promise<Gis> {
   const w = window as unknown as { google?: Gis };
   if (w.google?.accounts?.oauth2) return Promise.resolve(w.google);
   gisLoading ??= new Promise((resolve, reject) => {

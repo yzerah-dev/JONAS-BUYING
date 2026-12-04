@@ -95,7 +95,8 @@ export interface PreparedMail {
   subject: string;
   html: string;
   attachments: { filename: string; blob: Blob }[];
-  status: 'sending' | 'sent' | 'demo' | 'failed' | 'no_contact';
+  /** gmail : en attente d'un clic « Envoyer avec Gmail » (autorisation Google) */
+  status: 'sending' | 'sent' | 'demo' | 'failed' | 'no_contact' | 'gmail';
   error?: string;
 }
 
@@ -330,11 +331,50 @@ async function deliver(s: State, ev: MailEvent, opts: { remote: boolean; log: Lo
     opts.log({ supplierId: m.supplier.id, proformaId: pfId, subject: m.subject, to: m.to.map((x) => x.email), ok: true, demo: true });
     return;
   }
+  const done = (r: { ok: boolean; error?: string }) => {
+    upsert({ ...m, status: r.ok ? 'sent' : 'failed', error: r.error });
+    opts.log({ supplierId: m.supplier.id, proformaId: pfId, subject: m.subject, to: m.to.map((x) => x.email), ok: r.ok });
+  };
+  // Gmail : depuis la boîte de la personne qui agit (autorisation Google valable ~1 h, sinon un clic sur la carte)
+  if (mailVia(s) === 'gmail') {
+    const clientId = s.settings.driveClientId;
+    if (!clientId) return done({ ok: false, error: 'Google pas connecté : identifiant client à saisir dans Paramètres' });
+    const { gmailReady, gmailAuthorize, sendViaGmail } = await import('./gmail');
+    if (typeof window !== 'undefined') void import('../drive').then((d) => d.loadGis()).catch(() => undefined);
+    if (!gmailReady()) {
+      pendingGmail.set(m.id, { m, clientId, done });
+      upsert({ ...m, status: 'gmail' });
+      return;
+    }
+    upsert(m);
+    return done(await sendViaGmail(await gmailAuthorize(clientId), m).catch((e: Error) => ({ ok: false, error: e.message })));
+  }
   upsert(m);
   const me = currentUser(s);
-  const r = await send(m, me?.email);
-  upsert({ ...m, status: r.ok ? 'sent' : 'failed', error: r.error });
-  opts.log({ supplierId: m.supplier.id, proformaId: pfId, subject: m.subject, to: m.to.map((x) => x.email), ok: r.ok });
+  done(await send(m, me?.email));
+}
+
+/** Mode d'envoi : Gmail si choisi (ou par défaut quand Google est connecté), sinon Resend (serveur) */
+export const mailVia = (s: State) => s.settings.mailVia ?? (s.settings.driveClientId ? 'gmail' : 'resend');
+
+/** E-mails en attente d'un clic « Envoyer avec Gmail » */
+const pendingGmail = new Map<string, { m: PreparedMail; clientId: string; done: (r: { ok: boolean; error?: string }) => void }>();
+
+/** Clic « Envoyer avec Gmail » : autorisation Google (fenêtre la première fois), puis envoi de tous les e-mails en attente */
+export async function sendPendingWithGmail(): Promise<number> {
+  const list = [...pendingGmail.values()];
+  if (!list.length) return 0;
+  const { gmailAuthorize, sendViaGmail } = await import('./gmail');
+  const tok = await gmailAuthorize(list[0].clientId);
+  let n = 0;
+  for (const p of list) {
+    pendingGmail.delete(p.m.id);
+    upsert({ ...p.m, status: 'sending' });
+    const r = await sendViaGmail(tok, p.m).catch((e: Error) => ({ ok: false, error: e.message }));
+    p.done(r);
+    if (r.ok) n++;
+  }
+  return n;
 }
 
 /** À appeler après chaque action locale (état avant / après) : prépare puis envoie (ou démo) les e-mails */

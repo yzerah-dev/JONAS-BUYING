@@ -287,6 +287,7 @@ export type Action =
   | { type: 'setDefaultCapacity'; capacity: number }
   | { type: 'setCompany'; company: Company }
   | { type: 'setDriveClientId'; clientId: string }
+  | { type: 'setMailVia'; via: 'gmail' | 'resend' }
   | { type: 'setFx'; currency: 'USD' | 'CNY'; rate: number }
   | { type: 'setProformaCurrency'; id: string; currency: 'EUR' | 'USD' | 'CNY' }
   | { type: 'setForwarder'; containerId: string; forwarder: Forwarder }
@@ -499,6 +500,7 @@ const ACTION_PERM: Partial<Record<Action['type'], Perm>> = {
   setFx: 'finance.pay',
   setCompany: 'proforma.sign',
   setDriveClientId: 'users.manage',
+  setMailVia: 'users.manage',
   setProformaCurrency: 'proforma.edit',
   setForwarder: 'logistics.plan',
   remindBooking: 'logistics.booking',
@@ -2404,6 +2406,8 @@ function applyAction(s: State, a: Action): State {
       return { ...s, settings: { ...s.settings, fx: { ...s.settings.fx, [a.currency]: a.rate } } };
     case 'setCompany':
       return { ...s, settings: { ...s.settings, company: a.company } };
+    case 'setMailVia':
+      return { ...s, settings: { ...s.settings, mailVia: a.via } };
     case 'setDriveClientId':
       return { ...s, settings: { ...s.settings, driveClientId: a.clientId.trim() || undefined } };
     case 'setProformaCurrency':
@@ -3026,6 +3030,8 @@ function describe(s: State, a: Action): { target?: string; text: string } | null
       return { text: a.sousFamille ? `Sous-famille « ${a.sousFamille} » ajoutée : ${a.rayon} › ${a.famille}` : `Famille « ${a.famille} » ajoutée au rayon ${a.rayon}` };
     case 'removeClassNode':
       return { text: a.sousFamille ? `Sous-famille « ${a.sousFamille} » retirée : ${a.rayon} › ${a.famille}` : `Famille « ${a.famille} » retirée du rayon ${a.rayon}` };
+    case 'setMailVia':
+      return { text: a.via === 'gmail' ? 'E-mails fournisseurs envoyés par Gmail' : 'E-mails fournisseurs envoyés par Resend' };
     case 'setDriveClientId':
       return { text: a.clientId.trim() ? 'Google Drive connecté (identifiant client enregistré)' : 'Google Drive déconnecté' };
     case 'setCompany':

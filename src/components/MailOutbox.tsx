@@ -2,7 +2,8 @@ import { useEffect, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { Link } from 'react-router-dom';
 import { AlertTriangle, CheckCircle2, Eye, Loader2, Mail, Paperclip, X } from 'lucide-react';
-import { dismissMail, subscribeOutbox, type PreparedMail } from '../lib/mail/outbox';
+import { dismissMail, sendPendingWithGmail, subscribeOutbox, type PreparedMail } from '../lib/mail/outbox';
+import { toast } from './ui-shared';
 import { fsize, saveBlob } from '../lib/files';
 
 const STATUS: Record<PreparedMail['status'], string> = {
@@ -11,6 +12,7 @@ const STATUS: Record<PreparedMail['status'], string> = {
   demo: 'E-mail préparé (démo : non envoyé)',
   failed: 'E-mail non envoyé',
   no_contact: 'Pas d’adresse e-mail',
+  gmail: 'E-mail prêt : à envoyer avec Gmail',
 };
 
 /** E-mails automatiques aux fournisseurs : état de l'envoi en bas de l'écran, aperçu de l'e-mail */
@@ -66,6 +68,21 @@ export default function MailOutbox() {
                   )}
                 </small>
               </span>
+              {m.status === 'gmail' && (
+                <button
+                  type="button"
+                  className="btn sm primary"
+                  onClick={() =>
+                    // Clic : Google ouvre sa fenêtre d'autorisation (la première fois), puis tous les e-mails en attente partent
+                    sendPendingWithGmail().then(
+                      (n) => n && toast(`${n} e-mail(s) envoyé(s) depuis votre Gmail`),
+                      () => toast('Autorisation Gmail refusée ou impossible : réessayez'),
+                    )
+                  }
+                >
+                  <Mail size={14} /> Envoyer avec Gmail
+                </button>
+              )}
               {m.status !== 'no_contact' && (
                 <button type="button" className="btn sm" onClick={() => setView(m)} aria-label={`Voir l’e-mail : ${m.subject}`}>
                   <Eye size={14} /> Voir
