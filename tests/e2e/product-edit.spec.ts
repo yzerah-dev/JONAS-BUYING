@@ -304,3 +304,55 @@ test('Classement : codification (type réappro X3) choisie dans la liste', async
   await page.reload();
   await expect(page.locator('#pi-reappro')).toHaveValue('DW');
 });
+
+test('Achat & conditionnement : dimensions carton L × l × H, CBM recalculé, poids brut', async ({ page }) => {
+  await resetApp(page);
+  await loginAs(page, 'David');
+  await go(page, 'produits/CP-T001');
+  await page.locator('#pi-cartonL').fill('60');
+  await page.locator('#pi-cartonL').press('Enter');
+  await page.locator('#pi-cartonW').fill('40');
+  await page.locator('#pi-cartonW').press('Enter');
+  await page.locator('#pi-cartonH').fill('50');
+  await page.locator('#pi-cartonH').press('Enter');
+  await expect(toast(page)).toContainText('Hauteur carton');
+  await expect(page.locator('#pi-cbm')).toHaveValue('0.12');
+  await expect(page.getByRole('region', { name: 'Achat & conditionnement' })).toContainText('= 0,120 m³');
+  await page.locator('#pi-cartonKg').fill('12,5');
+  await page.locator('#pi-cartonKg').press('Enter');
+  // Poids net carton ↔ poids net produit (PCB du produit)
+  const pcb = Number(await page.locator('#pi-pcb').inputValue());
+  await page.locator('#pi-netCarton').fill(String(pcb * 0.25));
+  await page.locator('#pi-netCarton').press('Enter');
+  await expect(toast(page)).toContainText('Poids net carton');
+  await expect(page.locator('#pi-weight')).toHaveValue('0.25');
+  await page.locator('#pi-cartonKg').fill('1');
+  await page.locator('#pi-cartonKg').press('Enter');
+  await expect(page.getByRole('region', { name: 'Achat & conditionnement' })).toContainText('poids brut (1,00 kg) est inférieur');
+  await page.locator('#pi-cartonKg').fill('12,5');
+  await page.locator('#pi-cartonKg').press('Enter');
+  await page.reload();
+  await expect(page.locator('#pi-cartonL')).toHaveValue('60');
+  await expect(page.locator('#pi-cartonKg')).toHaveValue('12.5');
+});
+
+test('Identification : couleur, n° Pantone et teinte', async ({ page }) => {
+  await resetApp(page);
+  await loginAs(page, 'David');
+  await go(page, 'produits/CP-T001');
+  await page.locator('#pi-color').fill('Rouge vif');
+  await page.locator('#pi-color').press('Enter');
+  await expect(toast(page)).toContainText('Couleur');
+  await page.locator('#pi-pantone').fill('pms 186 c');
+  await page.locator('#pi-pantone').press('Enter');
+  await expect(toast(page)).toContainText('N° Pantone');
+  await page.getByLabel('Teinte').evaluate((el: HTMLInputElement) => {
+    el.value = '#c8102e';
+    el.dispatchEvent(new Event('change', { bubbles: true }));
+  });
+  await expect(toast(page)).toContainText('Teinte');
+  await page.reload();
+  await expect(page.locator('#pi-color')).toHaveValue('Rouge vif');
+  await expect(page.locator('#pi-pantone')).toHaveValue('PMS 186 C');
+  await expect(page.getByLabel('Teinte')).toHaveValue('#c8102e');
+});

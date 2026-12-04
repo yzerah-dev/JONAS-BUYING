@@ -189,6 +189,16 @@ export interface ProductPatch {
   pcb?: number;
   weight?: number;
   cbmCarton?: number;
+  /** Dimensions extérieures du carton (cm) : longueur × largeur × hauteur */
+  cartonL?: number;
+  cartonW?: number;
+  cartonH?: number;
+  /** Poids brut du carton (kg) */
+  cartonKg?: number;
+  /** Couleur du produit (nom), n° Pantone (ex. PMS 186 C) et teinte affichée (#rrggbb) */
+  color?: string;
+  pantone?: string;
+  colorHex?: string;
   description?: { en?: string; fr?: string };
 }
 
@@ -237,6 +247,15 @@ export interface Product {
   pa: number; // prix d'achat unitaire €
   pcb: number; // pièces par carton
   cbmCarton: number; // m³ par carton
+  /** Dimensions extérieures du carton (cm) et poids brut (kg) ; le CBM carton en découle */
+  cartonL?: number;
+  cartonW?: number;
+  cartonH?: number;
+  cartonKg?: number;
+  /** Couleur du produit (nom), n° Pantone (ex. PMS 186 C) et teinte affichée (#rrggbb) */
+  color?: string;
+  pantone?: string;
+  colorHex?: string;
   weight: number; // kg / pièce
   /** Développé : calculé (pack validé par les 3 + proforma signée, ou étape ≥ Lancement) ou forcé à la main */
   developed: boolean;

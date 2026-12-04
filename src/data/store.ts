@@ -2865,6 +2865,9 @@ function applyAction(s: State, a: Action): State {
           };
         if (patch.sizes !== undefined) next.sizes = patch.sizes.trim() || undefined;
         if (patch.reappro !== undefined) next.reappro = patch.reappro.trim().toUpperCase() || undefined;
+        if (patch.color !== undefined) next.color = patch.color.trim() || undefined;
+        if (patch.pantone !== undefined) next.pantone = patch.pantone.trim().toUpperCase() || undefined;
+        if (patch.colorHex !== undefined) next.colorHex = patch.colorHex || undefined;
         // Familles et sous-familles rattachées à leur rayon (arborescence de la fiche)
         if (next.rayon && next.famille && (patch.rayon !== undefined || patch.famille !== undefined || patch.sousFamille !== undefined))
           classTree = treeAdd(classTree, next.rayon, next.famille, next.sousFamille);
@@ -3883,8 +3886,15 @@ export const PATCH_LABELS: Record<keyof ProductPatch, string> = {
   nextAction: 'Prochaine action',
   targetQty: 'Quantité cible',
   pcb: 'PCB',
-  weight: 'Poids unitaire',
+  weight: 'Poids net produit',
   cbmCarton: 'CBM carton',
+  cartonL: 'Longueur carton',
+  cartonW: 'Largeur carton',
+  cartonH: 'Hauteur carton',
+  cartonKg: 'Poids brut carton',
+  color: 'Couleur',
+  pantone: 'N° Pantone',
+  colorHex: 'Teinte',
   description: 'Description',
 };
 
@@ -3927,6 +3937,8 @@ export function productPatchErrors(s: State, items: { productId: string; patch: 
     if (patch.pcb !== undefined && !(Number.isInteger(patch.pcb) && patch.pcb > 0)) errs.push(`${tag} : PCB invalide`);
     if (patch.cbmCarton !== undefined && !(patch.cbmCarton > 0)) errs.push(`${tag} : CBM carton invalide`);
     if (patch.weight !== undefined && !(patch.weight >= 0)) errs.push(`${tag} : poids invalide`);
+    if (patch.colorHex && !/^#[0-9a-f]{6}$/i.test(patch.colorHex)) errs.push(`${tag} : teinte invalide`);
+    for (const d of [patch.cartonL, patch.cartonW, patch.cartonH, patch.cartonKg]) if (d !== undefined && !(d > 0 && d < 10000)) errs.push(`${tag} : dimension / poids du carton invalide`);
     if (patch.designer !== undefined && !s.users.some((x) => x.role === 'designer' && x.designerName === patch.designer)) errs.push(`${tag} : designer inconnu`);
     for (const d of [patch.artworkDeadline, patch.devDeadline]) if (d !== undefined && !/^\d{4}-\d{2}-\d{2}$/.test(d)) errs.push(`${tag} : date invalide`);
     if (patch.devStage !== undefined && !(Number.isInteger(patch.devStage) && patch.devStage >= 0 && patch.devStage < DEV_STAGES.length)) errs.push(`${tag} : étape de développement invalide`);

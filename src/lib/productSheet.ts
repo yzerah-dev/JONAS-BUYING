@@ -41,14 +41,20 @@ const COLS = [
   { key: 'saison', label: 'Saison', aliases: ['saison', 'season', 'evenement', 'événement'] },
   { key: 'gamme', label: 'Gamme', aliases: ['gamme', 'segment', 'range'] },
   { key: 'reappro', label: 'Codification (type réappro X3)', aliases: ['codification', 'type reappro', 'type reappro x3', 'type réappro x3', 'reappro'] },
+  { key: 'color', label: 'Couleur', aliases: ['couleur', 'color', 'colour', 'coloris'] },
+  { key: 'pantone', label: 'N° Pantone', aliases: ['pantone', 'n pantone', 'no pantone', 'numero pantone', 'pms'] },
   { key: 'gender', label: 'Genre', aliases: ['genre'] },
   { key: 'material', label: 'Matière', aliases: ['matiere', 'material'] },
   { key: 'sizes', label: 'Tailles', aliases: ['tailles', 'taille', 'sizes'] },
   { key: 'pa', label: 'PA', aliases: ['pa', 'pa unitaire', 'prix achat', 'prix d achat', 'unit price'] },
   { key: 'currency', label: 'Devise', aliases: ['devise', 'currency'] },
   { key: 'pcb', label: 'PCB', aliases: ['pcb', 'colisage', 'pcs carton'] },
-  { key: 'weight', label: 'Poids unitaire (kg)', aliases: ['poids', 'poids unitaire', 'poids unitaire kg', 'weight'] },
+  { key: 'weight', label: 'Poids net produit (kg)', aliases: ['poids net produit', 'poids net', 'net weight', 'poids', 'poids unitaire', 'poids unitaire kg', 'weight'] },
   { key: 'cbmCarton', label: 'CBM carton', aliases: ['cbm carton', 'cbm', 'm3 carton', 'volume carton'] },
+  { key: 'cartonL', label: 'Longueur carton (cm)', aliases: ['longueur carton', 'longueur carton cm', 'carton l', 'length'] },
+  { key: 'cartonW', label: 'Largeur carton (cm)', aliases: ['largeur carton', 'largeur carton cm', 'width'] },
+  { key: 'cartonH', label: 'Hauteur carton (cm)', aliases: ['hauteur carton', 'hauteur carton cm', 'height'] },
+  { key: 'cartonKg', label: 'Poids brut carton (kg)', aliases: ['poids brut carton', 'poids carton', 'gross weight'] },
   { key: 'packType', label: 'Type de pack', aliases: ['type de pack', 'pack', 'emballage', 'packing'] },
   { key: 'designer', label: 'Designer', aliases: ['designer'] },
   { key: 'targetQty', label: 'Quantité cible', aliases: ['quantite cible', 'qte cible', 'target qty'] },
@@ -89,6 +95,8 @@ export async function exportProducts(products: Product[], s: State, pa: (id: str
       saison: p.saison ?? '',
       gamme: p.gamme ?? '',
       reappro: p.reappro ?? '',
+      color: p.color ?? '',
+      pantone: p.pantone ?? '',
       gender: p.gender,
       material: p.material,
       sizes: p.sizes ?? '',
@@ -97,6 +105,10 @@ export async function exportProducts(products: Product[], s: State, pa: (id: str
       pcb: p.pcb,
       weight: p.weight,
       cbmCarton: p.cbmCarton,
+      cartonL: p.cartonL ?? '',
+      cartonW: p.cartonW ?? '',
+      cartonH: p.cartonH ?? '',
+      cartonKg: p.cartonKg ?? '',
       packType: p.pack.type,
       designer: p.pack.designer,
       targetQty: p.targetQty,
@@ -224,6 +236,10 @@ export async function readProductSheet(file: Blob, s: State, pa: (id: string) =>
       if (!(price >= 0)) out.problems.push(`${line} (${p.ref}) : PA « ${paCell} » illisible`);
       else if (price !== Math.round(cur.price * 10000) / 10000 || currency !== cur.currency) patch.paSupplier = { price, currency };
     }
+    const color = cellText(get('color'));
+    if (color && color !== (p.color ?? '')) patch.color = color;
+    const pantone = cellText(get('pantone')).toUpperCase();
+    if (pantone && pantone !== (p.pantone ?? '')) patch.pantone = pantone;
     const packType = cellText(get('packType'));
     if (packType && packType !== p.pack.type) patch.packType = packType;
     const designer = cellText(get('designer'));
@@ -240,11 +256,12 @@ export async function readProductSheet(file: Blob, s: State, pa: (id: string) =>
       if (!Number.isFinite(n)) out.problems.push(`${line} (${p.ref}) : quantité cible « ${tq} » illisible`);
       else if (n !== p.targetQty) patch.targetQty = Math.round(n);
     }
-    for (const k of ['pcb', 'weight', 'cbmCarton'] as const) {
+    for (const k of ['pcb', 'weight', 'cbmCarton', 'cartonL', 'cartonW', 'cartonH', 'cartonKg'] as const) {
       const v = cellText(get(k));
       if (!v) continue;
       const n = toNum(v);
-      if (!Number.isFinite(n)) out.problems.push(`${line} (${p.ref}) : ${k === 'pcb' ? 'PCB' : k === 'weight' ? 'poids' : 'CBM carton'} « ${v} » illisible`);
+      const what = { pcb: 'PCB', weight: 'poids', cbmCarton: 'CBM carton', cartonL: 'longueur carton', cartonW: 'largeur carton', cartonH: 'hauteur carton', cartonKg: 'poids brut carton' }[k];
+      if (!Number.isFinite(n)) out.problems.push(`${line} (${p.ref}) : ${what} « ${v} » illisible`);
       else if (n !== p[k]) patch[k] = n;
     }
     const fr = cellText(get('descFr'));

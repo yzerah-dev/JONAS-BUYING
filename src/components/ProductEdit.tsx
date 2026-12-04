@@ -286,7 +286,7 @@ export default function ProductEdit({ product: p }: { product: Product }) {
                 {list('currency', 'Devise', ['EUR', 'USD', 'CNY'], { allowNew: false })}
               </div>
               {input('pcb', 'PCB (pièces / carton)', { type: 'num' })}
-              {input('weight', 'Poids unitaire (kg)', { type: 'num' })}
+              {input('weight', 'Poids net produit (kg)', { type: 'num' })}
               {input('cbmCarton', 'CBM carton (m³)', { type: 'num' })}
 
               <h3 className="bk-wide pe-section">Développement & pack</h3>

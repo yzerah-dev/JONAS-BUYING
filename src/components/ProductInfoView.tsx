@@ -1,4 +1,4 @@
-import { useState, type ReactNode, type CSSProperties } from 'react';
+import { useEffect, useRef, useState, type ReactNode, type CSSProperties } from 'react';
 import { CONTAINER_CAPACITY, REAPPRO_TYPES, reapproLabel } from '../data/types';
 import { Boxes, FlaskConical, IdCard, Tags } from 'lucide-react';
 import {
@@ -153,6 +153,23 @@ function Edit({
   );
 }
 
+/** Sélecteur de teinte : enregistré quand le nuancier se ferme (événement « change » natif) */
+function ColorPick({ value, onPick }: { value: string; onPick: (v: string) => void }) {
+  const ref = useRef<HTMLInputElement>(null);
+  const cb = useRef(onPick);
+  useEffect(() => {
+    cb.current = onPick;
+  });
+  useEffect(() => {
+    const el = ref.current;
+    if (!el) return;
+    const h = () => cb.current(el.value);
+    el.addEventListener('change', h);
+    return () => el.removeEventListener('change', h);
+  }, []);
+  return <input ref={ref} type="color" aria-label="Teinte" defaultValue={value} key={value} />;
+}
+
 function Block({ title, icon, children }: { title: string; icon: ReactNode; children: ReactNode }) {
   return (
     <section className="card pi-block" aria-label={title}>
@@ -195,6 +212,27 @@ export default function ProductInfoView({ product: p }: { product: Product }) {
     (k: 'univers' | 'rayon' | 'famille' | 'sousFamille' | 'sousSousFamille' | 'collection' | 'saison' | 'gamme' | 'gender' | 'material' | 'sizes' | 'packType' | 'designer', label: string) =>
     (v: string) =>
       save(label, { [k]: v });
+  /** Dimension du carton : les 3 connues → CBM carton recalculé */
+  const dim = (k: 'cartonL' | 'cartonW' | 'cartonH' | 'cartonKg', label: string) => (v: string) => {
+    const n = toNum(v);
+    if (!Number.isFinite(n) || n <= 0) {
+      toast(`${label} : nombre illisible`);
+      return false;
+    }
+    const next = { cartonL: p.cartonL, cartonW: p.cartonW, cartonH: p.cartonH, [k]: n };
+    const cbm = k !== 'cartonKg' && next.cartonL && next.cartonW && next.cartonH ? Math.round(((next.cartonL * next.cartonW * next.cartonH) / 1e6) * 10000) / 10000 : undefined;
+    return save(label, { [k]: n, ...(cbm ? { cbmCarton: cbm } : {}) });
+  };
+  const netCtn = p.weight && p.pcb ? p.weight * p.pcb : 0;
+  /** Poids net carton saisi → poids net produit = net carton ÷ PCB */
+  const netCarton = (v: string) => {
+    const n = toNum(v);
+    if (!Number.isFinite(n) || n <= 0 || !p.pcb) {
+      toast(!p.pcb ? 'Poids net carton : renseignez d’abord le PCB' : 'Poids net carton : nombre illisible');
+      return false;
+    }
+    return save('Poids net carton', { weight: Math.round((n / p.pcb) * 100000) / 100000 });
+  };
   const number = (k: 'pcb' | 'weight' | 'cbmCarton' | 'targetQty', label: string) => (v: string) => {
     const n = toNum(v);
     if (!Number.isFinite(n)) {
@@ -242,6 +280,23 @@ export default function ProductInfoView({ product: p }: { product: Product }) {
           ) : (
             <Edit id="pi-ean" label="Gencode TCI (EAN)" value={p.ean} onSave={text('ean', 'Gencode TCI')} big />
           )}
+          {ro ? <Field label="Couleur" value={p.color} optional /> : <Edit id="pi-color" label="Couleur" value={p.color ?? ''} onSave={(v: string) => save('Couleur', { color: v })} optional />}
+          <div className="pi-field">
+            <label className="pi-label" htmlFor="pi-pantone">
+              N° Pantone
+            </label>
+            <div className="pi-pantone">
+              <label className="pi-swatch" style={{ background: p.colorHex || '#fff' }} title={ro ? undefined : 'Choisir la teinte affichée'}>
+                {!ro && <ColorPick value={p.colorHex || '#ffffff'} onPick={(v) => save('Teinte', { colorHex: v })} />}
+              </label>
+              {ro ? (
+                <span className="pi-value">{p.pantone || '—'}</span>
+              ) : (
+                <Edit id="pi-pantone" label="N° Pantone" value={p.pantone ?? ''} onSave={(v: string) => save('N° Pantone', { pantone: v })} optional />
+              )}
+            </div>
+            <div className="pi-hint">ex. PMS 186 C · cliquez sur la pastille pour la teinte</div>
+          </div>
           {/* Fournisseur : celui de la fiche (la proforma appartient déjà à ce fournisseur), pas de choix ici */}
           <Field label="Fournisseur" value={supplier?.name} />
         </Block>
@@ -387,15 +442,61 @@ export default function ProductInfoView({ product: p }: { product: Product }) {
           )}
           {ro ? <Field label="PCB (pièces / carton)" value={num(p.pcb)} big /> : <Edit id="pi-pcb" label="PCB (pièces / carton)" kind="num" value={String(p.pcb)} onSave={number('pcb', 'PCB')} big />}
           {ro ? (
-            <Field label="Poids unitaire" value={`${dec(p.weight, 2)} kg`} big />
-          ) : (
-            <Edit id="pi-weight" label="Poids unitaire (kg)" kind="num" value={String(p.weight)} onSave={number('weight', 'Poids unitaire')} big />
-          )}
-          {ro ? (
             <Field label="CBM carton" value={`${dec(p.cbmCarton, 3)} m³`} big />
           ) : (
             <Edit id="pi-cbm" label="CBM carton (m³)" kind="num" value={String(p.cbmCarton)} onSave={number('cbmCarton', 'CBM carton')} big />
           )}
+          <div className="pi-field wide">
+            <div className="pi-label">Dimensions carton (cm) — L × l × H</div>
+            <div className="pi-dims">
+              {(
+                [
+                  ['cartonL', 'Longueur'],
+                  ['cartonW', 'Largeur'],
+                  ['cartonH', 'Hauteur'],
+                ] as const
+              ).map(([k, label], i) => (
+                <span key={k} className="pi-dim">
+                  {i > 0 && <span className="pi-x">×</span>}
+                  {ro ? (
+                    <span className="pi-value">{p[k] ? dec(p[k]!, 1) : '—'}</span>
+                  ) : (
+                    <Edit id={`pi-${k}`} label={label} kind="num" value={p[k] ? String(p[k]) : ''} onSave={dim(k, `${label} carton`)} optional />
+                  )}
+                </span>
+              ))}
+            </div>
+            <div className="pi-hint">
+              {p.cartonL && p.cartonW && p.cartonH
+                ? `= ${dec((p.cartonL * p.cartonW * p.cartonH) / 1e6, 3)} m³ — le CBM carton est recalculé à chaque modification`
+                : 'Saisissez les 3 dimensions : le CBM carton se calcule tout seul'}
+            </div>
+          </div>
+          <div className="pi-field wide">
+            <div className="pi-label">Poids (kg)</div>
+            <div className="pi-weights">
+              {ro ? (
+                <Field label="Poids net produit" value={`${dec(p.weight, 3)} kg`} />
+              ) : (
+                <Edit id="pi-weight" label="Poids net produit" kind="num" value={String(p.weight)} onSave={number('weight', 'Poids net produit')} />
+              )}
+              {ro ? (
+                <Field label="Poids net carton" value={netCtn ? `${dec(netCtn, 2)} kg` : ''} optional />
+              ) : (
+                <Edit id="pi-netCarton" label="Poids net carton" kind="num" value={netCtn ? String(Math.round(netCtn * 1000) / 1000) : ''} onSave={netCarton} optional />
+              )}
+              {ro ? (
+                <Field label="Poids brut carton" value={p.cartonKg ? `${dec(p.cartonKg, 2)} kg` : ''} optional />
+              ) : (
+                <Edit id="pi-cartonKg" label="Poids brut carton" kind="num" value={p.cartonKg ? String(p.cartonKg) : ''} onSave={dim('cartonKg', 'Poids brut carton')} optional />
+              )}
+            </div>
+            <div className={`pi-hint${p.cartonKg && netCtn > p.cartonKg ? ' pi-warn' : ''}`}>
+              {p.cartonKg && netCtn > p.cartonKg
+                ? `Attention : le poids brut (${dec(p.cartonKg, 2)} kg) est inférieur au poids net carton (${dec(netCtn, 2)} kg)`
+                : `Net carton = net produit × PCB (${num(p.pcb)})${p.cartonKg && netCtn ? ` · emballage ≈ ${dec(p.cartonKg - netCtn, 2)} kg` : ''} — modifier le net carton recalcule le net produit`}
+            </div>
+          </div>
           <Field label="Cartons / 40HC" value={num(perCtn)} hint="calculé" />
           <Field label="Pièces / 40HC" value={num(perCtn * p.pcb)} hint="calculé" />
         </Block>

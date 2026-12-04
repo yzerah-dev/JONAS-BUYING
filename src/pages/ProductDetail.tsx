@@ -335,7 +335,7 @@ function PriceCard({ p, q }: { p: Product; q: number }) {
         </dd>
         <dt>PCB</dt>
         <dd>{p.pcb}</dd>
-        <dt>Poids unitaire</dt>
+        <dt>Poids net produit</dt>
         <dd>{dec(p.weight, 2)} kg</dd>
         <dt>CBM carton</dt>
         <dd>{dec(p.cbmCarton, 3)} m³</dd>
