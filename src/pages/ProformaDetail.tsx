@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { CancelledLines, CancelledProforma, LineCancelButton, ProformaCancelButtons } from '../components/ProformaCancel';
-import { proformaBestPdf, proformaDocPdf } from '../lib/proformaPdf';
+import { proformaDocPdf } from '../lib/proformaPdf';
 import { PaymentProofUpload } from '../components/PaymentProof';
 import { downloadPaymentProof } from '../lib/paymentProof';
 import { saveBlob } from '../lib/files';
@@ -26,7 +26,6 @@ import {
   Pencil,
   Phone,
   Plus,
-  Share2,
   Ship,
   Trash2,
   Truck,
@@ -67,6 +66,8 @@ import type { Container, Product, Proforma, ProformaStatus } from '../data/types
 import { ProductPic, ContainerStatusPill, PackPill, Pill, ProductThumb, ProformaStatusPill, Progress, Ring, Seg, SupplierLogo, Tabs } from '../components/ui';
 import { designerColor, toast } from '../components/ui-shared';
 import AssignDesigner from '../components/AssignDesigner';
+import PaymentsList from '../components/PaymentsList';
+import OrderDocsButtons from '../components/OrderDocsButtons';
 import { BrandCell, DesignerCell, PackExistingToggle, PriceCell, QtyCell } from '../components/OrderLineEdit';
 import AddProformaLines from '../components/AddProformaLines';
 import ContainerLogistics from '../components/ContainerLogistics';
@@ -122,28 +123,7 @@ export default function ProformaDetail() {
         {shipmentLabel(state, pf) && <span className="pill violet">{shipmentLabel(state, pf)}</span>}
         <ProformaStatusPill status={pf.status} />
         <div className="grow" />
-        <button
-          className="btn"
-          onClick={async () => {
-            const r = await proformaBestPdf(pf, { supplier: sup, products: state.products, company: state.settings.company });
-            await saveBlob(r.blob, r.name);
-          }}
-        >
-          <Download size={16} /> PDF
-        </button>
-        <button
-          className="btn"
-          onClick={async () => {
-            try {
-              await navigator.clipboard.writeText(location.href);
-              toast('Lien de la proforma copié (accessible aux personnes connectées)');
-            } catch {
-              toast(`Lien : ${location.href}`);
-            }
-          }}
-        >
-          <Share2 size={16} /> Partager
-        </button>
+        <OrderDocsButtons pf={pf} />
         <BookingRequestButton pf={pf} />
         {pf.booking && <BookingState pf={pf} />}
         <AskNewProformaButton pf={pf} />
@@ -605,10 +585,13 @@ function DetailsTab({ pf, state }: { pf: Proforma; state: State }) {
           </dd>
         </dl>
         <div className="mt">
-          <div className="muted small mb">Changer le statut</div>
+          <div className="muted small mb">
+            {auth.can('proforma.sign') ? 'Forcer le statut (Direction, Pilote)' : 'Statut automatique : signature, conteneurs, réception. Seuls la Direction et le Pilote peuvent le forcer.'}
+          </div>
           <select
             className="input"
-            disabled={!auth.can('proforma.edit')}
+            aria-label="Forcer le statut"
+            disabled={!auth.can('proforma.sign')}
             value={pf.status}
             onChange={(e) => dispatch({ type: 'setProformaStatus', id: pf.id, status: e.target.value as ProformaStatus })}
           >
@@ -694,6 +677,7 @@ function PayLine({ pf, kind, amountCur, currency, paid, due }: { pf: Proforma; k
           <Upload size={13} /> {proof ? 'Remplacer la copie du virement' : 'Déposer la copie du virement'}
         </PaymentProofUpload>
       )}
+      <PaymentsList pf={pf} kind={kind} />
     </div>
   );
 }

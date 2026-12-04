@@ -17,7 +17,9 @@ export default function Finance() {
   const next30 = open.filter((p) => p.due >= TODAY && p.due <= addDays(TODAY, 30));
   const list = f === 'open' ? open : f === 'late' ? late : f === 'paid' ? all.filter((p) => p.paid) : all;
   // Totaux par devise (devise de chaque fournisseur, sans conversion)
-  const sum = (l: typeof all) => curSumLabel(sumCur(l.map((p) => ({ currency: p.currency, v: p.amountCur }))));
+  // Règlements partiels : déjà payé = échéances soldées + acomptes / soldes partiels ; reste = ce qui n'est pas encore réglé
+  const paidSum = curSumLabel(sumCur(all.map((p) => ({ currency: p.currency, v: p.paid ? p.amountCur : p.paidCur }))));
+  const leftSum = (l: typeof all) => curSumLabel(sumCur(l.map((p) => ({ currency: p.currency, v: Math.max(0, p.amountCur - p.paidCur) }))));
 
   return (
     <>
@@ -26,10 +28,10 @@ export default function Finance() {
         <span className="page-sub">Acomptes, soldes et échéances reliés aux proformas et fournisseurs</span>
       </div>
       <div className="kpis mb">
-        <Kpi icon={<Wallet size={18} />} value={sum(all.filter((p) => p.paid))} label="Déjà payé" />
-        <Kpi icon={<Euro size={18} />} value={sum(open)} label="Reste à payer" color="orange" />
-        <Kpi icon={<AlertTriangle size={18} />} value={sum(late)} label={`En retard (${late.length})`} color="red" onClick={() => setF('late')} />
-        <Kpi icon={<Calendar size={18} />} value={sum(next30)} label="Échéances à 30 jours" />
+        <Kpi icon={<Wallet size={18} />} value={paidSum} label="Déjà payé" />
+        <Kpi icon={<Euro size={18} />} value={leftSum(open)} label="Reste à payer" color="orange" />
+        <Kpi icon={<AlertTriangle size={18} />} value={leftSum(late)} label={`En retard (${late.length})`} color="red" onClick={() => setF('late')} />
+        <Kpi icon={<Calendar size={18} />} value={leftSum(next30)} label="Échéances à 30 jours" />
         <Kpi icon={<Check size={18} />} value={open.filter((p) => p.kind === 'Acompte').length} label="Acomptes à faire" color="red" />
       </div>
       <div className="mb">
@@ -79,8 +81,13 @@ export default function Finance() {
                     </Link>
                   </td>
                   <td>{p.kind}</td>
-                  <td className="num bold">{cur0(p.amountCur, p.currency)}</td>
-                  <td>{p.paid ? <Pill color="green">Payé</Pill> : isLate ? <Pill color="red">En retard</Pill> : <Pill color="orange">À payer</Pill>}</td>
+                  <td className="num bold">
+                    {cur0(p.amountCur, p.currency)}
+                    {!p.paid && p.paidCur > 0 && <div className="xs muted">déjà réglé {cur0(p.paidCur, p.currency)}</div>}
+                  </td>
+                  <td>
+                    {p.paid ? <Pill color="green">Payé</Pill> : p.paidCur > 0 ? <Pill color="orange">Partiel</Pill> : isLate ? <Pill color="red">En retard</Pill> : <Pill color="orange">À payer</Pill>}
+                  </td>
                   <td>
                     {!p.paid && auth.can('finance.pay') && (
                       <button

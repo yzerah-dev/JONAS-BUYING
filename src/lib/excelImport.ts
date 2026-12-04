@@ -95,6 +95,12 @@ const toNumber = (v: unknown) => {
   const last = Math.max(s.lastIndexOf(','), s.lastIndexOf('.'));
   return last < 0 ? Number(s) : Number(s.slice(0, last).replace(/[.,]/g, '') + '.' + s.slice(last + 1));
 };
+/** Nombre entier (quantité, colisage) : « 1.500 » ou « 1,500 » = mille cinq cents */
+const toInt = (v: unknown) => {
+  if (typeof v === 'number') return Math.round(v);
+  const t = String(v ?? '').replace(/[\s  ]/g, '');
+  return Math.round(/^\d{1,3}([.,]\d{3})+$/.test(t) ? Number(t.replace(/[.,]/g, '')) : toNumber(t));
+};
 const text = (v: unknown) =>
   String(v ?? '')
     .replace(/\s+/g, ' ')
@@ -122,14 +128,14 @@ export function rowsToLines(rows: unknown[][], qtyOptional = false): ExtractedLi
   const out: ExtractedLine[] = [];
   for (const r of rows.slice(h + head.height)) {
     const get = (c: Col) => (map![c] !== undefined ? r[map![c]!] : undefined);
-    const qty = Math.round(toNumber(get('qty')));
+    const qty = toInt(get('qty'));
     const ref = refText(get('ref'));
     const jonasRef = refText(get('jonasRef'));
     const name = text(get('name'));
     if ((!qtyOptional && !(qty > 0)) || (!ref && !jonasRef && !name) || /^total/i.test(ref || jonasRef || name)) continue;
     const price = toNumber(get('price'));
     const ean = refText(get('ean')).replace(/\D/g, '');
-    let pcb = Math.round(toNumber(get('pcb')));
+    let pcb = toInt(get('pcb'));
     // Pas de colisage : quantité / nombre de cartons
     const ctn = toNumber(get('ctn'));
     if (!(pcb > 0) && ctn > 0 && Number.isInteger(qty / ctn)) pcb = qty / ctn;
@@ -154,7 +160,9 @@ export function rowsToLines(rows: unknown[][], qtyOptional = false): ExtractedLi
 export async function sheetTables(file: Blob | Uint8Array, raw = false): Promise<{ name: string; rows: unknown[][] }[]> {
   const XLSX = await import('xlsx');
   const data = file instanceof Uint8Array ? file : new Uint8Array(await file.arrayBuffer());
-  const wb = XLSX.read(data, { type: 'array', cellDates: true });
+  // CSV (texte) : cellules gardées en texte, sinon « 1,25 » (format français) est lu 125 ; les nombres sont relus par toNumber
+  const isText = !(data[0] === 0x50 && data[1] === 0x4b) && !(data[0] === 0xd0 && data[1] === 0xcf);
+  const wb = XLSX.read(data, { type: 'array', cellDates: true, ...(isText ? { raw: true } : {}) });
   return wb.SheetNames.filter((name) => wb.Sheets[name])
     .map((name) => {
       const ws = wb.Sheets[name];

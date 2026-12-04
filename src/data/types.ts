@@ -324,6 +324,8 @@ export interface Proforma {
   /** Copies des virements (acompte, solde) déposées par JONAS : visibles et téléchargeables par le fournisseur */
   depositProof?: StoredFile;
   balanceProof?: StoredFile;
+  /** Règlements enregistrés (plusieurs virements possibles pour l'acompte comme pour le solde), dans la devise de la proforma */
+  payments?: ProformaPayment[];
   /** Proforma annulée : gardée (onglet « Annulées »), sortie de toutes les listes, rétablissable */
   cancelled?: { at: string; by: string; reason: string };
   /** Produits annulés avant la signature : affichés « ANNULÉ » sur la proforma, rétablissables tant qu'elle n'est pas signée */
@@ -522,6 +524,16 @@ export interface ImportLine {
   price: number;
   /** Photo lue sur la proforma (image d'un Excel) : celle du nouveau produit, ou d'un produit existant qui n'en a pas */
   photo?: ProductPhoto;
+}
+
+/** Un règlement (virement) : partiel ou total */
+export interface ProformaPayment {
+  id: string;
+  kind: 'deposit' | 'balance';
+  amount: number;
+  date: ISODate;
+  at: string;
+  by: string;
 }
 
 export interface ProformaSignature {

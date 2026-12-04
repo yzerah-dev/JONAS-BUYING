@@ -144,9 +144,11 @@ export async function prepareMail(s: State, ev: MailEvent): Promise<PreparedMail
     files.push({ filename: `${pf.id}_bon-de-commande.pdf`, blob: purchaseOrderPdf(pf, ctx) });
     files.push({ filename: `${pf.id}_conditions-achat.pdf`, blob: conditionsPdf(pf, ctx) });
   } else if (ev.kind === 'signed' && pf) {
-    const { conditionsPdf, versionFileName, versionPdf } = await import('../proformaPdf');
+    const { conditionsPdf, purchaseOrderPdf, versionFileName, versionPdf } = await import('../proformaPdf');
     link = `${APP_URL}/#/portail/proformas?pf=${encodeURIComponent(pf.id)}`;
     const v = [...(pf.versions ?? [])].filter((x) => x.status === 'signee').sort((a, b) => b.version - a.version)[0];
+    // Bon de commande JONAS signé + proforma du fournisseur signée et tamponnée
+    files.push({ filename: `${pf.poNumber || pf.id}_bon-de-commande-signe.pdf`, blob: purchaseOrderPdf(pf, ctx) });
     if (v) files.push({ filename: versionFileName(pf, v), blob: versionPdf(pf, v, ctx) });
     files.push({ filename: `${pf.id}_conditions-achat.pdf`, blob: conditionsPdf(pf, ctx) });
   } else if (ev.kind === 'revise' && pf) {

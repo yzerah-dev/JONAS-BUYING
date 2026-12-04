@@ -213,6 +213,9 @@ export type Action =
   | { type: 'setProformaStatus'; id: string; status: ProformaStatus }
   | { type: 'payDeposit'; id: string }
   | { type: 'payBalance'; id: string }
+  /** Règlement partiel ou total (plusieurs virements possibles) */
+  | { type: 'addPayment'; id: string; kind: 'deposit' | 'balance'; amount: number; date: ISODate }
+  | { type: 'removePayment'; id: string; paymentId: string }
   | { type: 'validatePack'; productId: string }
   | { type: 'rejectPack'; productId: string; /** Demande de modification écrite */ reason?: string }
   | { type: 'requestDieCut'; productId: string }
@@ -494,7 +497,8 @@ function syncProformaStatuses(s: State): State {
 
 const ACTION_PERM: Partial<Record<Action['type'], Perm>> = {
   signProforma: 'proforma.sign',
-  setProformaStatus: 'proforma.edit',
+  // Le statut avance tout seul (signature, conteneurs, réception) ; seuls Direction et Pilote le forcent
+  setProformaStatus: 'proforma.sign',
   payDeposit: 'finance.pay',
   payBalance: 'finance.pay',
   requestDieCut: 'pack.design',
@@ -657,6 +661,17 @@ export function isAllowed(s: State, a: Action): boolean {
     }
     case 'setPaymentProof':
       return !isSupplier(u) && (can(u, 'finance.pay') || can(u, 'proforma.sign')) && s.proformas.some((p) => p.id === a.id);
+    case 'addPayment': {
+      const pf = s.proformas.find((p) => p.id === a.id);
+      if (!pf || isSupplier(u) || isForwarder(u) || !(can(u, 'finance.pay') || can(u, 'proforma.sign'))) return false;
+      if (!(Number.isFinite(a.amount) && a.amount > 0) || !/^\d{4}-\d{2}-\d{2}$/.test(a.date)) return false;
+      // Pas plus que ce qui reste à payer sur cette échéance (à 1 centime près)
+      return a.amount <= paymentLeft(s, pf, a.kind) + 0.01;
+    }
+    case 'removePayment': {
+      const pf = s.proformas.find((p) => p.id === a.id);
+      return !!pf?.payments?.some((x) => x.id === a.paymentId) && !isSupplier(u) && (can(u, 'finance.pay') || can(u, 'proforma.sign'));
+    }
     case 'deleteContainer': {
       // Supprimer un conteneur prévisionnel : tant qu'il n'est pas booké (ses quantités redeviennent « à affecter »)
       const c = s.containers.find((x) => x.id === a.containerId);
@@ -1685,8 +1700,11 @@ function applyAction(s: State, a: Action): State {
       };
       return { ...s, products: withMaterialized(s.products, mat), proformas: [...s.proformas, pf] };
     }
-    case 'cancelOrder':
-      return { ...s, proformas: s.proformas.filter((p) => p.id !== a.id) };
+    case 'cancelOrder': {
+      // Ses quantités sortent aussi des conteneurs prévisionnels (sinon : conteneurs orphelins, pages en erreur)
+      const next = withoutAllocations(s, a.id);
+      return { ...next, proformas: next.proformas.filter((p) => p.id !== a.id) };
+    }
     case 'cancelProforma': {
       const next = withoutAllocations(s, a.id);
       return mapPF(next, a.id, (pf) => ({ ...pf, cancelled: { at: nowStamp(), by: me, reason: a.reason.trim() }, history: [...pf.history, hist(me, `Proforma annulée : ${a.reason.trim()}`)] }));
@@ -2021,6 +2039,34 @@ function applyAction(s: State, a: Action): State {
       return mapPF(s, a.id, (pf) => ({ ...pf, depositPaid: true, history: [...pf.history, hist('Finance', `Acompte ${pf.depositPct} % versé`)] }));
     case 'payBalance':
       return mapPF(s, a.id, (pf) => ({ ...pf, balancePaid: true, history: [...pf.history, hist('Finance', 'Solde réglé')] }));
+    case 'addPayment': {
+      const pf0 = s.proformas.find((p) => p.id === a.id)!;
+      const due = paymentDue(s, pf0, a.kind);
+      const amount = Math.round(a.amount * 100) / 100;
+      const pay = { id: `pay-${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`, kind: a.kind, amount, date: a.date, at: nowStamp(), by: me };
+      const payments = [...(pf0.payments ?? []), pay];
+      const paidNow = payments.filter((x) => x.kind === a.kind).reduce((t, x) => t + x.amount, 0) >= due - 0.01;
+      const label = a.kind === 'deposit' ? 'Acompte' : 'Solde';
+      const cur = pf0.currency ?? 'EUR';
+      return mapPF(s, a.id, (pf) => ({
+        ...pf,
+        payments,
+        ...(a.kind === 'deposit' ? { depositPaid: pf.depositPaid || paidNow } : { balancePaid: pf.balancePaid || paidNow }),
+        history: [...pf.history, hist(me, `${label} : règlement de ${amount} ${cur} du ${a.date}${paidNow ? ` · ${label.toLowerCase()} payé` : ''}`)],
+      }));
+    }
+    case 'removePayment': {
+      const pf0 = s.proformas.find((p) => p.id === a.id)!;
+      const pay = pf0.payments!.find((x) => x.id === a.paymentId)!;
+      const payments = pf0.payments!.filter((x) => x.id !== a.paymentId);
+      const paid = payments.filter((x) => x.kind === pay.kind).reduce((t, x) => t + x.amount, 0) >= paymentDue(s, pf0, pay.kind) - 0.01;
+      return mapPF(s, a.id, (pf) => ({
+        ...pf,
+        payments,
+        ...(pay.kind === 'deposit' ? { depositPaid: paid } : { balancePaid: paid }),
+        history: [...pf.history, hist(me, `Règlement retiré : ${pay.amount} ${pf.currency ?? 'EUR'} du ${pay.date}`)],
+      }));
+    }
     case 'validatePack':
       return mapP(s, a.productId, (p) => {
         const v = { ...p.pack.validations };
@@ -2934,6 +2980,10 @@ function describe(s: State, a: Action): { target?: string; text: string } | null
       return { target: a.id, text: 'Acompte payé' };
     case 'payBalance':
       return { target: a.id, text: 'Solde payé' };
+    case 'addPayment':
+      return { target: a.id, text: `Règlement ${a.kind === 'deposit' ? 'd’acompte' : 'de solde'} : ${a.amount} (${a.date})` };
+    case 'removePayment':
+      return { target: a.id, text: 'Règlement retiré' };
     case 'validatePack': {
       const p = s.products.find((x) => x.id === a.productId);
       const st = p && VALIDATION_STEPS.find((v) => p.pack.validations[v].state !== 'done');
@@ -3741,6 +3791,19 @@ export function supplierStats(s: State, supplierId: string) {
   return { prods, pfs, cs, amount, depositPaid, balanceOpen, amountCur, depositPaidCur, balanceOpenCur, cbm };
 }
 
+/** Montant d'une échéance (acompte ou solde) dans la devise de la proforma */
+export function paymentDue(s: State, pf: Proforma, kind: 'deposit' | 'balance') {
+  const t = proformaTotals(s, pf);
+  return kind === 'deposit' ? t.depositCur : t.balanceCur;
+}
+/** Déjà réglé sur une échéance (somme des règlements) */
+export const paymentPaid = (pf: Proforma, kind: 'deposit' | 'balance') => (pf.payments ?? []).filter((x) => x.kind === kind).reduce((t, x) => t + x.amount, 0);
+/** Reste à payer sur une échéance (0 si marquée payée) */
+export function paymentLeft(s: State, pf: Proforma, kind: 'deposit' | 'balance') {
+  if (kind === 'deposit' ? pf.depositPaid : pf.balancePaid) return 0;
+  return Math.max(0, paymentDue(s, pf, kind) - paymentPaid(pf, kind));
+}
+
 /** Échéancier financier dérivé des proformas (acompte puis solde). */
 export interface Payment {
   proformaId: string;
@@ -3752,6 +3815,8 @@ export interface Payment {
   amountCur: number;
   due: ISODate;
   paid: boolean;
+  /** Déjà réglé (règlements partiels), dans la devise de la proforma */
+  paidCur: number;
 }
 export function payments(s: State): Payment[] {
   const out: Payment[] = [];
@@ -3759,8 +3824,28 @@ export function payments(s: State): Payment[] {
     const t = proformaTotals(s, pf);
     const c = t.currency;
     if (hasDeposit(pf))
-      out.push({ proformaId: pf.id, supplierId: pf.supplierId, kind: 'Acompte', amount: t.deposit, currency: c, amountCur: t.depositCur, due: addDays(pf.date, 7), paid: pf.depositPaid });
-    out.push({ proformaId: pf.id, supplierId: pf.supplierId, kind: 'Solde', amount: t.balance, currency: c, amountCur: t.balanceCur, due: pf.balanceDue, paid: pf.balancePaid });
+      out.push({
+        proformaId: pf.id,
+        supplierId: pf.supplierId,
+        kind: 'Acompte',
+        amount: t.deposit,
+        currency: c,
+        amountCur: t.depositCur,
+        due: addDays(pf.date, 7),
+        paid: pf.depositPaid,
+        paidCur: paymentPaid(pf, 'deposit'),
+      });
+    out.push({
+      proformaId: pf.id,
+      supplierId: pf.supplierId,
+      kind: 'Solde',
+      amount: t.balance,
+      currency: c,
+      amountCur: t.balanceCur,
+      due: pf.balanceDue,
+      paid: pf.balancePaid,
+      paidCur: paymentPaid(pf, 'balance'),
+    });
   }
   return out.sort((a, b) => a.due.localeCompare(b.due));
 }
