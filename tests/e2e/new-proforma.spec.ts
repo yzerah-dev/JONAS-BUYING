@@ -186,3 +186,38 @@ test('nouvelle commande : marque et designer du pack choisis pour les nouveaux p
   expect(p.brandId).toBe('camille');
   expect(p.pack.designer).toBe('ROLAND');
 });
+
+test('nouvelle commande : marque choisie ligne par ligne, sinon la marque par défaut', async ({ page }) => {
+  await resetApp(page);
+  await loginAs(page, 'David');
+  await go(page, 'proformas');
+  await page.getByRole('button', { name: 'Nouvelle commande' }).click();
+  const dlg = page.getByRole('dialog');
+  await page.locator('#np-sup').fill('tide');
+  await page.getByRole('option', { name: /Xiamen Tide Living/ }).click();
+  await page.locator('#np-title').fill('Chaussettes et collants');
+  const line = async (i: number, name: string) => {
+    await page.locator(`#ln-prod-${i}`).click();
+    await page.getByRole('option', { name: /Nouveau produit/ }).click();
+    await dlg.getByLabel(`Désignation ${i + 1}`).fill(name);
+    await dlg.getByLabel(`Pcs/carton ${i + 1}`).fill('40');
+    await dlg.getByLabel(`m³/carton ${i + 1}`).fill('0.03');
+    await dlg.getByLabel(`Quantité ${i + 1}`).fill('7200');
+    await dlg.getByLabel(`Prix unitaire ${i + 1}`).fill('0.6');
+  };
+  await line(0, 'Collant 20D black');
+  await dlg.getByRole('button', { name: 'Ajouter une ligne' }).click();
+  await line(1, 'Legging effet jean');
+  await page.locator('#np-brand').selectOption({ label: 'CAMILLE PARIS' });
+  await expect(dlg.getByLabel('Marque 1')).toContainText('Par défaut (CAMILLE)');
+  await dlg.getByLabel('Marque 2').selectOption({ label: 'ALESSANDRO BELLAMI PARIS' });
+  await dlg.getByRole('button', { name: 'Passer la commande' }).click();
+  await expect(page).toHaveURL(/proformas\/PF-2026-0154$/);
+  const brands = await page.evaluate(() => {
+    const k = Object.keys(localStorage).find((x) => x.startsWith('jonas-buying-state'))!;
+    const st = JSON.parse(localStorage.getItem(k)!);
+    const pf = st.proformas.find((x: { id: string }) => x.id === 'PF-2026-0154');
+    return pf.lines.map((l: { productId: string }) => st.products.find((x: { id: string }) => x.id === l.productId).brandId);
+  });
+  expect(brands).toEqual(['camille', 'bellami']);
+});

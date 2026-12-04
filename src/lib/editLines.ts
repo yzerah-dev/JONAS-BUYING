@@ -14,13 +14,20 @@ export interface EditLine {
   ean?: string;
   pcb?: string;
   cbm?: string;
+  /** Marque du nouveau produit (sinon la marque par défaut de la commande) */
+  brandId?: string;
   by?: 'ref' | 'ean' | 'nom' | 'new';
   /** Photo lue sur la proforma (pas encore enregistrée) */
   photo?: Blob;
 }
 
 export const emptyLine = (): EditLine => ({ productId: '', qty: '', price: '' });
-export const toNum = (v?: string) => Number(String(v ?? '').replace(',', '.').replace(/\s/g, ''));
+export const toNum = (v?: string) =>
+  Number(
+    String(v ?? '')
+      .replace(',', '.')
+      .replace(/\s/g, ''),
+  );
 
 /** Lignes lues sur une proforma → lignes à vérifier, rapprochées du catalogue JONAS et des produits du fournisseur */
 export function fromExtraction(lines: ExtractedLine[], products: Product[], catalog: Product[] = products): EditLine[] {
@@ -67,7 +74,15 @@ export function toImport(lines: EditLine[], catalog: Product[] = []): ImportLine
       if (!l.name?.trim() || !(pcb > 0) || !(cbm > 0)) return null;
       // La référence lue sur la proforma est celle du fournisseur ; la référence et l'EAN JONAS sont attribués à la création
       out.push({
-        newProduct: { supplierRef: l.ref?.trim().toUpperCase() || undefined, ref: l.jonasRef?.trim().toUpperCase() || undefined, ean: l.ean || undefined, name: l.name.trim(), pcb, cbmCarton: cbm },
+        newProduct: {
+          supplierRef: l.ref?.trim().toUpperCase() || undefined,
+          ref: l.jonasRef?.trim().toUpperCase() || undefined,
+          ean: l.ean || undefined,
+          name: l.name.trim(),
+          pcb,
+          cbmCarton: cbm,
+          ...(l.brandId ? { brandId: l.brandId } : {}),
+        },
         qty,
         price,
       });
@@ -75,7 +90,6 @@ export function toImport(lines: EditLine[], catalog: Product[] = []): ImportLine
   }
   return out;
 }
-
 
 /**
  * Enregistre les photos lues sur la proforma (stockage des fichiers du fournisseur) et les joint aux lignes à enregistrer.

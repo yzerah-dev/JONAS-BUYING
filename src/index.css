@@ -1990,6 +1990,8 @@ select.pi-input { cursor: pointer; }
 .np-prod .pill { flex: none; white-space: nowrap; }
 .np-new { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 2.4fr) minmax(0, 0.7fr) minmax(0, 0.7fr); gap: 6px 8px; padding-left: 0; }
 .np-lines.with-pic .np-new { padding-left: 56px; }
+.np-new.with-brand { grid-template-columns: minmax(0, 1fr) minmax(0, 2fr) minmax(0, 1.3fr) minmax(0, 0.7fr) minmax(0, 0.7fr); }
+@media (max-width: 640px) { .np-new.with-brand { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); } }
 .np-new label { display: grid; gap: 2px; min-width: 0; }
 .np-new label small { font-size: 11px; color: var(--muted); font-weight: 600; }
 .np-new .np-codes { grid-column: 1 / -1; }

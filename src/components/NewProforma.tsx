@@ -130,7 +130,7 @@ function NewProformaDialog({ onClose, onCreated }: { onClose: () => void; onCrea
         order.file = { fileId, name: orderFile.name, size: orderFile.size, mime: orderFile.type || 'application/octet-stream' };
       }
     }
-    const ls1 = supplierSide ? ls0 : ls0.map((l) => (l.newProduct ? { ...l, newProduct: { ...l.newProduct, brandId: newBrand, designer: newDesigner } } : l));
+    const ls1 = supplierSide ? ls0 : ls0.map((l) => (l.newProduct ? { ...l, newProduct: { ...l.newProduct, brandId: l.newProduct.brandId || newBrand, designer: newDesigner } } : l));
     const ls = await withLinePhotos(lines, ls1, supplierId, id);
     dispatch({ type: 'createProforma', id, supplierId, title, etd, eta, lines: ls, file: f, order });
     toast(supplierSide ? t('np.createdSup', { id }) : file ? t('np.createdJonas', { id }) : t('po.created', { id }));
@@ -244,13 +244,20 @@ function NewProformaDialog({ onClose, onCreated }: { onClose: () => void; onCrea
           </div>
 
           <div className="bk-wide">
-            <LinesEditor supplierId={supplierId} currency={currency} lines={lines} setLines={setLines} roundCartons={!supplierSide && !file} />
+            <LinesEditor
+              supplierId={supplierId}
+              currency={currency}
+              lines={lines}
+              setLines={setLines}
+              roundCartons={!supplierSide && !file}
+              defaultBrand={state.brands.find((b) => b.id === newBrand)?.name}
+            />
           </div>
           {!supplierSide && (
             <div className="bk-wide np-assign" role="group" aria-label="Nouveaux produits">
               <span className="small bold">Nouveaux produits</span>
               <label htmlFor="np-brand">
-                Marque
+                Marque par défaut
                 <select id="np-brand" className="input" value={newBrand} onChange={(e) => setNewBrand(e.target.value)}>
                   <option value="">À définir</option>
                   {state.brands.map((b) => (

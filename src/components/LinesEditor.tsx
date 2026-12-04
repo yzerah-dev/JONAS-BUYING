@@ -13,6 +13,7 @@ export default function LinesEditor({
   lines,
   setLines,
   roundCartons,
+  defaultBrand,
 }: {
   supplierId: string;
   currency: string;
@@ -20,6 +21,8 @@ export default function LinesEditor({
   setLines: (l: EditLine[]) => void;
   /** Commande JONAS : quantités arrondies au colis supérieur */
   roundCartons?: boolean;
+  /** Nom de la marque par défaut de la commande (lignes de nouveaux produits sans marque choisie) */
+  defaultBrand?: string;
 }) {
   const { state } = useStore();
   const { t, fmt, td } = useT();
@@ -125,7 +128,7 @@ export default function LinesEditor({
             </div>
           )}
           {l.productId === 'new' && (
-            <div className="np-new">
+            <div className={`np-new ${supplierSide ? '' : 'with-brand'}`}>
               <div className="np-codes small">{supplierSide ? t('ex.jonasCodesLater') : t('ex.jonasCodes', { ref: codeOf(i)?.ref ?? '', ean: codeOf(i)?.ean ?? '' })}</div>
               <label>
                 <small>{t('ex.ref')}</small>
@@ -135,6 +138,20 @@ export default function LinesEditor({
                 <small>{t('ex.name')}</small>
                 <input aria-label={`${t('ex.name')} ${i + 1}`} className="input" title={l.name} value={l.name ?? ''} onChange={(e) => set(i, { name: e.target.value })} />
               </label>
+              {!supplierSide && (
+                <label>
+                  <small>Marque</small>
+                  <select aria-label={`Marque ${i + 1}`} className="input" value={l.brandId ?? ''} onChange={(e) => set(i, { brandId: e.target.value || undefined })}>
+                    <option value="">{defaultBrand ? `Par défaut (${defaultBrand})` : 'Par défaut'}</option>
+                    {state.brands.map((b) => (
+                      <option key={b.id} value={b.id}>
+                        {b.name}
+                        {b.tagline ? ` ${b.tagline}` : ''}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+              )}
               <label>
                 <small>{t('ex.pcb')}</small>
                 <input aria-label={`${t('ex.pcb')} ${i + 1}`} className="input" inputMode="numeric" value={l.pcb ?? ''} onChange={(e) => set(i, { pcb: e.target.value })} />
