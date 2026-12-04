@@ -1,5 +1,6 @@
 import { createContext, useContext } from 'react';
 import * as seed from './seed';
+import { FOB_SALE } from './types';
 import type {
   StoredFile,
   Brand,
@@ -316,6 +317,8 @@ export type Action =
   | { type: 'setFx'; currency: 'USD' | 'CNY'; rate: number }
   | { type: 'setProformaCurrency'; id: string; currency: 'EUR' | 'USD' | 'CNY' }
   | { type: 'setForwarder'; containerId: string; forwarder: Forwarder }
+  /** Vente FOB : proforma signée du client / preuve de l'acompte du client (null = retirée) */
+  | { type: 'setFobDoc'; containerId: string; kind: 'clientPi' | 'deposit'; file: Omit<StoredFile, 'at' | 'by'> | null }
   /** Demande de prix JONAS : une offre par fournisseur */
   | { type: 'requestQuotes'; quotations: Quotation[] }
   | { type: 'setCartQty'; productId: string; qty: number }
@@ -937,7 +940,12 @@ export function isAllowed(s: State, a: Action): boolean {
     case 'requestBooking': {
       // Pas de demande de container à la compagnie sans date de chargement validée par le fournisseur
       const c = s.containers.find((x) => x.id === a.containerId);
-      return can(u, 'logistics.booking') && !!c && c.status === 'a_booker' && c.loading?.status === 'validated';
+      // Vente FOB : le client gère le transport, pas de booking chez un transitaire JONAS
+      return can(u, 'logistics.booking') && !!c && c.status === 'a_booker' && c.loading?.status === 'validated' && c.forwarder !== FOB_SALE;
+    }
+    case 'setFobDoc': {
+      const c = s.containers.find((x) => x.id === a.containerId);
+      return !!c && canSeeFob(u) && (c.forwarder === FOB_SALE || !a.file);
     }
     case 'validatePlan': {
       const c = s.containers.find((x) => x.id === a.containerId);
@@ -1384,6 +1392,8 @@ export const canCancelLines = (u: User | undefined, pf: Proforma) =>
   !!u && (can(u, 'proforma.edit') || can(u, 'proforma.sign')) && !pf.cancelled && !signedVersion(pf) && ['a_signer', 'en_dev', 'en_production'].includes(pf.status) && !pf.split && !pf.booking;
 /** Modifier prix / quantités de la commande : équipe achats, même après signature, tant que la marchandise n'est pas partie */
 export const canEditLines = (u: User | undefined, pf: Proforma) => !!u && (can(u, 'proforma.edit') || can(u, 'proforma.sign')) && !pf.cancelled && !shipped(pf) && !pf.split;
+/** Vente FOB : documents du client (proforma signée, acompte) visibles par l'équipe JONAS habilitée (achats, Direction, finance) */
+export const canSeeFob = (u: User | undefined) => !!u && !isSupplier(u) && !isForwarder(u) && (can(u, 'proforma.edit') || can(u, 'proforma.sign') || can(u, 'finance.view'));
 /** Pourquoi on ne peut pas annuler / supprimer (message affiché) */
 export const cancelBlock = (s: State, pf: Proforma) =>
   shipped(pf) ? 'Marchandise partie : la proforma ne peut plus être annulée.' : inSplit(s, pf) ? 'Expédition partielle en cours : gérez-la depuis l’onglet Expéditions.' : '';
@@ -2560,6 +2570,14 @@ function applyAction(s: State, a: Action): State {
         }
         return changes.length ? { ...next, dateHistory: [...c.dateHistory, hist(me, changes.join(' · '))] } : c;
       });
+    case 'setFobDoc':
+      return mapC(s, a.containerId, (c) => {
+        const fob = { ...c.fob };
+        if (a.file) fob[a.kind] = { ...a.file, at: nowStamp(), by: me };
+        else delete fob[a.kind];
+        const what = a.kind === 'clientPi' ? 'Proforma signée du client' : 'Preuve d’acompte du client';
+        return { ...c, fob: Object.keys(fob).length ? fob : undefined, dateHistory: [...c.dateHistory, hist(me, a.file ? `${what} déposée (${a.file.name})` : `${what} retirée`)] };
+      });
     case 'setForwarder':
       return mapC(s, a.containerId, (c) => ({
         ...c,
@@ -3254,6 +3272,8 @@ function describe(s: State, a: Action): { target?: string; text: string } | null
       };
     case 'setForwarder':
       return { target: ctn(a.containerId), text: `Transitaire → ${a.forwarder}` };
+    case 'setFobDoc':
+      return { target: ctn(a.containerId), text: `Vente FOB : ${a.kind === 'clientPi' ? 'proforma signée du client' : 'preuve d’acompte du client'} ${a.file ? 'déposée' : 'retirée'}` };
   }
   return null;
 }

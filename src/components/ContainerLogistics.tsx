@@ -2,7 +2,8 @@ import { useState } from 'react';
 import { CalendarCheck, Save, Ship } from 'lucide-react';
 import { CONTAINER_CLIENTS, currentUser, useAuth, useStore, type ContainerInfo } from '../data/store';
 import { isSupplier } from '../data/permissions';
-import { FORWARDERS, type Container, type Forwarder } from '../data/types';
+import { FOB_SALE, FORWARDERS, FORWARDER_OPTIONS, type Container, type Forwarder } from '../data/types';
+import FobSale from './FobSale';
 import { useT } from '../i18n';
 import { ContainerPapers } from './ContainerDoc';
 import { toast } from './ui-shared';
@@ -118,7 +119,7 @@ export default function ContainerLogistics({ c }: { c: Container }) {
             }}
           >
             {!c.forwarder && <option value="">{t('cl.toDefine')}</option>}
-            {FORWARDERS.map((f) => (
+            {FORWARDER_OPTIONS.map((f) => (
               <option key={f}>{f}</option>
             ))}
           </select>
@@ -127,8 +128,9 @@ export default function ContainerLogistics({ c }: { c: Container }) {
 
       {/* N° de conteneur, plomb, BL / Packing List / Invoice */}
       <ContainerPapers c={c} key={c.id} />
+      <FobSale c={c} />
 
-      {!supplierSide && (
+      {!supplierSide && c.forwarder !== FOB_SALE && (
         <div className="cl-booking">
           <Ship size={16} />
           <span className="grow small">

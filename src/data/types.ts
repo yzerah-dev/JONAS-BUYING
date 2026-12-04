@@ -617,6 +617,8 @@ export interface Container {
   forwarder?: Forwarder;
   /** Suivi du booking : demande au transitaire, relances, confirmation */
   booking?: BookingInfo;
+  /** Vente FOB : proforma signée du client et preuve de son acompte (équipe JONAS habilitée seulement) */
+  fob?: { clientPi?: StoredFile; deposit?: StoredFile };
   /** Date de chargement : proposée par JONAS, validée (ou changée) par le fournisseur */
   loading?: LoadingDate;
   portFrom: string;
@@ -665,8 +667,13 @@ export interface BookingInfo {
   cutoff?: ISODate;
 }
 
-export type Forwarder = 'Logfret' | 'Kuehne + Nagel';
+export type Forwarder = 'Logfret' | 'Kuehne + Nagel' | 'Vente FOB';
+/** Transitaires (comptes, booking, documents) */
 export const FORWARDERS: Forwarder[] = ['Logfret', 'Kuehne + Nagel'];
+/** Vente FOB : le client prend la marchandise au port de chargement et gère lui-même le transport (pas de transitaire JONAS) */
+export const FOB_SALE: Forwarder = 'Vente FOB';
+/** Choix proposés pour un conteneur : les transitaires, ou une vente FOB */
+export const FORWARDER_OPTIONS: Forwarder[] = [...FORWARDERS, FOB_SALE];
 
 export const CONTAINER_CAPACITY: Record<Container['type'], number> = {
   '40HC': 69,

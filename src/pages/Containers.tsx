@@ -19,7 +19,8 @@ import {
   useAuth,
   useStore,
 } from '../data/store';
-import { CONTAINER_STATUSES, FORWARDERS, type Container, type ContainerStatus, type Forwarder } from '../data/types';
+import FobSale from '../components/FobSale';
+import { CONTAINER_STATUSES, FORWARDERS, FORWARDER_OPTIONS, type Container, type ContainerStatus, type Forwarder } from '../data/types';
 import ReceptionDialog from '../components/ReceptionDialog';
 import ContainerCard from '../components/ContainerCard';
 import { ContainerStatusPill, Pill, ProductThumb, Progress, Seg, SupplierLogo } from '../components/ui';
@@ -471,7 +472,7 @@ function ContainerDetail({ c, onClose }: { c: Container; onClose: () => void }) 
                 }}
               >
                 {!c.forwarder && <option value="">À définir</option>}
-                {FORWARDERS.map((f) => (
+                {FORWARDER_OPTIONS.map((f) => (
                   <option key={f}>{f}</option>
                 ))}
               </select>
@@ -500,6 +501,7 @@ function ContainerDetail({ c, onClose }: { c: Container; onClose: () => void }) 
             {dec(containerWeight(state, c) / 1000, 1)} t / {dec(CONTAINER_PAYLOAD[c.type] / 1000, 1)} t
           </dd>
         </dl>
+        <FobSale c={c} />
         {containerWeight(state, c) > CONTAINER_PAYLOAD[c.type] && <div className="pill red mt">Charge utile dépassée : vérifier le plan de chargement</div>}
         {c.reception && (
           <div className="rc-result mt">

@@ -3120,3 +3120,7 @@ span.ct-pick { cursor: default; }
 .pays-add .input { max-width: 170px; }
 .prv { border-left: 4px solid var(--orange, #e8890c); }
 .cga-box { border-top: 1px solid var(--line, #e5e7eb); padding-top: 12px; }
+.fob { margin-top: 12px; padding: 12px; border: 1px dashed var(--orange, #e8890c); border-radius: 10px; }
+.fob-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 10px; margin-top: 8px; }
+.fob-slot { display: grid; gap: 6px; justify-items: start; }
+.fob-slot.ok small { color: var(--green, #14866d); font-weight: 700; }
