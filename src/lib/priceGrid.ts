@@ -26,9 +26,9 @@ export const PRICE_PARAMS = {
   dilyEurope: 1.2,
   bom25Div: 1.5,
   tolPvp: 0.05,
-  coefPalette: 1.5,
-  coefCamion: 1.4,
-  coefConteneur: 1.25,
+  coefPalette: 1.6,
+  coefCamion: 1.5,
+  coefConteneur: 1.45,
   palletCbm: 1.6,
   truckPallets: 33,
 };

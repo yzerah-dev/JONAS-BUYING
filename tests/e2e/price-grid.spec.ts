@@ -21,9 +21,9 @@ test('fiche produit : grille tarifaire repliable, calculée depuis le PR et le P
   await expect(price('BOM25')).toHaveValue('0,66');
   await expect(card).toContainText('ERP conservé');
   // Prix volume : palette, camion, conteneur (dégressifs)
-  await expect(price('palette')).toHaveValue('0,36');
-  await expect(price('camion')).toHaveValue('0,34');
-  await expect(price('conteneur')).toHaveValue('0,30');
+  await expect(price('palette')).toHaveValue('0,39');
+  await expect(price('camion')).toHaveValue('0,36');
+  await expect(price('conteneur')).toHaveValue('0,35');
   await expect(card.locator('.pg-vol').nth(2)).toContainText('pcs');
   // Prix ↔ marge : changer l'un recalcule l'autre
   await card.getByLabel('Marge 2CGSA', { exact: true }).fill('60');
