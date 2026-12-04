@@ -145,3 +145,26 @@ export function DesignerCell({ p, fallback }: { p: Product; fallback: React.Reac
     </select>
   );
 }
+
+/** Case « Déjà développé · pack existant » : aucune étape pack à gérer pour ce produit */
+export function PackExistingToggle({ p, compact }: { p: Product; compact?: boolean }) {
+  const { dispatch } = useStore();
+  const auth = useAuth();
+  const on = !!p.pack.existing;
+  const a = { type: 'setPackExisting' as const, productId: p.id, on: !on };
+  if (!auth.allowed(a)) return null;
+  return (
+    <label className={`ole-chk ${compact ? 'sm' : ''}`} onClick={stop} title="Produit déjà développé : le pack existe, aucune étape pack (designer, validations, fournisseur)">
+      <input
+        type="checkbox"
+        checked={on}
+        aria-label={`Déjà développé, pack existant ${p.ref}`}
+        onChange={() => {
+          dispatch(a);
+          toast(on ? `${p.ref} : étapes pack rétablies` : `${p.ref} : déjà développé, pack existant (étapes pack sautées)`);
+        }}
+      />
+      Déjà développé · pack existant
+    </label>
+  );
+}

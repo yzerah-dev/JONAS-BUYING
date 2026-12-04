@@ -32,6 +32,7 @@ import ProductGallery from '../components/ProductGallery';
 import ProductDescription from '../components/ProductDescription';
 import ProductEdit from '../components/ProductEdit';
 import ProductInfoView from '../components/ProductInfoView';
+import { PackExistingToggle } from '../components/OrderLineEdit';
 import { BrandLogo, ContainerStatusPill, PackPill, Pill, ProformaStatusPill, Progress, Tabs, ValidationCircuit, PA } from '../components/ui';
 import LabelAdviceCard from '../components/LabelAdviceCard';
 import MarketingCard from '../components/MarketingCard';
@@ -139,6 +140,7 @@ export default function ProductDetail() {
               </Pill>
             )}
             <PackPill product={p} prefix />
+            <PackExistingToggle p={p} />
           </div>
         </div>
         <div className="grow" />

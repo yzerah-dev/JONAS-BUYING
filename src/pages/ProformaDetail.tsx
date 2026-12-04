@@ -67,7 +67,7 @@ import type { Container, Product, Proforma, ProformaStatus } from '../data/types
 import { ProductPic, ContainerStatusPill, PackPill, Pill, ProductThumb, ProformaStatusPill, Progress, Ring, Seg, SupplierLogo, Tabs } from '../components/ui';
 import { designerColor, toast } from '../components/ui-shared';
 import AssignDesigner from '../components/AssignDesigner';
-import { BrandCell, DesignerCell, PriceCell, QtyCell } from '../components/OrderLineEdit';
+import { BrandCell, DesignerCell, PackExistingToggle, PriceCell, QtyCell } from '../components/OrderLineEdit';
 import AddProformaLines from '../components/AddProformaLines';
 import ContainerLogistics from '../components/ContainerLogistics';
 import { LineDuplicateButton } from '../components/DuplicateProduct';
@@ -480,6 +480,9 @@ function ProductsTab({ pf, state, mode }: { pf: Proforma; state: State; mode: 'g
                     </td>
                     <td>
                       <PackPill product={p} />
+                      <div>
+                        <PackExistingToggle p={p} compact />
+                      </div>
                     </td>
                     {(cancellable || canDup) && (
                       <td>

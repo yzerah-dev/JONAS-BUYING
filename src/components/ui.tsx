@@ -62,7 +62,7 @@ export function PackPill({ product, prefix }: { product: Product; prefix?: boole
   return (
     <Pill color={late ? 'red' : color} icon={st === 'ok' ? <Check size={13} /> : undefined}>
       {prefix ? t('pack.prefix') : ''}
-      {t(`pack.${st}`)}
+      {product.pack.existing ? t('pack.existing') : t(`pack.${st}`)}
       {late ? t('pack.late') : ''}
     </Pill>
   );

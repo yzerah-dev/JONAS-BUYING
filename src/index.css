@@ -3112,3 +3112,6 @@ span.ct-pick { cursor: default; }
   font: inherit;
   font-size: 12px;
 }
+.ole-chk { display: inline-flex; align-items: center; gap: 5px; font-size: 12px; color: var(--muted, #6b7280); cursor: pointer; white-space: nowrap; }
+.ole-chk.sm { font-size: 11px; margin-top: 4px; }
+.ole-chk input { margin: 0; }

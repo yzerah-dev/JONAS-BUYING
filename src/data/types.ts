@@ -121,6 +121,8 @@ export interface Pack {
   newRequest?: { at: string; by: string; reason: string };
   /** Dernier refus : demande de modification écrite par le valideur (pour la version `version` du pack) */
   rejection?: { at: string; by: string; step: string; reason: string; version: number };
+  /** Produit déjà développé, pack existant : aucune étape pack à gérer (validations sautées ; état d'avant gardé pour décocher) */
+  existing?: { at: string; by: string; prev: { validations: Record<ValidationStep, Validation>; developed: boolean; devStage: number; nextAction: string } };
 }
 
 /**

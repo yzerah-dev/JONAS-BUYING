@@ -290,6 +290,8 @@ export type Action =
   | { type: 'renameListValue'; key: ListKey; from: string; to: string }
   | { type: 'updateProducts'; items: { productId: string; patch: ProductPatch }[]; brands?: Brand[]; source?: 'fiche' | 'excel' }
   | { type: 'markDeveloped'; productId: string }
+  /** « Déjà développé · pack existant » : saute toutes les étapes pack (ou les rétablit) */
+  | { type: 'setPackExisting'; productId: string; on: boolean }
   | { type: 'reassignPack'; productId: string; designer?: string; weekOf?: ISODate; /** date de rendu exacte */ deadline?: ISODate }
   | { type: 'startPack'; productId: string }
   | { type: 'planPack'; productId: string; date: ISODate | null }
@@ -584,6 +586,10 @@ export function isAllowed(s: State, a: Action): boolean {
       return s.products.some((p) => p.id === a.productId) && canDesignations(u);
     case 'setProductText':
       return !!a.name.trim() && canEditProduct(u) && s.products.some((p) => p.id === a.productId);
+    case 'setPackExisting': {
+      const p = s.products.find((x) => x.id === a.productId);
+      return !!p && (canEditProduct(u) || can(u, 'pack.assign')) && !!p.pack.existing !== a.on;
+    }
     case 'updateProducts':
       return canEditProduct(u) && a.items.length > 0 && !productPatchErrors(s, a.items, a.brands).length;
     case 'setList':
@@ -2715,6 +2721,24 @@ function applyAction(s: State, a: Action): State {
       });
     case 'toggleUrgent':
       return mapP(s, a.productId, (p) => ({ ...p, urgent: !p.urgent }));
+    case 'setPackExisting':
+      return mapP(s, a.productId, (p) => {
+        if (a.on) {
+          const prev = { validations: p.pack.validations, developed: p.developed, devStage: p.devStage, nextAction: p.nextAction };
+          const validations = Object.fromEntries(VALIDATION_STEPS.map((st) => [st, { state: 'done' as const, date: TODAY }])) as Product['pack']['validations'];
+          return {
+            ...p,
+            developed: true,
+            urgent: false,
+            devStage: DEV_STAGES.length - 1,
+            nextAction: 'Passer commande',
+            pack: { ...p.pack, validations, existing: { at: nowStamp(), by: me, prev } },
+          };
+        }
+        const prev = p.pack.existing!.prev;
+        const { existing: _e, ...pack } = p.pack;
+        return { ...p, developed: prev.developed, devStage: prev.devStage, nextAction: prev.nextAction, pack: { ...pack, validations: prev.validations } };
+      });
     case 'markDeveloped':
       return mapP(s, a.productId, (p) => ({ ...p, developed: true, devForced: true, urgent: false, devStage: DEV_STAGES.length - 1, nextAction: 'Passer commande' }));
     case 'advanceDev':
@@ -3045,6 +3069,8 @@ function describe(s: State, a: Action): { target?: string; text: string } | null
     }
     case 'markDeveloped':
       return { target: ref(a.productId), text: 'Marqué développé' };
+    case 'setPackExisting':
+      return { target: ref(a.productId), text: a.on ? 'Déjà développé · pack existant : étapes pack sautées' : 'Pack à gérer de nouveau (étapes pack rétablies)' };
     case 'reassignPack':
       return {
         target: ref(a.productId),
