@@ -29,9 +29,13 @@ test('proforma non signée : annuler puis rétablir un produit, bouton absent un
   await page.getByRole('dialog', { name: 'Annuler CP-PL03' }).getByRole('button', { name: 'Annuler le produit' }).click();
   await expect(page.getByRole('button', { name: 'Produits (1)' })).toBeVisible();
   // PDF de la proforma : le produit annulé y figure avec la mention ANNULÉ
-  const dl = page.waitForEvent('download');
   await page.locator('.page-head').getByRole('button', { name: 'Bon de commande' }).click();
+  const viewer = page.getByRole('dialog', { name: /^Bon de commande/ });
+  await expect(viewer.locator('iframe')).toBeVisible();
+  const dl = page.waitForEvent('download');
+  await viewer.getByRole('button', { name: 'Télécharger' }).click();
   await (await dl).saveAs('test-results/cancel-line.pdf');
+  await viewer.getByRole('button', { name: 'Fermer' }).click();
   // Le fournisseur dépose sa proforma, JONAS la signe
   await page.evaluate(() => {
     const k = Object.keys(localStorage).find((x) => x.startsWith('jonas-buying-state'))!;
@@ -45,7 +49,11 @@ test('proforma non signée : annuler puis rétablir un produit, bouton absent un
   await expect(page.locator('.pfl-cancelled')).toHaveCount(1);
   await expect(page.locator('.pfl-cancel')).toHaveCount(0);
   await expect(page.locator('.pfl-cancelled').getByRole('button', { name: 'Rétablir' })).toHaveCount(0);
-  const dl2 = page.waitForEvent('download');
   await page.locator('.page-head').getByRole('button', { name: 'Proforma signée' }).click();
+  const dl2 = page.waitForEvent('download');
+  await page
+    .getByRole('dialog', { name: /^Proforma signée/ })
+    .getByRole('button', { name: 'Télécharger' })
+    .click();
   await (await dl2).saveAs('test-results/cancel-line-signed.pdf');
 });

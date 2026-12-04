@@ -3227,3 +3227,8 @@ h1 { font-weight: 700; }
 select option { font-family: 'Plus Jakarta Sans', system-ui, sans-serif; font-size: 14px; font-weight: 500; }
 .pi-input, .pi-value { font-weight: 500; }
 .pi-input.big, .pi-value.big { font-weight: 600; }
+/* Visionneuse PDF */
+.pdfv { width: min(1100px, 96vw); height: calc(100dvh / var(--z) - 40px); display: flex; flex-direction: column; padding: 0; overflow: hidden; }
+.pdfv-head { display: flex; align-items: center; gap: 10px; padding: 10px 14px; border-bottom: 1px solid var(--line); background: linear-gradient(90deg, var(--green-softer), #fff); }
+.pdfv-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+.pdfv-frame { flex: 1; width: 100%; border: 0; background: #525659; }

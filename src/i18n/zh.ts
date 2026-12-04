@@ -295,6 +295,7 @@ export const zh: Record<Key, string> = {
   'pv.reason': '修改原因：{reason}',
   'pv.refusedReason': '拒绝原因：{reason}',
   'pv.download': '下载',
+  'pv.view': '查看',
   'pv.upload': '上传形式发票',
   'pv.replace': '替换文件',
   'pv.revise': '申请修改',

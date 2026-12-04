@@ -14,7 +14,14 @@ test('CGA (PDF) jointes à la fin du bon de commande', async ({ page }) => {
   await expect(page.getByRole('button', { name: 'CGA-JONAS.pdf' })).toBeVisible();
 
   await go(page, 'proformas/PF-2026-0146');
-  const [dl] = await Promise.all([page.waitForEvent('download'), page.locator('.page-head').getByRole('button', { name: 'Bon de commande' }).click()]);
+  await page.locator('.page-head').getByRole('button', { name: 'Bon de commande' }).click();
+  const [dl] = await Promise.all([
+    page.waitForEvent('download'),
+    page
+      .getByRole('dialog', { name: /^Bon de commande/ })
+      .getByRole('button', { name: 'Télécharger' })
+      .click(),
+  ]);
   const doc = await PDFDocument.load(readFileSync(await dl.path()));
   expect(doc.getPageCount()).toBe(3);
 });

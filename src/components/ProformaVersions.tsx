@@ -1,8 +1,9 @@
 import { useState } from 'react';
-import { Ban, Download, FilePen, FileText, Loader2, PenLine, RefreshCw, Stamp, Upload, X } from 'lucide-react';
+import { Ban, Download, Eye, FilePen, FileText, Loader2, PenLine, RefreshCw, Stamp, Upload, X } from 'lucide-react';
 import { byId, currentUser, pendingVersion, signedVersion, useAuth, useStore } from '../data/store';
 import { ROLE_DEFS } from '../data/permissions';
 import type { Company, ImportLine, Proforma, ProformaDoc } from '../data/types';
+import PdfViewer from './PdfViewer';
 import { getBlob, newFileId, putBlob, saveBlob, fsize, supplierScope } from '../lib/files';
 import { purchaseOrderPdf, versionFileName, versionPdf } from '../lib/proformaPdf';
 import { addDays, diffDays, fdate, weekLabel, TODAY } from '../lib/format';
@@ -31,6 +32,8 @@ function useDownload() {
   };
 }
 
+type Viewed = { blob: Blob; name: string; title: string } | null;
+
 /**
  * Proforma déposée par le fournisseur, version par version.
  * Fournisseur : dépôt, puis demandes de modification (nouvelle version + motif).
@@ -43,6 +46,13 @@ export default function ProformaVersions({ pf }: { pf: Proforma }) {
   const me = currentUser(state);
   const supplierSide = ROLE_DEFS[me.role].portal;
   const download = useDownload();
+  const [viewed, setViewed] = useState<Viewed>(null);
+  const viewVersion = async (v: ProformaDoc) =>
+    setViewed({
+      blob: await versionPdf(pf, v, { supplier: byId(state.suppliers, pf.supplierId), products: state.products, company: state.settings.company }),
+      name: versionFileName(pf, v),
+      title: `${pf.id} · v${v.version}`,
+    });
   const [signing, setSigning] = useState(false);
   const [refusing, setRefusing] = useState(false);
   const [refuseReason, setRefuseReason] = useState('');
@@ -157,12 +167,16 @@ export default function ProformaVersions({ pf }: { pf: Proforma }) {
                   ? t('pv.st.annulee', { n: v.cancelledBy!.version })
                   : t(`pv.st.${v.status}`)}
             </span>
+            <button className="btn sm" onClick={() => void viewVersion(v)} aria-label={`${t('pv.view')} v${v.version}`}>
+              <Eye size={13} /> {t('pv.view')}
+            </button>
             <button className="btn sm" onClick={() => download(pf, v)} aria-label={`${t('pv.download')} v${v.version}`}>
               <Download size={13} /> {t('pv.download')}
             </button>
           </div>
         ))}
       </div>
+      {viewed && <PdfViewer {...viewed} onClose={() => setViewed(null)} />}
 
       {canUpload && <UploadBox pf={pf} revision={!!signed} hasPending={!!pending} open={uploadOpen} setOpen={setUploadOpen} />}
       {signing && pending && <SignDialog pf={pf} doc={pending} onClose={() => setSigning(false)} />}
@@ -384,14 +398,23 @@ function OrderBox({ pf, supplierSide, waiting }: { pf: Proforma; supplierSide: b
     const r = await saveBlob(blob, name);
     if (r === 'saved' || r === 'zipped') toast(t('pv.downloaded', { file: name }));
   };
+  const [viewed, setViewed] = useState<Viewed>(null);
   return (
     <div className={`po-box ${waiting ? 'waiting' : ''}`}>
+      {viewed && <PdfViewer {...viewed} onClose={() => setViewed(null)} />}
       <div className="grow">
         <b>
           {t('po.card', { date: fmt.fdate(o.at.slice(0, 10)) })} · {t(`po.srcLabel.${o.source}`)}
         </b>
         <small>{waiting ? (supplierSide ? t('po.cardSup') : t('po.cardSub')) : `${pf.poNumber} · ${o.by}`}</small>
       </div>
+      <button
+        type="button"
+        className="btn sm"
+        onClick={async () => setViewed({ blob: await purchaseOrderPdf(pf, ctx()), name: `${pf.poNumber}_bon-de-commande.pdf`, title: `${pf.poNumber || pf.id}` })}
+      >
+        <Eye size={13} /> {t('pv.view')}
+      </button>
       <button type="button" className="btn sm" onClick={async () => save(await purchaseOrderPdf(pf, ctx()), `${pf.poNumber}_bon-de-commande.pdf`)}>
         <Download size={13} /> {t('po.download')}
       </button>
