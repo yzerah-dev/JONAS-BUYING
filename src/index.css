@@ -3124,3 +3124,13 @@ span.ct-pick { cursor: default; }
 .fob-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 10px; margin-top: 8px; }
 .fob-slot { display: grid; gap: 6px; justify-items: start; }
 .fob-slot.ok small { color: var(--green, #14866d); font-weight: 700; }
+/* Recherche IA · douane et normes */
+.air .air-h { font-size: 11px; font-weight: 700; letter-spacing: 0.04em; text-transform: uppercase; color: var(--muted, #6b7280); margin: 12px 0 4px; }
+.air > .air-h:first-child { margin-top: 0; }
+.air-title { font-size: 16px; margin-top: 4px; }
+.air ul { margin: 0; padding-left: 18px; display: grid; gap: 3px; font-size: 13px; }
+.air-fig { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 10px; }
+.air-fig > div { display: grid; gap: 2px; padding: 8px 10px; border: 1px solid var(--line, #e5e7eb); border-radius: 8px; }
+.air-fig small { color: var(--muted, #6b7280); font-size: 11px; }
+.air-warn { margin-top: 12px; padding: 10px 12px; border-radius: 8px; background: #fdf1df; color: #8a4b08; }
+.air-warn b { display: flex; align-items: center; gap: 6px; margin-bottom: 4px; }

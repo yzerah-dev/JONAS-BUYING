@@ -228,6 +228,8 @@ export interface Product {
   devForced?: boolean;
   /** Avis d'étiquetage (normes françaises / UE) rédigé par Claude d'après la photo et la fiche */
   labelAdvice?: LabelAdvice;
+  /** Recherche IA (douane et normes) d'après la photo */
+  aiResearch?: AiResearch;
   /** Contrôle réglementaire du pack déposé (dernière version) par Claude */
   packCheck?: PackCheck;
   /** Conseil du directeur marketing de la marque (Claude) : coloris et assortiment */
@@ -444,6 +446,25 @@ export interface LabelAdvice {
   warnings: string[];
   /** Points à vérifier auprès du fournisseur ou du laboratoire */
   checks: string[];
+}
+
+/** « Recherche IA » d'après la photo : désignation, douane (code NC, droits, antidumping), normes, marquages, documents */
+export interface AiResearch {
+  at: string;
+  by: string;
+  withPhoto: boolean;
+  designationFr: string;
+  designationEn: string;
+  material: string;
+  hs: string;
+  hsLabel: string;
+  dutyFr: number;
+  antidumping: number;
+  dutyNote: string;
+  norms: { name: string; why: string }[];
+  markings: string[];
+  documents: string[];
+  warnings: string[];
 }
 
 /** Contrôle du visuel de pack par rapport aux règles d'étiquetage */

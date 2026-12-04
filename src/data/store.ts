@@ -2,6 +2,7 @@ import { createContext, useContext } from 'react';
 import * as seed from './seed';
 import { FOB_SALE } from './types';
 import type {
+  AiResearch,
   StoredFile,
   Brand,
   ListKey,
@@ -167,6 +168,8 @@ export type Action =
   | { type: 'addContainerDoc'; containerId: string; doc: string; file?: { fileId: string; name: string; size: number; type: string } }
   | { type: 'setContainerNumber'; containerId: string; number: string; seal?: string }
   | { type: 'setContainerInfo'; containerId: string; info: ContainerInfo }
+  /** Recherche IA (douane et normes) : enregistrée sur la fiche ; code NC et droits repris pour le prix de revient s'ils sont vides */
+  | { type: 'setAiResearch'; productId: string; research: AiResearch }
   | { type: 'setLabelAdvice'; productId: string; advice: LabelAdvice }
   | { type: 'setMarketingAdvice'; productId: string; advice: MarketingAdvice }
   /** Assortiment du colis (coloris / modèles et pièces de chacun par carton) */
@@ -965,6 +968,8 @@ export function isAllowed(s: State, a: Action): boolean {
     case 'setPackCheck':
     case 'setColorwayImages':
     case 'setMarketingAdvice':
+    case 'setAiResearch':
+      return !isSupplier(u) && !isForwarder(u) && s.products.some((p) => p.id === a.productId);
     case 'setLabelAdvice':
       // Avis d'étiquetage, contrôle du pack : toute l'équipe JONAS (pas les fournisseurs ni les transitaires)
       return !isSupplier(u) && !isForwarder(u) && s.products.some((p) => p.id === a.productId);
@@ -1653,6 +1658,16 @@ function applyAction(s: State, a: Action): State {
       });
     case 'setLabelAdvice':
       return mapP(s, a.productId, (p) => ({ ...p, labelAdvice: a.advice }));
+    case 'setAiResearch':
+      return mapP(s, a.productId, (p) => {
+        // Douane du prix de revient : complétée seulement là où rien n'est saisi (une saisie JONAS n'est jamais écrasée)
+        const r = a.research;
+        const c = { ...p.customs };
+        if (!c.hs && r.hs) c.hs = r.hs;
+        if (c.duty === undefined && Number.isFinite(r.dutyFr) && r.dutyFr >= 0 && r.dutyFr <= 500) c.duty = r.dutyFr;
+        if (c.antidumping === undefined && r.antidumping > 0 && r.antidumping <= 500) c.antidumping = r.antidumping;
+        return { ...p, aiResearch: r, customs: Object.keys(c).length ? c : undefined };
+      });
     case 'setPackCheck':
       return mapP(s, a.productId, (p) => ({ ...p, packCheck: a.check }));
     case 'sendProductMessage': {
@@ -3242,6 +3257,11 @@ function describe(s: State, a: Action): { target?: string; text: string } | null
       return { text: `Capacité par défaut → ${a.capacity} packs / semaine` };
     case 'setFx':
       return { text: `Cours ${a.currency} → ${a.rate} €` };
+    case 'setAiResearch':
+      return {
+        target: ref(a.productId),
+        text: `Recherche IA : NC ${a.research.hs || '—'} · droits ${a.research.dutyFr} %${a.research.antidumping ? ` · antidumping ${a.research.antidumping} %` : ''}`,
+      };
     case 'setProductCustoms':
       return {
         target: ref(a.productId),

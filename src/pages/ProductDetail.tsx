@@ -33,6 +33,7 @@ import ProductDescription from '../components/ProductDescription';
 import ProductEdit from '../components/ProductEdit';
 import ProductInfoView from '../components/ProductInfoView';
 import { PackExistingToggle } from '../components/OrderLineEdit';
+import { AiResearchButton, AiResearchCard } from '../components/AiResearch';
 import { BrandLogo, ContainerStatusPill, PackPill, Pill, ProformaStatusPill, Progress, Tabs, ValidationCircuit, PA } from '../components/ui';
 import LabelAdviceCard from '../components/LabelAdviceCard';
 import MarketingCard from '../components/MarketingCard';
@@ -141,6 +142,7 @@ export default function ProductDetail() {
             )}
             <PackPill product={p} prefix />
             <PackExistingToggle p={p} />
+            <AiResearchButton p={p} />
           </div>
         </div>
         <div className="grow" />
@@ -155,6 +157,7 @@ export default function ProductDetail() {
       </div>
 
       <ProductDescription product={p} />
+      <AiResearchCard p={p} />
 
       <Tabs<Tab>
         value={tab}
@@ -181,7 +184,7 @@ export default function ProductDetail() {
       {tab === 'info' && (
         <>
           <ProductInfoView product={p} />
-          <LandedCostCard key={`lc-${p.id}`} p={p} />
+          <LandedCostCard key={`lc-${p.id}-${p.customs?.hs ?? ''}-${p.customs?.duty ?? ''}-${p.customs?.antidumping ?? ''}`} p={p} />
           <AssortmentCard key={p.id} p={p} />
         </>
       )}

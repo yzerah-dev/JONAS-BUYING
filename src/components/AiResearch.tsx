@@ -1,0 +1,129 @@
+// « Recherche IA » : bouton en haut de la fiche produit, et résultat « Analyse de la photo · douane et normes »
+import { useState } from 'react';
+import { AlertTriangle, Loader2, Sparkles } from 'lucide-react';
+import { currentUser, useAuth, useStore } from '../data/store';
+import type { AiResearch, Product } from '../data/types';
+import { aiResearch } from '../lib/aiResearch';
+import { fstamp } from '../lib/format';
+import { toast } from './ui-shared';
+
+const EMPTY: AiResearch = {
+  at: '',
+  by: '',
+  withPhoto: false,
+  designationFr: '',
+  designationEn: '',
+  material: '',
+  hs: '',
+  hsLabel: '',
+  dutyFr: 0,
+  antidumping: 0,
+  dutyNote: '',
+  norms: [],
+  markings: [],
+  documents: [],
+  warnings: [],
+};
+/** « 9615 19 00 » */
+const nc = (hs: string) => hs.replace(/^(\d{4})(\d{2})?(\d{2})?(\d*)$/, (_m, a, b, c, d) => [a, b, c, d].filter(Boolean).join(' '));
+
+export function AiResearchButton({ p }: { p: Product }) {
+  const { state, dispatch } = useStore();
+  const auth = useAuth();
+  const [busy, setBusy] = useState(false);
+  if (!auth.allowed({ type: 'setAiResearch', productId: p.id, research: EMPTY })) return null;
+  const run = async () => {
+    setBusy(true);
+    try {
+      const r = await aiResearch(state, p);
+      if (r === 'not_configured') return toast('Recherche IA pas encore activée : la clé Claude (ANTHROPIC_API_KEY) doit être ajoutée dans Vercel.');
+      if (typeof r === 'string') return toast('Recherche impossible pour le moment : réessayez dans un instant.');
+      dispatch({ type: 'setAiResearch', productId: p.id, research: { ...r.body, withPhoto: r.withPhoto, at: new Date().toISOString(), by: currentUser(state).name } });
+      toast(`Recherche IA prête pour ${p.ref} : code NC ${nc(r.body.hs) || '—'}, droits ${r.body.dutyFr} %`);
+      setTimeout(() => document.getElementById(`air-${p.id}`)?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 50);
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <button type="button" className="btn sm primary" disabled={busy} onClick={run} title="Claude analyse la photo : désignation, code douanier, droits, normes, marquages, documents à demander">
+      {busy ? <Loader2 size={14} className="spin" /> : <Sparkles size={14} />} {busy ? 'Recherche en cours…' : p.aiResearch ? 'Refaire la recherche IA' : 'Recherche IA'}
+    </button>
+  );
+}
+
+export function AiResearchCard({ p }: { p: Product }) {
+  const r = p.aiResearch;
+  if (!r) return null;
+  const list = (title: string, items: string[]) =>
+    items.length > 0 && (
+      <>
+        <div className="air-h">{title}</div>
+        <ul>
+          {items.map((x, i) => (
+            <li key={i}>{x}</li>
+          ))}
+        </ul>
+      </>
+    );
+  return (
+    <div className="card pad mb air" id={`air-${p.id}`} role="region" aria-label="Analyse de la photo · douane et normes">
+      <div className="air-h">
+        Analyse de la photo · douane et normes
+        <span className="xs muted" style={{ textTransform: 'none', fontWeight: 400 }}>
+          {' '}
+          · {r.by} · {fstamp(r.at)}
+          {r.withPhoto ? '' : ' · d’après la fiche (sans photo)'}
+        </span>
+      </div>
+      <div className="air-title">
+        <b>{r.designationFr}</b>
+        {r.material && <span className="muted"> · {r.material}</span>}
+      </div>
+      {r.designationEn && <div className="small muted">EN : {r.designationEn}</div>}
+      <div className="air-fig mt">
+        <div>
+          <small>Code NC UE</small>
+          <b>{nc(r.hs) || '—'}</b>
+          {r.hsLabel && <span className="xs muted">{r.hsLabel}</span>}
+        </div>
+        <div>
+          <small>Droits France</small>
+          <b>{r.dutyFr} %</b>
+        </div>
+        <div>
+          <small>Antidumping</small>
+          <b className={r.antidumping ? 'red' : ''}>{r.antidumping ? `${r.antidumping} %` : 'aucun'}</b>
+        </div>
+      </div>
+      {r.dutyNote && <p className="small muted">{r.dutyNote}</p>}
+      <div className="xs muted">Code NC et droits repris dans le prix de revient s’ils n’étaient pas déjà saisis (modifiables).</div>
+      {r.norms.length > 0 && (
+        <>
+          <div className="air-h">Normes à respecter</div>
+          <ul>
+            {r.norms.map((n, i) => (
+              <li key={i}>
+                <b>{n.name}</b> : {n.why}
+              </li>
+            ))}
+          </ul>
+        </>
+      )}
+      {list('Marquages / étiquette', r.markings)}
+      {list('Documents à demander au fournisseur', r.documents)}
+      {r.warnings.length > 0 && (
+        <div className="air-warn">
+          <b>
+            <AlertTriangle size={14} /> Attention
+          </b>
+          <ul>
+            {r.warnings.map((x, i) => (
+              <li key={i}>{x}</li>
+            ))}
+          </ul>
+        </div>
+      )}
+    </div>
+  );
+}
