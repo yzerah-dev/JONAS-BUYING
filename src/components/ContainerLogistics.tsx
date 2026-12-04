@@ -20,6 +20,7 @@ export default function ContainerLogistics({ c }: { c: Container }) {
   const fdate = fmt.fdate;
   const supplierSide = isSupplier(currentUser(state));
   const [info, setInfo] = useState<Required<ContainerInfo>>({
+    label: c.label ?? '',
     supplierRef: c.supplierRef ?? '',
     clientRef: c.clientRef ?? '',
     client: c.client ?? '',
@@ -56,6 +57,7 @@ export default function ContainerLogistics({ c }: { c: Container }) {
   return (
     <section className="cl" aria-label={`${t('cl.title')} ${c.id}`}>
       <div className="cl-grid">
+        {field('label', t('cl.label'), t('cl.labelPh'))}
         {field('supplierRef', t('cl.supplierRef'), t('cl.supplierRefPh'))}
         {field('clientRef', t('cl.clientRef'), t('cl.clientRefPh'))}
         {field('client', t('cl.client'), 'JONAS, RAVATE, MAA…', `cl-clients-${c.id}`)}

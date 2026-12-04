@@ -873,6 +873,11 @@ export const zh: Record<Key, string> = {
   'cl.uploaded': '{doc} 已上传',
   'cl.notedNoFile': '已登记，无文件',
   'cl.toUpload': '待上传',
+  'cl.label': '集装箱名称',
+  'cl.labelPh': '例如 Ramadan 1',
+  'cl.loadShort': '装柜',
+  'cl.etaShort': '到港',
+  'cl.rename': '重命名集装箱',
 };
 
 /** Valeurs issues des données (français) traduites en chinois */

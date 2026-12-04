@@ -23,6 +23,7 @@ import {
   Mail,
   MessageCircle,
   PenLine,
+  Pencil,
   Phone,
   Plus,
   Share2,
@@ -43,6 +44,8 @@ import {
   realDeparture,
   byId,
   containerCapacity,
+  containerEta,
+  containerEtd,
   containerCbm,
   containerQty,
   lineCbm,
@@ -943,8 +946,9 @@ export function LogisticsTab({ pf, portal }: { pf: Proforma; portal?: boolean })
                       </button>
                     )}
                   </div>
+                  <ContainerName c={c} />
                   <div className="xs muted">
-                    {c.number ?? c.id}
+                    {c.label ? `${c.number ?? c.id}` : c.number ? c.id : ''}
                     {c.client ? ` · ${c.client}` : ''}
                     {c.supplierRef ? ` · ${c.supplierRef}` : ''}
                   </div>
@@ -960,6 +964,15 @@ export function LogisticsTab({ pf, portal }: { pf: Proforma; portal?: boolean })
                     {dec(cbm, 2)} / {dec(containerCapacity(c), 2)} m³
                   </div>
                   <div className="bold">{num(containerQty(c))} pcs</div>
+                  {/* Dates : chargement (proposé / validé, sinon prévu) et arrivée */}
+                  <div className="ccard-dates xs">
+                    <span className={c.loading?.status === 'validated' ? 'green' : c.loading ? 'orange' : ''}>
+                      {t('cl.loadShort')} {fmt.fdate(c.loading?.date ?? containerEtd(c))}
+                    </span>
+                    <span>
+                      {t('cl.etaShort')} {fmt.fdate(containerEta(c))}
+                    </span>
+                  </div>
                 </div>
               );
             })}
@@ -1205,5 +1218,60 @@ function BookingBanner({ pf }: { pf: Proforma }) {
       </div>
       <BookingRequestButton pf={pf} />
     </div>
+  );
+}
+
+/** Nom du conteneur sur sa carte du plan de chargement : clic pour le renommer (Entrée pour enregistrer, Échap pour annuler) */
+function ContainerName({ c }: { c: Container }) {
+  const { dispatch } = useStore();
+  const auth = useAuth();
+  const { t } = useT();
+  const [edit, setEdit] = useState(false);
+  const [v, setV] = useState(c.label ?? '');
+  const can = auth.allowed({ type: 'setContainerInfo', containerId: c.id, info: { label: 'x' } });
+  const shown = c.label || c.number || c.id;
+  if (!edit)
+    return (
+      <div className="ccard-name">
+        <b title={shown}>{shown}</b>
+        {can && (
+          <button
+            type="button"
+            className="icon-btn"
+            aria-label={`${t('cl.rename')} ${c.id}`}
+            title={t('cl.rename')}
+            onClick={(e) => {
+              e.stopPropagation();
+              setV(c.label ?? '');
+              setEdit(true);
+            }}
+          >
+            <Pencil size={13} />
+          </button>
+        )}
+      </div>
+    );
+  const save = () => {
+    if (v.trim() !== (c.label ?? '')) {
+      dispatch({ type: 'setContainerInfo', containerId: c.id, info: { label: v.trim() } });
+      toast(v.trim() ? `${c.id} → ${v.trim()}` : `${c.id} : nom retiré`);
+    }
+    setEdit(false);
+  };
+  return (
+    <input
+      className="input ccard-name-in"
+      autoFocus
+      aria-label={`${t('cl.label')} ${c.id}`}
+      placeholder={c.number ?? c.id}
+      value={v}
+      onClick={(e) => e.stopPropagation()}
+      onChange={(e) => setV(e.target.value)}
+      onBlur={save}
+      onKeyDown={(e) => {
+        if (e.key === 'Enter') save();
+        if (e.key === 'Escape') setEdit(false);
+      }}
+    />
   );
 }

@@ -78,3 +78,26 @@ test('portail fournisseur : bloc conteneur dans la langue du fournisseur (中文
     await expect(box).not.toContainText('Date de chargement');
   }
 });
+
+test('carte du conteneur : nom modifiable sur place, dates de chargement et d’arrivée', async ({ page }) => {
+  await resetApp(page);
+  await loginAs(page, 'Rudy Zerah');
+  await go(page, 'proformas/PF-2026-0148');
+  await page.getByRole('button', { name: /^Suivi & Logistique/ }).click();
+  const card = page.locator('.ccard', { hasText: 'PLAN-042' });
+  await expect(card).toContainText('Chargement');
+  await expect(card).toContainText('Arrivée');
+  await card.getByRole('button', { name: 'Renommer le conteneur PLAN-042' }).click();
+  const input = page.getByLabel('Nom du conteneur PLAN-042').first();
+  await input.fill('Jardin 1 – RAVATE');
+  await input.press('Enter');
+  await expect(toast(page)).toContainText('PLAN-042 → Jardin 1 – RAVATE');
+  const renamed = page.locator('.ccard', { hasText: 'Jardin 1 – RAVATE' });
+  await expect(renamed).toContainText('PLAN-042');
+  // La date de chargement proposée s'affiche sur la carte
+  await renamed.click();
+  const box = page.getByRole('region', { name: 'Infos conteneur PLAN-042' });
+  await box.getByLabel('Date de chargement PLAN-042').fill('2026-12-10');
+  await box.getByRole('button', { name: 'Proposer' }).click();
+  await expect(renamed.locator('.ccard-dates')).toContainText('10/12/2026');
+});

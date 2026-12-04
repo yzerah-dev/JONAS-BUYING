@@ -906,6 +906,11 @@ export const fr = {
   'cl.uploaded': '{doc} déposé',
   'cl.notedNoFile': 'Noté sans fichier',
   'cl.toUpload': 'À uploader',
+  'cl.label': 'Nom du conteneur',
+  'cl.labelPh': 'Ex. Ramadan 1, RAVATE Fos',
+  'cl.loadShort': 'Chargement',
+  'cl.etaShort': 'Arrivée',
+  'cl.rename': 'Renommer le conteneur',
 };
 
 export type Key = keyof typeof fr;
@@ -1793,6 +1798,11 @@ export const en: Record<Key, string> = {
   'cl.uploaded': '{doc} uploaded',
   'cl.notedNoFile': 'Noted, no file',
   'cl.toUpload': 'To upload',
+  'cl.label': 'Container name',
+  'cl.labelPh': 'E.g. Ramadan 1, RAVATE Fos',
+  'cl.loadShort': 'Loading',
+  'cl.etaShort': 'Arrival',
+  'cl.rename': 'Rename the container',
 };
 
 /**

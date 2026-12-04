@@ -63,7 +63,7 @@ export async function globalLoadingPlanXlsx(s: State, containers: Container[], p
     const cbm = containerCbm(s, c);
     return [
       `C${i + 1}`,
-      c.number ?? c.id,
+      c.label ? `${c.label} (${c.number ?? c.id})` : (c.number ?? c.id),
       c.type,
       c.supplierRef ?? '',
       c.clientRef ?? '',

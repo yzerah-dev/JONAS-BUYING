@@ -508,6 +508,7 @@ const ACTION_PERM: Partial<Record<Action['type'], Perm>> = {
 
 /** Infos d'un conteneur saisies sur la proforma : références, client destinataire, ports */
 export interface ContainerInfo {
+  label?: string;
   supplierRef?: string;
   clientRef?: string;
   client?: string;
@@ -517,6 +518,7 @@ export interface ContainerInfo {
 /** Clients destinataires proposés (saisie libre possible) */
 export const CONTAINER_CLIENTS = ['JONAS', 'RAVATE', 'MAA'];
 const INFO_LABEL: Record<keyof ContainerInfo, string> = {
+  label: 'Nom',
   supplierRef: 'Réf. fournisseur',
   clientRef: 'Réf. JONAS / client',
   client: 'Client',
