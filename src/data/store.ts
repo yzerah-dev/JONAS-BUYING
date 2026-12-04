@@ -225,6 +225,8 @@ export type Action =
   | { type: 'addPayment'; id: string; kind: 'deposit' | 'balance'; amount: number; date: ISODate }
   | { type: 'removePayment'; id: string; paymentId: string }
   | { type: 'validatePack'; productId: string }
+  /** Étape Moinard (partie légale) validée par le contrôle IA du pack ou forcée */
+  | { type: 'validateLegal'; productId: string; via: 'ia' | 'force' }
   | { type: 'rejectPack'; productId: string; /** Demande de modification écrite */ reason?: string }
   | { type: 'requestDieCut'; productId: string }
   | { type: 'receiveDieCut'; productId: string }
@@ -583,6 +585,11 @@ export function isAllowed(s: State, a: Action): boolean {
       const step = VALIDATION_STEPS.find((st) => p.pack.validations[st].state !== 'done');
       if (!step || !canValidateStep(u, step)) return false;
       return step !== 'fournisseur' || u.role === 'pilote' || (p.supplierId === u.supplierId && p.pack.sentToSupplier);
+    }
+    case 'validateLegal': {
+      const p = s.products.find((x) => x.id === a.productId);
+      if (!p || p.pack.validations.moinard.state !== 'pending' || !can(u, 'pack.legal')) return false;
+      return a.via === 'force' || legalByIaOk(p);
     }
     case 'rejectPack': {
       const p = s.products.find((x) => x.id === a.productId);
@@ -1049,6 +1056,11 @@ function isoWeekOf(iso: ISODate) {
 }
 
 /** Proforma avec acompte (0 % : pas d'acompte, donc pas d'échéance d'acompte) */
+/** Contrôle IA utilisable à la place de Moinard : fait sur la dernière version du pack et jugé conforme */
+export function legalByIaOk(p: Product) {
+  const version = Math.max(0, ...(p.pack.files ?? []).filter((f) => f.kind === 'pack').map((f) => f.version ?? 1));
+  return !!p.packCheck && p.packCheck.version === version && p.packCheck.verdict === 'conforme';
+}
 export const hasDeposit = (pf: Pick<Proforma, 'depositPct'>) => (pf.depositPct ?? 0) > 0;
 /** Commande envoyée au fournisseur, sans proforma reçue en retour : rien à signer ni à payer */
 export const awaitingSupplier = (pf: Proforma) => !!pf.order && !pf.versions?.length && pf.status === 'a_signer';
@@ -2180,6 +2192,15 @@ function applyAction(s: State, a: Action): State {
         const toSupplier = VALIDATION_STEPS[idx + 1] === 'fournisseur' || idx === VALIDATION_STEPS.length - 1;
         return { ...p, pack: { ...p.pack, validations: v, sentToSupplier: toSupplier ? true : p.pack.sentToSupplier } };
       });
+    case 'validateLegal':
+      return mapP(s, a.productId, (p) => ({
+        ...p,
+        pack: {
+          ...p.pack,
+          validations: { ...p.pack.validations, moinard: { state: 'done', date: TODAY, via: a.via, by: me }, fournisseur: { state: 'pending' } },
+          sentToSupplier: true,
+        },
+      }));
     case 'rejectPack':
       return mapP(s, a.productId, (p) => {
         const v = { ...p.pack.validations };
@@ -3106,6 +3127,8 @@ function describe(s: State, a: Action): { target?: string; text: string } | null
       const st = p && VALIDATION_STEPS.find((v) => p.pack.validations[v].state !== 'done');
       return { target: ref(a.productId), text: `Pack validé${st ? ` (étape ${VALIDATION_LABELS[st]})` : ''}` };
     }
+    case 'validateLegal':
+      return { target: ref(a.productId), text: a.via === 'ia' ? 'Partie légale validée par le contrôle IA du pack (à la place de Moinard)' : 'Validation légale forcée (sans Moinard)' };
     case 'rejectPack':
       return { target: ref(a.productId), text: `Pack refusé, retour au designer${a.reason?.trim() ? ` — modifications demandées : ${a.reason.trim()}` : ''}` };
     case 'requestDieCut':

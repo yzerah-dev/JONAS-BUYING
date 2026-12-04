@@ -97,6 +97,9 @@ export const VALIDATION_LABELS: Record<ValidationStep, string> = {
 export interface Validation {
   state: 'done' | 'pending' | 'todo';
   date?: ISODate;
+  /** Partie légale validée sans Moinard : par le contrôle IA du pack, ou forcée par une personne habilitée */
+  via?: 'ia' | 'force';
+  by?: string;
 }
 
 export type DieCutState = 'none' | 'requested' | 'received';

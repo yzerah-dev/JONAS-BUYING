@@ -1,6 +1,6 @@
 import DesignationsCard from './DesignationsCard';
 import { useState } from 'react';
-import { Check, CheckCircle2, Clock, History, PenLine, RefreshCw, ThumbsDown, Upload } from 'lucide-react';
+import { Check, CheckCircle2, Clock, History, PenLine, RefreshCw, ShieldCheck, ThumbsDown, Upload, Zap } from 'lucide-react';
 import { canPackFiles, canRequestNewPack, currentUser, currentValidatorLabel, packDone, useAuth, useStore } from '../data/store';
 import { VALIDATION_LABELS, VALIDATION_STEPS, type PackFileKind, type Product } from '../data/types';
 import { fdate, fstamp } from '../lib/format';
@@ -37,14 +37,26 @@ function Stepper({ p }: { p: Product }) {
 
 /** Circuit de validation, bien visible : chaque valideur, son état, et l'historique des décisions */
 function Validations({ p }: { p: Product }) {
-  const { state } = useStore();
+  const { state, dispatch } = useStore();
+  const auth = useAuth();
+  const canIa = auth.allowed({ type: 'validateLegal', productId: p.id, via: 'ia' });
+  const canForce = auth.allowed({ type: 'validateLegal', productId: p.id, via: 'force' });
+  const legal = (via: 'ia' | 'force') => {
+    if (via === 'force' && !window.confirm('Forcer la validation de la partie légale sans l’avis de Moinard ? Le pack part ensuite chez le fournisseur.')) return;
+    dispatch({ type: 'validateLegal', productId: p.id, via });
+    toast(via === 'ia' ? 'Partie légale validée par le contrôle IA' : 'Validation légale forcée');
+  };
   const v = p.pack.validations;
   const started = (p.pack.files ?? []).some((f) => f.kind === 'pack') || VALIDATION_STEPS.some((s) => v[s].state !== 'todo');
   const nDone = VALIDATION_STEPS.filter((s) => v[s].state === 'done').length;
   const lastPack = Math.max(p.pack.artworkVersions, ...(p.pack.files ?? []).filter((f) => f.kind === 'pack').map((f) => f.version ?? 0));
   const waiting = !!p.pack.rejection && p.pack.rejection.version >= lastPack && !packDone(p);
   const history = state.journal
-    .filter((j) => j.target === p.ref && (j.type === 'validatePack' || j.type === 'rejectPack' || (j.type === 'addPackFiles' && j.text.startsWith('Pack uploadé')) || j.type === 'requestNewPack'))
+    .filter(
+      (j) =>
+        j.target === p.ref &&
+        (j.type === 'validatePack' || j.type === 'validateLegal' || j.type === 'rejectPack' || (j.type === 'addPackFiles' && j.text.startsWith('Pack uploadé')) || j.type === 'requestNewPack'),
+    )
     .slice(0, 6);
   return (
     <section className="card pad pk-valid" aria-label="Validation du pack">
@@ -83,13 +95,30 @@ function Validations({ p }: { p: Product }) {
               <b>{VALIDATION_LABELS[s]}</b>
               <span className="pk-vstate">
                 {st === 'done'
-                  ? `Validé${v[s].date ? ` le ${fdate(v[s].date)}` : ''}`
+                  ? `${v[s].via === 'ia' ? 'Validé par le contrôle IA' : v[s].via === 'force' ? `Validation forcée${v[s].by ? ` par ${v[s].by}` : ''}` : 'Validé'}${v[s].date ? ` le ${fdate(v[s].date)}` : ''}`
                   : st === 'pending'
                     ? waiting
                       ? 'Attend la nouvelle version du designer'
                       : 'À valider — c’est son tour'
                     : 'À venir'}
               </span>
+              {s === 'moinard' && st === 'pending' && (canIa || canForce || auth.can('pack.legal')) && (
+                <span className="pk-legal row" style={{ gap: 6, flexWrap: 'wrap', marginTop: 6 }}>
+                  <button
+                    type="button"
+                    className="btn sm"
+                    disabled={!canIa}
+                    title={canIa ? undefined : 'Lancez d’abord le contrôle IA sur la dernière version du pack : il doit être « Conforme »'}
+                    onClick={() => legal('ia')}
+                  >
+                    <ShieldCheck size={14} /> Valider par le contrôle IA
+                  </button>
+                  <button type="button" className="btn sm" disabled={!canForce} onClick={() => legal('force')}>
+                    <Zap size={14} /> Forcer la validation légale
+                  </button>
+                  {!canIa && <small className="muted">Contrôle IA : la dernière version du pack doit être contrôlée et « Conforme ».</small>}
+                </span>
+              )}
             </li>
           );
         })}

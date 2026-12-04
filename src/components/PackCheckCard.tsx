@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { CheckCircle2, CircleAlert, CircleHelp, Loader2, ShieldCheck, XCircle } from 'lucide-react';
+import { CheckCircle2, CircleAlert, CircleHelp, Loader2, Send, ShieldCheck, XCircle } from 'lucide-react';
 import { currentUser, useAuth, useStore } from '../data/store';
 import type { PackCheck, Product } from '../data/types';
 import { lastPackFiles, packCheck } from '../lib/packCheck';
@@ -27,6 +27,13 @@ export default function PackCheckCard({ p }: { p: Product }) {
   const { version, files, unreadable } = lastPackFiles(p);
   const can = auth.allowed({ type: 'setPackCheck', productId: p.id, check: { at: '', by: '', version: 0, files: [], verdict: 'conforme', summary: '', checks: [], texts: [] } });
   const outdated = !!c && c.version !== version;
+  const canAsk = auth.allowed({ type: 'rejectPack', productId: p.id }) && !!c?.texts.length && !outdated && !(p.pack.rejection && p.pack.rejection.version >= version);
+  const askDesigner = () => {
+    if (!c) return;
+    const reason = `Textes à corriger sur le pack v${c.version} (contrôle IA) :\n${c.texts.map((t) => `- ${t.found} → ${t.fix}`).join('\n')}`;
+    dispatch({ type: 'rejectPack', productId: p.id, reason });
+    toast(`Modifications demandées à ${p.pack.designer || 'au graphiste'}`);
+  };
   const run = async () => {
     setBusy(true);
     try {
@@ -89,7 +96,15 @@ export default function PackCheckCard({ p }: { p: Product }) {
           </ul>
           {c.texts.length > 0 && (
             <section>
-              <h4>Textes à corriger sur le pack</h4>
+              <div className="row">
+                <h4 style={{ margin: 0 }}>Textes à corriger sur le pack</h4>
+                <span className="grow" />
+                {canAsk && (
+                  <button type="button" className="btn sm primary" onClick={askDesigner}>
+                    <Send size={14} /> Demander au graphiste de faire ces modifs
+                  </button>
+                )}
+              </div>
               <ul className="pc-texts">
                 {c.texts.map((t, i) => (
                   <li key={i}>

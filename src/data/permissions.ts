@@ -2,18 +2,7 @@
 // Matrice unique : utilisée par l'interface (affichage) ET par le store (contrôle des actions).
 import type { Role, User, ValidationStep } from './types';
 
-export type Module =
-  | 'home'
-  | 'proformas'
-  | 'produits'
-  | 'developpement'
-  | 'design'
-  | 'conteneurs'
-  | 'fournisseurs'
-  | 'finance'
-  | 'parametres'
-  | 'journal'
-  | 'booking';
+export type Module = 'home' | 'proformas' | 'produits' | 'developpement' | 'design' | 'conteneurs' | 'fournisseurs' | 'finance' | 'parametres' | 'journal' | 'booking';
 
 export type Perm =
   | 'proforma.sign' // signer une proforma (engagement d'achat)
@@ -22,6 +11,7 @@ export type Perm =
   | 'finance.view' // voir montants, acomptes, soldes
   | 'pack.design' // déposer artwork, demander die cut, forwarder le pack
   | 'pack.reject' // refuser un pack (retour au designer)
+  | 'pack.legal' // valider la partie légale à la place de Moinard (contrôle IA ou forcée)
   | 'dev.advance' // faire avancer un développement produit
   | 'logistics.plan' // consolider, créer conteneurs, valider plan de chargement
   | 'logistics.booking' // booking, départ, réception, révision ETA
@@ -44,6 +34,7 @@ const ALL_PERMS: Perm[] = [
   'finance.view',
   'pack.design',
   'pack.reject',
+  'pack.legal',
   'dev.advance',
   'logistics.plan',
   'logistics.booking',
@@ -62,7 +53,7 @@ export const ROLE_DEFS: Record<Role, RoleDef> = {
     label: 'Direction',
     description: 'Vision complète, signature des proformas, validation Direction des packs, consolidation et booking des conteneurs.',
     modules: ALL_MODULES,
-    perms: ['proforma.sign', 'finance.view', 'pack.reject', 'pack.assign', 'logistics.plan', 'logistics.booking'],
+    perms: ['proforma.sign', 'finance.view', 'pack.reject', 'pack.legal', 'pack.assign', 'logistics.plan', 'logistics.booking'],
   },
   acheteur: {
     label: 'Acheteur',
@@ -134,6 +125,7 @@ export const PERM_LABELS: Record<Perm, string> = {
   'finance.pay': 'Enregistrer les paiements',
   'pack.design': 'Artwork, die cut, envoi des packs',
   'pack.reject': 'Refuser un pack',
+  'pack.legal': 'Valider la partie légale sans Moinard (IA ou forcée)',
   'dev.advance': 'Faire avancer le développement',
   'logistics.plan': 'Consolidation & plan de chargement',
   'logistics.booking': 'Bookings, départ, réception, ETA',
