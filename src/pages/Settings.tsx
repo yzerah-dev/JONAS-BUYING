@@ -2,6 +2,7 @@ import ProductLists from '../components/ProductLists';
 import { VisualPromptsCard } from '../components/VisualPrompts';
 import { DriveSettingsCard } from '../components/DriveDocs';
 import { LandedSettingsCard } from '../components/LandedCost';
+import { PriceParamsCard } from '../components/PriceGrid';
 import { useState } from 'react';
 import { CompanyStamp } from '../components/ProformaVersions';
 import { Check, Download, Lock, RotateCcw, Upload, Users } from 'lucide-react';
@@ -206,6 +207,7 @@ export default function Settings() {
 
       <CompanyCard />
       <LandedSettingsCard />
+      <PriceParamsCard />
       <VisualPromptsCard />
       {admin && <DriveSettingsCard />}
       <ProductLists />

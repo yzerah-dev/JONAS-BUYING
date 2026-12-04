@@ -3149,9 +3149,64 @@ span.ct-pick { cursor: default; }
 @media (max-width: 640px) { .np-codes-in { grid-template-columns: minmax(0, 1fr); } }
 .air-toggle { display: flex; align-items: center; gap: 4px; width: 100%; background: none; border: 0; padding: 0; cursor: pointer; text-align: left; font: inherit; }
 /* Grille tarifaire (fiche produit) */
-.pg-body { display: grid; gap: 10px; margin-top: 10px; }
+.pg { padding: 0; overflow: hidden; }
+.pg-head { display: flex; align-items: center; flex-wrap: wrap; gap: 8px 10px; width: 100%; padding: 12px 16px; background: none; border: 0; cursor: pointer; text-align: left; font: inherit; min-width: 0; }
+.pg-head:hover { background: var(--green-softer); }
+.pg.is-open .pg-head { border-bottom: 1px solid var(--line); background: linear-gradient(90deg, var(--green-softer), #fff); }
+.pg-title { display: inline-flex; align-items: center; gap: 6px; font-weight: 700; color: var(--green-dark); font-size: 15px; }
+.pg-chips { display: inline-flex; flex-wrap: wrap; gap: 6px; min-width: 0; }
+.pg-chip { font-size: 12px; padding: 3px 9px; border-radius: 999px; background: #f3f6f5; color: #33403c; white-space: nowrap; }
+.pg-chip.strong { background: var(--green); color: #fff; font-weight: 700; }
+.pg-body { padding: 16px; display: grid; gap: 14px; }
+.pg-kpis { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; }
+.pg-kpi { border: 1px solid var(--line); border-radius: 12px; padding: 10px 12px; display: grid; gap: 2px; background: #fff; min-width: 0; }
+.pg-kpi small { color: var(--muted); font-size: 11px; text-transform: uppercase; letter-spacing: .03em; }
+.pg-kpi b { font-size: 22px; color: #1d2724; font-variant-numeric: tabular-nums; }
+.pg-kpi span { font-size: 12px; color: var(--muted); overflow-wrap: anywhere; }
+.pg-kpi.accent { background: linear-gradient(135deg, var(--green), var(--green-dark)); border-color: transparent; }
+.pg-kpi.accent small, .pg-kpi.accent span, .pg-kpi.accent b { color: #fff; }
+.pg-section-title { font-size: 12px; font-weight: 700; text-transform: uppercase; letter-spacing: .05em; color: var(--muted); margin-top: 4px; }
+.pg-volume { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }
+.pg-vol { border: 1px solid var(--line); border-radius: 12px; padding: 12px 14px; display: grid; gap: 8px; background: linear-gradient(180deg, #fff, var(--green-softer)); min-width: 0; }
+.pg-vol-h { display: flex; gap: 10px; align-items: center; }
+.pg-vol-h b { display: block; }
+.pg-vol-h small { color: var(--muted); font-size: 12px; }
+.pg-vol-ic { width: 34px; height: 34px; border-radius: 10px; display: grid; place-items: center; background: var(--green-soft); color: var(--green-dark); flex: none; }
+.pg-vol-price { font-size: 26px; font-weight: 800; color: var(--green-dark); font-variant-numeric: tabular-nums; }
+.pg-vol-price small { font-size: 13px; font-weight: 500; color: var(--muted); }
+.pg-vol-facts { display: grid; gap: 2px; font-size: 12px; color: #44514d; }
+.pg-groups { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; align-items: start; }
+.pg-group { border: 1px solid var(--line); border-radius: 12px; padding: 8px 10px; min-width: 0; }
+.pg-group-title { font-size: 12px; font-weight: 700; color: var(--green-dark); padding: 2px 2px 6px; }
+.pg-table { width: 100%; border-collapse: collapse; }
+.pg-table td { padding: 6px 4px; border-top: 1px solid var(--line); vertical-align: middle; }
+.pg-table tr:first-child td { border-top: 0; }
+.pg-table td:first-child small { display: block; color: var(--muted); font-size: 11px; }
+.pg-code { font-weight: 700; font-size: 13px; }
+.pg-price { font-weight: 800; font-size: 15px; text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.pg-margin { width: 38%; }
+.pg-margin small { color: var(--muted); font-size: 11px; white-space: nowrap; }
+.pg-bar { display: block; height: 6px; border-radius: 3px; background: #edf1f0; overflow: hidden; margin-bottom: 2px; }
+.pg-bar i { display: block; height: 100%; background: linear-gradient(90deg, var(--green-2), var(--green-dark)); border-radius: 3px; }
 .pg-params { display: grid; grid-template-columns: repeat(auto-fit, minmax(120px, 1fr)); gap: 8px; align-items: end; }
-.pg-params label { display: grid; gap: 2px; }
-.pg-table td, .pg-table th { padding: 5px 8px; }
-.pg .air-toggle { flex-wrap: wrap; min-width: 0; }
-.pg .air-toggle > span { min-width: 0; overflow-wrap: anywhere; }
+.pg-params label { display: grid; gap: 2px; min-width: 0; }
+.pg-params .input { width: 100%; min-width: 0; }
+.pg-params small { overflow-wrap: anywhere; }
+.pg-foot { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; border-top: 1px solid var(--line); padding-top: 10px; }
+@media (max-width: 1100px) { .pg-groups { grid-template-columns: 1fr; } .pg-kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (max-width: 700px) { .pg-volume { grid-template-columns: 1fr; } }
+.kpi-sub { font-size: 11px; color: var(--muted); }
+.kpi.kpi-pv .kpi-sub { color: var(--green-dark); font-weight: 600; }
+.kpi.kpi-pvp { background: var(--green-softer); }
+/* Prix et marges modifiables dans la grille */
+.pg-in { display: inline-flex; align-items: center; gap: 3px; border: 1px solid transparent; border-radius: 8px; padding: 1px 4px; transition: border-color .15s, background .15s; }
+.pg-in:hover, .pg-in:focus-within { border-color: var(--line); background: #fff; }
+.pg-in:focus-within { border-color: var(--green); box-shadow: 0 0 0 3px var(--green-soft); }
+.pg-in.over { background: #fff7e6; border-color: #f3c46b; }
+.pg-num { border: 0; background: transparent; font: inherit; width: 5.2em; text-align: right; padding: 2px 0; outline: none; font-variant-numeric: tabular-nums; color: inherit; }
+.pg-in.big .pg-num { width: 4.4em; font-size: 26px; font-weight: 800; color: var(--green-dark); }
+.pg-unit { font-size: 11px; color: var(--muted); white-space: nowrap; }
+.pg-in-m .pg-num { width: 3.4em; font-size: 12px; }
+.pg-reset { border: 0; background: none; cursor: pointer; color: #b7791f; font-size: 14px; padding: 0 2px; }
+.pg-price .pg-num { font-weight: 800; font-size: 15px; }
+.pg-in-m.neg .pg-num, .pg-in-m.neg .pg-unit { color: #c0392b; font-weight: 700; }

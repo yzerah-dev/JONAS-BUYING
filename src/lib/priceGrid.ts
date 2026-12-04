@@ -26,6 +26,11 @@ export const PRICE_PARAMS = {
   dilyEurope: 1.2,
   bom25Div: 1.5,
   tolPvp: 0.05,
+  coefPalette: 1.5,
+  coefCamion: 1.4,
+  coefConteneur: 1.25,
+  palletCbm: 1.6,
+  truckPallets: 33,
 };
 
 /** Prix psychologiques TTC */
@@ -54,6 +59,10 @@ export interface PriceGridData {
   pvp?: number;
   /** Grilles actuelles de l'ERP (pour comparaison), PV pro et PV MIN compris */
   erp?: Partial<Record<GridCode | 'PVPRO' | 'PVMIN', number>>;
+  /** Prix HT modifiés à la main (remplacent le calcul) : grilles, PV pro, PV MIN, palette, camion, conteneur */
+  overrides?: Partial<Record<PriceKey, number>>;
+  /** Cartons par palette (sinon calculé : volume utile de la palette ÷ CBM carton) */
+  cartonsPallet?: number;
   /** Origine des chiffres (fichier importé) et date */
   source?: string;
   at?: string;
@@ -72,6 +81,23 @@ export interface PriceGridResult {
   tm1?: number;
   coef7Pr?: number;
   check: string;
+  /** Prix par pièce pour un achat par palette, camion complet, conteneur complet (plafonnés à 7GROS, dégressifs) */
+  volume: { palette?: number; camion?: number; conteneur?: number };
+  /** Prix calculés par les règles (avant modifications à la main) */
+  auto?: Record<PriceKey, number>;
+}
+
+export type VolumeKey = 'palette' | 'camion' | 'conteneur';
+/** Tous les prix de la grille, modifiables à la main */
+export type PriceKey = GridCode | 'PVPRO' | 'PVMIN' | VolumeKey;
+
+/** Quantités d'un achat par palette, camion complet (palettes × nb) et conteneur 40HC */
+export function volumeQuantities(p: { pcb: number; cbmCarton: number }, params: PriceParams, cartonsPallet?: number, capacity40hc = 69) {
+  const cbm = p.cbmCarton > 0 ? p.cbmCarton : 0;
+  const pcb = Math.max(1, Math.round(p.pcb || 1));
+  const cpp = cartonsPallet && cartonsPallet > 0 ? Math.round(cartonsPallet) : cbm ? Math.max(1, Math.floor(params.palletCbm / cbm)) : 0;
+  const cartons: Record<VolumeKey, number> = { palette: cpp, camion: cpp * Math.round(params.truckPallets), conteneur: cbm ? Math.floor(capacity40hc / cbm) : 0 };
+  return { cartons, pieces: { palette: cartons.palette * pcb, camion: cartons.camion * pcb, conteneur: cartons.conteneur * pcb } as Record<VolumeKey, number> };
 }
 
 const round = (x: number, d: number) => {
@@ -83,23 +109,45 @@ const ceil10 = (x: number) => Math.ceil(round(x * 10, 6)) / 10;
 export const r5 = (x: number) => (x < 1 ? round(x, 2) : round(x * 20, 0) / 20);
 
 /** PVP théorique : prix psychologique visant le coef cible sur 1MGSA (palier inférieur si le coef reste ≥ seuil TM 30 %) */
-export function pvpTheorique(pr: number, tva: number, coef1 = PRICE_PARAMS.coef1): number {
+export function pvpTheorique(pr: number, tva: number, coef1 = PRICE_PARAMS.coef1, seuilTm30 = PRICE_PARAMS.seuilTm30): number {
   const x = ((coef1 * pr) / 0.7) * (1 + tva);
   let i = -1;
   for (let k = 0; k < PSY.length; k++) if (PSY[k] <= x + 1e-12) i = k;
   if (i < 0) return PSY[0];
   const lk = PSY[i];
-  return ((lk / (1 + tva)) * 0.7) / pr >= PRICE_PARAMS.seuilTm30 ? lk : PSY[Math.min(PSY.length - 1, i + 1)];
+  return ((lk / (1 + tva)) * 0.7) / pr >= seuilTm30 ? lk : PSY[Math.min(PSY.length - 1, i + 1)];
 }
 
-export function computePriceGrid(d: PriceGridData, prFallback?: number): PriceGridResult {
-  const P = PRICE_PARAMS;
+export type PriceParams = typeof PRICE_PARAMS;
+
+/** Libellés des paramètres (onglet Paramètres du fichier des prix) */
+export const PRICE_PARAM_LABELS: Record<keyof PriceParams, string> = {
+  coef1: 'Coef JONAS cible 1MGSA (PR → 1MGSA)',
+  seuilTm30: 'Seuil coef 1MGSA – TM magasin 30 %',
+  seuilTm25: 'Seuil coef 1MGSA – TM magasin 25 %',
+  coef7: 'Coef JONAS cible 7GROS (PR → 7GROS)',
+  dilyImport: 'Coef 8DILY – import',
+  dilyEurope: 'Coef 8DILY – Europe / Turquie',
+  bom25Div: 'Diviseur BOM25 (PVP TTC ÷)',
+  tolPvp: 'Majoration PVP théorique max vs PVP ERP',
+  coefPalette: 'Coef prix palette (PR →)',
+  coefCamion: 'Coef prix camion (PR →)',
+  coefConteneur: 'Coef prix conteneur (PR →)',
+  palletCbm: 'Volume utile d’une palette (m³)',
+  truckPallets: 'Palettes par camion',
+};
+
+/** Paramètres effectifs : valeurs des Paramètres de l'appli, sinon valeurs par défaut */
+export const priceParams = (saved?: Partial<PriceParams>): PriceParams => ({ ...PRICE_PARAMS, ...Object.fromEntries(Object.entries(saved ?? {}).filter(([, v]) => typeof v === 'number' && v > 0)) });
+
+export function computePriceGrid(d: PriceGridData, prFallback?: number, params: PriceParams = PRICE_PARAMS): PriceGridResult {
+  const P = params;
   const pr = d.pr && d.pr > 0 ? d.pr : prFallback && prFallback > 0 ? prFallback : 0;
   const tva = d.tva ?? 0.2;
   const coef1 = d.coef1 ?? P.coef1;
   const coef7 = d.coef7 ?? P.coef7;
   const T = pr;
-  const pvpTheo = T > 0 ? pvpTheorique(T, tva, coef1) : undefined;
+  const pvpTheo = T > 0 ? pvpTheorique(T, tva, coef1, P.seuilTm30) : undefined;
   const Z = d.pvpErp && d.pvpErp > 0 ? d.pvpErp : undefined;
   const pvp = d.pvp && d.pvp > 0 ? d.pvp : pvpTheo === undefined ? Z : Z === undefined ? pvpTheo : pvpTheo > Z * (1 + P.tolPvp) ? pvpTheo : Z;
   const pvpStatus =
@@ -114,7 +162,7 @@ export function computePriceGrid(d: PriceGridData, prFallback?: number): PriceGr
           : pvpTheo > Z * (1 + P.tolPvp)
             ? 'Théorique > ERP + 5 % (à valider)'
             : 'ERP conservé';
-  if (!(T > 0) || pvp === undefined) return { pr, pvpTheo, pvp, pvpStatus, grid: {}, check: 'PR manquant' };
+  if (!(T > 0) || pvp === undefined) return { pr, pvpTheo, pvp, pvpStatus, grid: {}, check: 'PR manquant', volume: {} };
   const AD = pvp / (1 + tva);
   const BH = r5(AD * 0.6);
   const BI = r5((AD * 0.7) / T >= P.seuilTm30 ? AD * 0.7 : (AD * 0.75) / T >= P.seuilTm25 ? AD * 0.75 : AD * 0.8);
@@ -129,12 +177,38 @@ export function computePriceGrid(d: PriceGridData, prFallback?: number): PriceGr
   const g2 = Math.max(BJ, g3);
   const g1 = Math.max(BI, g2);
   const dily = Math.min(r5(T * (d.type === 'europe' ? P.dilyEurope : P.dilyImport)), BM);
-  const grid: Record<GridCode, number> = { '1MGSA': g1, '2CGSA': g2, '3BAZR': g3, '4BOOM': g4, '5MDST': BO, '6CDST': BN, '7GROS': BM, '8DILY': dily, BOM25: round(pvp / P.bom25Div, 2) };
-  const pvPro = r5(AD * 0.8);
-  const coef1Pr = g1 / T;
-  const tm1 = 1 - g1 / AD;
-  const coef7Pr = BM / T;
-  const ordered = dily <= BM && BM <= BN && BN <= BO && BO <= g4 && g4 <= g3 && g3 <= g2 && g2 <= g1 && g1 <= pvPro && pvPro <= AD && dily > T;
+  const auto: Record<PriceKey, number> = {
+    '1MGSA': g1,
+    '2CGSA': g2,
+    '3BAZR': g3,
+    '4BOOM': g4,
+    '5MDST': BO,
+    '6CDST': BN,
+    '7GROS': BM,
+    '8DILY': dily,
+    BOM25: round(pvp / P.bom25Div, 2),
+    PVPRO: r5(AD * 0.8),
+    PVMIN: BM,
+    palette: 0,
+    camion: 0,
+    conteneur: 0,
+  };
+  auto.palette = Math.min(BM, r5(T * P.coefPalette));
+  auto.camion = Math.min(auto.palette, r5(T * P.coefCamion));
+  auto.conteneur = Math.min(auto.camion, r5(T * P.coefConteneur));
+  // Prix modifiés à la main (sinon calculés)
+  const v = { ...auto };
+  for (const [k, x] of Object.entries(d.overrides ?? {})) if (typeof x === 'number' && x > 0 && k in v) v[k as PriceKey] = x;
+  const grid = Object.fromEntries(GRIDS.map((k) => [k, v[k]])) as Record<GridCode, number>;
+  const coef1Pr = v['1MGSA'] / T;
+  const tm1 = 1 - v['1MGSA'] / AD;
+  const coef7Pr = v['7GROS'] / T;
+  const order = [v['8DILY'], v['7GROS'], v['6CDST'], v['5MDST'], v['4BOOM'], v['3BAZR'], v['2CGSA'], v['1MGSA'], v.PVPRO, AD];
+  const ordered = order.every((x, i) => i === 0 || order[i - 1] <= x) && v['8DILY'] > T;
   const check = !ordered ? 'À vérifier' : tm1 >= 0.275 ? (coef1Pr >= coef1 - 0.005 ? 'OK' : 'OK – coef < cible (TM 30 %)') : tm1 >= 0.225 ? 'TM magasin 25 %' : 'TM magasin 20 % : revoir PVP';
-  return { pr, pvpTheo, pvp, pvpStatus, pvpHt: AD, pvPro, grid, pvMin: BM, coef1Pr, tm1, coef7Pr, check };
+  return { pr, pvpTheo, pvp, pvpStatus, pvpHt: AD, pvPro: v.PVPRO, grid, pvMin: v.PVMIN, coef1Pr, tm1, coef7Pr, check, volume: { palette: v.palette, camion: v.camion, conteneur: v.conteneur }, auto };
 }
+
+/** Marge sur le PR ↔ prix : marge = 1 − PR ÷ prix ; prix = PR ÷ (1 − marge) */
+export const marginOf = (price: number, pr: number) => (price > 0 && pr > 0 ? 1 - pr / price : undefined);
+export const priceForMargin = (margin: number, pr: number) => (pr > 0 && margin < 1 ? round(pr / (1 - margin), 2) : undefined);

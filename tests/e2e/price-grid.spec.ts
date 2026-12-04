@@ -12,16 +12,32 @@ test('fiche produit : grille tarifaire repliable, calculée depuis le PR et le P
   await toggle.click();
   await card.getByLabel('PR arrivage').fill('0,2415');
   await card.getByLabel('PVP ERP TTC').fill('0,99');
-  const row = (g: string) => card.locator('tr', { hasText: g }).locator('td').nth(1);
-  await expect(row('1MGSA')).toHaveText(/0,58/);
-  await expect(row('2CGSA')).toHaveText(/0,55/);
-  await expect(row('6CDST')).toHaveText(/0,40/);
-  await expect(row('7GROS')).toHaveText(/0,39/);
-  await expect(row('8DILY')).toHaveText(/0,34/);
-  await expect(row('BOM25')).toHaveText(/0,66/);
+  const price = (g: string) => card.getByLabel(`Prix ${g}`, { exact: true });
+  await expect(price('1MGSA')).toHaveValue('0,58');
+  await expect(price('2CGSA')).toHaveValue('0,55');
+  await expect(price('6CDST')).toHaveValue('0,40');
+  await expect(price('7GROS')).toHaveValue('0,39');
+  await expect(price('8DILY')).toHaveValue('0,34');
+  await expect(price('BOM25')).toHaveValue('0,66');
   await expect(card).toContainText('ERP conservé');
+  // Prix volume : palette, camion, conteneur (dégressifs)
+  await expect(price('palette')).toHaveValue('0,36');
+  await expect(price('camion')).toHaveValue('0,34');
+  await expect(price('conteneur')).toHaveValue('0,30');
+  await expect(card.locator('.pg-vol').nth(2)).toContainText('pcs');
+  // Prix ↔ marge : changer l'un recalcule l'autre
+  await card.getByLabel('Marge 2CGSA', { exact: true }).fill('60');
+  await expect(price('2CGSA')).toHaveValue('0,60');
+  await price('conteneur').fill('0,32');
+  await card.getByLabel('Marge 3BAZR', { exact: true }).click();
+  await expect(card.getByLabel('Marge conteneur', { exact: true })).toHaveValue('24,5');
+  await expect(card.getByRole('button', { name: 'Revenir au prix calculé conteneur' })).toBeVisible();
   await card.getByRole('button', { name: 'Enregistrer la grille' }).click();
   await expect(toast(page)).toContainText('Grille tarifaire enregistrée');
+  // En-tête : PV HT avec sa marge, PVP TTC
+  await expect(page.locator('.kpi', { hasText: 'PV HT' })).toContainText('0,66');
+  await expect(page.locator('.kpi', { hasText: 'PV HT' })).toContainText('marge 63,4 %');
+  await expect(page.locator('.kpi', { hasText: 'PVP TTC' })).toContainText('0,99');
   // Repliée : le résumé reste visible
   await toggle.click();
   await expect(toggle).toHaveAttribute('aria-expanded', 'false');
@@ -53,6 +69,29 @@ test('liste produits : import des grilles tarifaires depuis l’Excel des prix',
   await go(page, 'produits/CP-T001');
   const card = page.getByRole('region', { name: 'Grille tarifaire' });
   await card.getByRole('button', { name: /Grille tarifaire/ }).click();
-  await expect(card.locator('tr', { hasText: '1MGSA' })).toContainText('-0,02 €');
+  await expect(card.getByLabel('Prix 1MGSA', { exact: true })).toHaveValue('0,58');
+  await expect(card).not.toContainText('ERP 0,60');
   await expect(card).toContainText('Source : prix.xlsx');
+});
+
+test('Paramètres : coefficients des grilles tarifaires appliqués à toutes les fiches', async ({ page }) => {
+  await resetApp(page);
+  await loginAs(page, 'Rudy Zerah');
+  await go(page, 'parametres');
+  const box = page.getByRole('region', { name: 'Paramètres des grilles tarifaires' });
+  await expect(box.getByLabel('Coef JONAS cible 7GROS (PR → 7GROS)')).toHaveAttribute('placeholder', '1,6');
+  await box.getByLabel('Coef JONAS cible 7GROS (PR → 7GROS)').fill('1,8');
+  await box.getByRole('button', { name: 'Enregistrer les coefficients' }).click();
+  await expect(toast(page)).toContainText('Paramètres des grilles tarifaires enregistrés');
+  await go(page, 'produits/CP-T001');
+  const card = page.getByRole('region', { name: 'Grille tarifaire' });
+  await card.getByRole('button', { name: /Grille tarifaire/ }).click();
+  await card.getByLabel('PR arrivage').fill('0,2415');
+  await card.getByLabel('PVP ERP TTC').fill('0,99');
+  await expect(card.getByLabel('Coef cible 7GROS')).toHaveAttribute('placeholder', '1.8');
+  await expect(card.getByLabel('Prix 7GROS', { exact: true })).toHaveValue('0,41');
+  // Retour aux valeurs par défaut
+  await go(page, 'parametres');
+  await box.getByRole('button', { name: 'Valeurs par défaut' }).click();
+  await expect(box.getByLabel('Coef JONAS cible 7GROS (PR → 7GROS)')).toHaveValue('');
 });

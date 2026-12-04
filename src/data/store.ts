@@ -1,7 +1,7 @@
 import { createContext, useContext } from 'react';
 import * as seed from './seed';
 import { FOB_SALE } from './types';
-import type { PriceGridData } from '../lib/priceGrid';
+import type { PriceGridData, PriceParams } from '../lib/priceGrid';
 import type {
   AiResearch,
   StoredFile,
@@ -295,6 +295,7 @@ export type Action =
   | { type: 'setList'; key: ListKey; values: string[] }
   | { type: 'setProductCustoms'; productId: string; customs: ProductCustoms }
   | { type: 'setPriceGrid'; productId: string; data: PriceGridData }
+  | { type: 'setPriceParams'; params: Partial<PriceParams> }
   | { type: 'importPriceGrids'; items: { productId: string; data: PriceGridData }[]; source: string }
   | { type: 'setLanded'; landed: LandedSettings }
   | { type: 'addClassNode'; rayon: string; famille: string; sousFamille?: string; sousSousFamille?: string }
@@ -684,6 +685,9 @@ export function isAllowed(s: State, a: Action): boolean {
       return (
         canPriceGrid(u) && s.products.some((p) => p.id === a.productId) && [a.data.pr, a.data.pvp, a.data.pvpErp, a.data.coef1, a.data.coef7].every((v) => v === undefined || (v >= 0 && v < 100000))
       );
+    case 'setPriceParams':
+      // Coefs des grilles tarifaires : Direction, Finance, Pilote
+      return (can(u, 'proforma.sign') || can(u, 'finance.pay')) && Object.values(a.params).every((v) => v === undefined || (typeof v === 'number' && v >= 0 && v < 100));
     case 'importPriceGrids':
       return canPriceGrid(u) && a.items.length > 0 && a.items.every((i) => s.products.some((p) => p.id === i.productId));
     case 'setLanded':
@@ -2849,6 +2853,8 @@ function applyAction(s: State, a: Action): State {
       });
     case 'setLanded':
       return { ...s, settings: { ...s.settings, landed: a.landed } };
+    case 'setPriceParams':
+      return { ...s, settings: { ...s.settings, priceParams: a.params } };
     case 'addClassNode': {
       const classTree = treeAdd(s.settings.classTree, a.rayon, a.famille, a.sousFamille);
       if (!a.sousFamille || !a.sousSousFamille) return { ...s, settings: { ...s.settings, classTree } };
@@ -3432,6 +3438,14 @@ function describe(s: State, a: Action): { target?: string; text: string } | null
       };
     case 'setPriceGrid':
       return { target: ref(a.productId), text: `Grille tarifaire modifiée${a.data.pvp ? ` · PVP ${a.data.pvp} € TTC` : ''}${a.data.pr ? ` · PR ${a.data.pr} €` : ''}` };
+    case 'setPriceParams':
+      return {
+        text: `Grilles tarifaires : paramètres modifiés (${
+          Object.entries(a.params)
+            .map(([k, v]) => `${k} ${v}`)
+            .join(', ') || 'valeurs par défaut'
+        })`,
+      };
     case 'importPriceGrids':
       return { text: `Grilles tarifaires importées : ${a.items.length} produit(s) (${a.source})` };
     case 'setProductCustoms':

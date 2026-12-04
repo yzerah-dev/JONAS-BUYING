@@ -1,4 +1,4 @@
-import type { PriceGridData } from '../lib/priceGrid';
+import type { PriceGridData, PriceParams } from '../lib/priceGrid';
 // Modèle de données JONAS BUYING.
 // Principe : une information saisie une fois est réutilisée partout (références par id).
 
@@ -773,6 +773,8 @@ export interface Settings {
   visualPrompts?: Partial<Record<'blanc' | 'ambiance' | 'mockup', string>>;
   /** Prix de revient : coût du transport et frais d'approche par conteneur */
   landed?: LandedSettings;
+  /** Paramètres des grilles tarifaires (coefs cibles, seuils, diviseur BOM25) ; sinon valeurs par défaut */
+  priceParams?: Partial<PriceParams>;
   /** Arborescence de classification : rayon → familles → sous-familles */
   classTree?: ClassTree;
   /** Codes de l'arborescence (TCI) : « RAYON », « RAYON › FAMILLE », « RAYON › FAMILLE › SOUS-FAMILLE » → code */

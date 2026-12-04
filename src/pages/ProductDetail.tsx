@@ -25,7 +25,22 @@ import {
   Truck,
   Warehouse,
 } from 'lucide-react';
-import { byId, canEditProduct, canQuote, landedCost, currentUser, containerEta, containerEtd, packDone, productQuantities, useStore, type State, brandOf, purchasePrice } from '../data/store';
+import {
+  byId,
+  canEditProduct,
+  canPriceGrid,
+  canQuote,
+  landedCost,
+  currentUser,
+  containerEta,
+  containerEtd,
+  packDone,
+  productQuantities,
+  useStore,
+  type State,
+  brandOf,
+  purchasePrice,
+} from '../data/store';
 import { DEV_STAGES, type Product } from '../data/types';
 import { SITES } from '../data/seed';
 import PackFlow from '../components/PackFlow';
@@ -37,6 +52,7 @@ import { PackExistingToggle } from '../components/OrderLineEdit';
 import { AiResearchButton, AiResearchCard } from '../components/AiResearch';
 import { BrandLogo, ContainerStatusPill, PackPill, Pill, ProformaStatusPill, Progress, Tabs, ValidationCircuit, PA } from '../components/ui';
 import { PriceGridCard } from '../components/PriceGrid';
+import { gridOf } from '../lib/priceGridOf';
 import LabelAdviceCard from '../components/LabelAdviceCard';
 import MarketingCard from '../components/MarketingCard';
 import AssortmentCard from '../components/AssortmentCard';
@@ -65,6 +81,8 @@ export default function ProductDetail() {
   const p = state.products[idx];
   if (!p) return <div className="card empty">Produit introuvable.</div>;
   const q = productQuantities(state, p.id);
+  const u = currentUser(state);
+  const pg = gridOf(state, p);
   const brand = brandOf(state.brands, p.brandId);
   // Ouvert depuis une proforma (ou une fiche fournisseur) : « Retour » y revient, et ‹ › parcourent ses produits
   const from = (location.state ?? null) as { back?: string; backLabel?: string; list?: string[] } | null;
@@ -148,9 +166,15 @@ export default function ProductDetail() {
           </div>
         </div>
         <div className="grow" />
-        <div className="kpis" style={{ gridTemplateColumns: 'repeat(6, minmax(100px, 1fr))' }}>
+        <div className="kpis" style={{ gridTemplateColumns: `repeat(${canPriceGrid(u) ? 8 : 6}, minmax(100px, 1fr))` }}>
           <Stat l="PA" v={money(purchasePrice(state, p.id).price, purchasePrice(state, p.id).currency)} />
           <Stat l="Prix de revient" v={money(landedCost(state, p).total, 'EUR')} />
+          {canPriceGrid(u) && (
+            <>
+              <Stat l="PV HT" v={pg.pvPro !== undefined ? money(pg.pvPro, 'EUR') : '—'} sub={pg.pvPro && pg.pr ? `marge ${dec((1 - pg.pr / pg.pvPro) * 100, 1)} %` : undefined} tone="kpi-pv" />
+              <Stat l="PVP TTC" v={pg.pvp !== undefined ? money(pg.pvp, 'EUR') : '—'} sub={pg.pvpStatus} tone="kpi-pvp" />
+            </>
+          )}
           <Stat l="PCB" v={String(p.pcb)} />
           <Stat l="Qté totale" v={num(q.ordered)} />
           <Stat l="En transit" v={num(q.inTransit)} />
@@ -234,11 +258,12 @@ export default function ProductDetail() {
   );
 }
 
-function Stat({ l, v }: { l: string; v: string }) {
+function Stat({ l, v, sub, tone }: { l: string; v: string; sub?: string; tone?: string }) {
   return (
-    <div className="kpi" style={{ flexDirection: 'column', alignItems: 'flex-start', gap: 2 }}>
+    <div className={`kpi ${tone ?? ''}`} style={{ flexDirection: 'column', alignItems: 'flex-start', gap: 2 }}>
       <div className="kpi-label">{l}</div>
       <div className="kpi-value">{v}</div>
+      {sub && <div className="kpi-sub">{sub}</div>}
     </div>
   );
 }
