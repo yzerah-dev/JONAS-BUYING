@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { Download, ExternalLink, FolderSearch, Loader2 } from 'lucide-react';
-import { canPackFiles, currentUser, useStore } from '../data/store';
+import { canDriveImport, canPackFiles, currentUser, useStore } from '../data/store';
 import type { PackFileKind, Product } from '../data/types';
 import { DRIVE_MAX, downloadDriveFile, driveToken, searchProductDocs, searchTerms, type DriveFile } from '../lib/drive';
 import { fsize, newFileId, putBlob, supplierScope } from '../lib/files';
@@ -9,7 +9,7 @@ import { fdate } from '../lib/format';
 import { Dialog } from './QuoteDialogs';
 import { toast } from './ui-shared';
 
-const KIND_LABEL: Record<DriveFile['kind'], string> = { diecut: 'Die cut', oldpack: 'Ancien pack' };
+const KIND_LABEL: Record<DriveFile['kind'], string> = { pack: 'Pack', diecut: 'Die cut', oldpack: 'Ancien pack' };
 
 /**
  * Fiche produit › « Rechercher docs existants » : la plateforme cherche dans Google Drive (Mon Drive et Drive partagés)
@@ -72,14 +72,14 @@ function DriveDocsDialog({ p, onClose }: { p: Product; onClose: () => void }) {
       const byKind = new Map<PackFileKind, { id: string; name: string; path: string; size: number; type: string }[]>();
       for (const [i, f] of chosen.entries()) {
         const kind = pick[f.id] as DriveFile['kind'];
-        if (!canPackFiles(state, me, p.id, kind)) continue;
+        if (!canPackFiles(state, me, p.id, kind) && !(kind === 'pack' && canDriveImport(state, me, p.id))) continue;
         const blob = await downloadDriveFile(tok, f);
         const id = newFileId(supplierScope(p.supplierId), `${p.id}-${kind}`, i);
         await putBlob(id, blob);
         byKind.set(kind, [...(byKind.get(kind) ?? []), { id, name: f.name, path: f.folder ? `${f.folder}/${f.name}` : f.name, size: blob.size, type: blob.type || f.mimeType }]);
         n++;
       }
-      for (const [kind, list] of byKind) dispatch({ type: 'addPackFiles', productId: p.id, kind, files: list });
+      for (const [kind, list] of byKind) dispatch({ type: 'addPackFiles', productId: p.id, kind, files: list, fromDrive: true });
       toast(`${n} document(s) importé(s) depuis Google Drive dans le pack de ${p.ref}`);
       onClose();
     } catch {
@@ -91,6 +91,7 @@ function DriveDocsDialog({ p, onClose }: { p: Product; onClose: () => void }) {
   return (
     <Dialog
       title="Rechercher les docs existants"
+      className="drv-dialog"
       sub={`${p.ref} · ${p.name} — Google Drive (Mon Drive et Drive partagés)`}
       onClose={onClose}
       foot={
@@ -138,7 +139,7 @@ function DriveDocsDialog({ p, onClose }: { p: Product; onClose: () => void }) {
                   <b className="drv-name" title={f.name}>
                     {f.name}
                   </b>
-                  <small className="muted">
+                  <small className="muted drv-meta" title={f.folder ? `dossier ${f.folder}` : undefined}>
                     {fsize(f.size)}
                     {f.modifiedTime ? ` · ${fdate(f.modifiedTime.slice(0, 10))}` : ''}
                     {f.folder ? ` · dossier ${f.folder}` : ''} · trouvé par {f.match}

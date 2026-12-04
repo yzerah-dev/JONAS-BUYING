@@ -52,6 +52,9 @@ test('Rechercher docs existants : fichiers Drive trouvés par réf., die cut / a
   await expect(dlg.getByLabel('Type de CP-T001 die cut.pdf')).toHaveValue('diecut');
   await expect(dlg.getByLabel('Type de CP-T001 pack V3.ai')).toHaveValue('oldpack');
   await expect(dlg.getByLabel('Type de dieline old.pdf')).toHaveValue('diecut');
+  // Types proposés : Pack, Die cut, Ancien pack ; ce fichier est importé comme pack
+  await expect(dlg.getByLabel('Type de CP-T001 pack V3.ai').locator('option')).toHaveText(['Pack', 'Die cut', 'Ancien pack']);
+  await dlg.getByLabel('Type de CP-T001 pack V3.ai').selectOption('pack');
   // On ne garde pas le vieux dieline
   await dlg.getByLabel('Importer dieline old.pdf').uncheck();
   await dlg.getByRole('button', { name: 'Importer dans le pack (2)' }).click();
@@ -63,7 +66,7 @@ test('Rechercher docs existants : fichiers Drive trouvés par réf., die cut / a
   });
   expect(files.files.map((f) => [f.kind, f.name]).sort()).toEqual([
     ['diecut', 'CP-T001 die cut.pdf'],
-    ['oldpack', 'CP-T001 pack V3.ai'],
+    ['pack', 'CP-T001 pack V3.ai'],
   ]);
   expect(files.dieCut).toBe('received');
 });

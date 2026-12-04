@@ -13,7 +13,7 @@ export interface DriveFile {
   /** Dossier d'origine (si trouvé via un dossier au nom du produit) */
   folder?: string;
   /** Classement proposé */
-  kind: Extract<PackFileKind, 'diecut' | 'oldpack'>;
+  kind: Extract<PackFileKind, 'pack' | 'diecut' | 'oldpack'>;
   /** Terme qui a permis de le trouver (réf., EAN…) */
   match: string;
 }

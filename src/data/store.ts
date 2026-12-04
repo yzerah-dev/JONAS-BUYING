@@ -327,7 +327,7 @@ export type Action =
   | { type: 'planPack'; productId: string; date: ISODate | null }
   | { type: 'setPackBrief'; productId: string; brief: string }
   | { type: 'requestNewPack'; productId: string; reason: string }
-  | { type: 'addPackFiles'; productId: string; kind: PackFileKind; files: Omit<PackFile, 'kind' | 'version' | 'uploadedAt' | 'uploadedBy'>[] }
+  | { type: 'addPackFiles'; productId: string; kind: PackFileKind; files: Omit<PackFile, 'kind' | 'version' | 'uploadedAt' | 'uploadedBy'>[]; fromDrive?: boolean }
   | { type: 'removePackFile'; productId: string; fileId: string }
   | { type: 'setCapacity'; designer: string; capacity: number | null }
   | { type: 'setDefaultCapacity'; capacity: number }
@@ -708,7 +708,8 @@ export function isAllowed(s: State, a: Action): boolean {
         s.products.every((p) => p.brandId === 'jonas' || a.brands.some((b) => b.id === p.brandId) || !s.brands.some((b) => b.id === p.brandId))
       );
     case 'addPackFiles':
-      return canPackFiles(s, u, a.productId, a.kind);
+      // Pack existant retrouvé dans Google Drive : importable aussi par l'équipe qui gère les fiches (Direction, acheteurs)
+      return canPackFiles(s, u, a.productId, a.kind) || (!!a.fromDrive && a.kind === 'pack' && canDriveImport(s, u, a.productId));
     case 'addBrandAssets':
       return canBrandAssets(u) && s.brands.some((b) => b.id === a.brandId) && a.files.length > 0;
     case 'setVisualPrompt':
@@ -3799,6 +3800,9 @@ export const listUsage = (s: State, key: ListKey, v: string) => s.products.filte
  * Brief : marketing (Pilote, Direction, acheteurs). Die cut, ancien pack, fiches qualité : idem + le fournisseur du produit.
  * Pack et dossier pack : le designer du produit (et le Pilote).
  */
+/** Import d'un pack existant depuis Google Drive */
+export const canDriveImport = (s: State, u: User, productId: string) => canEditProduct(u) && s.products.some((p) => p.id === productId);
+
 export function canPackFiles(s: State, u: User, productId: string, kind: PackFileKind) {
   const p = s.products.find((x) => x.id === productId);
   if (!p || !u.active) return false;
