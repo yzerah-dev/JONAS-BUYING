@@ -292,6 +292,8 @@ export type Action =
   | { type: 'setLanded'; landed: LandedSettings }
   | { type: 'addClassNode'; rayon: string; famille: string; sousFamille?: string }
   | { type: 'removeClassNode'; rayon: string; famille: string; sousFamille?: string }
+  /** Arborescence importée d'Excel : remplace l'arborescence (les valeurs des fiches produit restent) */
+  | { type: 'importClassTree'; tree: ClassTree; codes: Record<string, string>; rayons: string[] }
   | { type: 'setBrands'; brands: Brand[] }
   /** Espace marque : dépôt de fichiers (charte graphique, images produit, packs) et retrait */
   | { type: 'addBrandAssets'; brandId: string; kind: BrandAssetKind; files: Omit<BrandAsset, 'kind' | 'uploadedAt' | 'uploadedBy'>[] }
@@ -626,6 +628,8 @@ export function isAllowed(s: State, a: Action): boolean {
     case 'addClassNode':
     case 'removeClassNode':
       return canEditProduct(u) && !!a.rayon.trim() && !!a.famille.trim();
+    case 'importClassTree':
+      return canEditProduct(u) && a.rayons.length > 0 && Object.keys(a.tree).length > 0;
     case 'renameListValue':
       return canEditProduct(u) && !!a.from.trim() && !!a.to.trim();
     case 'setBrands':
@@ -2738,6 +2742,12 @@ function applyAction(s: State, a: Action): State {
       return { ...s, settings: { ...s.settings, landed: a.landed } };
     case 'addClassNode':
       return { ...s, settings: { ...s.settings, classTree: treeAdd(s.settings.classTree, a.rayon, a.famille, a.sousFamille) } };
+    case 'importClassTree': {
+      // Rayons du fichier en tête de liste, puis les autres rayons connus (toujours utilisables)
+      const old = s.settings.lists?.rayon ?? DEFAULT_LISTS.rayon;
+      const rayon = [...a.rayons, ...old.filter((r) => !a.rayons.some((x) => x.toLowerCase() === r.toLowerCase()))];
+      return { ...s, settings: { ...s.settings, classTree: a.tree, classCodes: a.codes, lists: { ...(s.settings.lists ?? {}), rayon } } };
+    }
     case 'removeClassNode': {
       const tree = structuredClone(s.settings.classTree ?? {});
       const fam = tree[a.rayon] ?? {};
@@ -3304,6 +3314,10 @@ function describe(s: State, a: Action): { target?: string; text: string } | null
       return { text: `Prix de revient : fret ${a.landed.container} ${a.landed.freight[a.landed.container]} ${a.landed.freightCurrency}, frais ${a.landed.fees} €, remplissage ${a.landed.fill} %` };
     case 'addClassNode':
       return { text: a.sousFamille ? `Sous-famille « ${a.sousFamille} » ajoutée : ${a.rayon} › ${a.famille}` : `Famille « ${a.famille} » ajoutée au rayon ${a.rayon}` };
+    case 'importClassTree': {
+      const fams = Object.values(a.tree).flatMap((r) => Object.values(r));
+      return { text: `Arborescence importée : ${a.rayons.length} rayons, ${fams.length} familles, ${fams.reduce((t, l) => t + l.length, 0)} sous-familles` };
+    }
     case 'removeClassNode':
       return { text: a.sousFamille ? `Sous-famille « ${a.sousFamille} » retirée : ${a.rayon} › ${a.famille}` : `Famille « ${a.famille} » retirée du rayon ${a.rayon}` };
     case 'setMailVia':

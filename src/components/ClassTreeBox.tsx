@@ -1,7 +1,8 @@
 import { useState } from 'react';
-import { ChevronRight, FolderTree, Plus, X } from 'lucide-react';
+import { ChevronRight, FileSpreadsheet, FolderTree, Loader2, Plus, X } from 'lucide-react';
 import { canEditProduct, currentUser, familleOptions, listValues, sousFamilleOptions, useStore } from '../data/store';
 import { toast } from './ui-shared';
+import { classKey, readClassTree } from '../lib/classTreeImport';
 
 /**
  * Listes produit › Arborescence Rayon › Famille › Sous-famille : on choisit un rayon, on voit ses familles,
@@ -15,6 +16,27 @@ export default function ClassTreeBox() {
   const [famille, setFamille] = useState('');
   const [newFam, setNewFam] = useState('');
   const [newSf, setNewSf] = useState('');
+  const [busy, setBusy] = useState(false);
+  const codes = state.settings.classCodes ?? {};
+  const code = (...k: string[]) => codes[classKey(...k)];
+  const importFile = async (f: File | undefined) => {
+    if (!f) return;
+    setBusy(true);
+    try {
+      const t = await readClassTree(f).catch(() => null);
+      if (!t) return toast('Arborescence introuvable : il faut des colonnes Rayon, Famille, Sous-famille (ou des codes 2501 / 2501.01 / 2501.01.01).');
+      const ok = window.confirm(
+        `${f.name} : ${t.rayons.length} rayons, ${t.nFamilles} familles, ${t.nSous} sous-familles.\n\nRemplacer l’arborescence actuelle par celle-ci ? Les fiches produit gardent leurs valeurs ; changez-les ensuite si besoin.`,
+      );
+      if (!ok) return;
+      dispatch({ type: 'importClassTree', tree: t.tree, codes: t.codes, rayons: t.rayons });
+      setRayon(t.rayons[0]);
+      setFamille('');
+      toast(`Arborescence importée : ${t.rayons.length} rayons, ${t.nFamilles} familles, ${t.nSous} sous-familles`);
+    } finally {
+      setBusy(false);
+    }
+  };
   const familles = familleOptions(state, rayon);
   const sous = famille ? sousFamilleOptions(state, rayon, famille) : [];
   const used = (fam: string, sf?: string) => state.products.filter((p) => p.rayon === rayon && p.famille === fam && (!sf || p.sousFamille === sf)).length;
@@ -29,6 +51,20 @@ export default function ClassTreeBox() {
     <section className="card pad ct-box" aria-label="Rayon › Famille › Sous-famille">
       <div className="card-title">
         <FolderTree size={18} className="green" /> Rayon › Famille › Sous-famille
+        <span className="grow" />
+        {edit && (
+          <label className={`btn sm ${busy ? 'disabled' : ''}`}>
+            {busy ? <Loader2 size={14} className="spin" /> : <FileSpreadsheet size={14} />} Importer une arborescence Excel
+            <input
+              type="file"
+              hidden
+              accept=".xlsx,.xls,.csv"
+              aria-label="Importer une arborescence Excel"
+              disabled={busy}
+              onChange={(e) => (importFile(e.target.files?.[0]), (e.target.value = ''))}
+            />
+          </label>
+        )}
       </div>
       <p className="small muted" style={{ marginTop: 0 }}>
         Sur la fiche produit, on ne choisit que les familles du rayon, puis les sous-familles de la famille. Une famille saisie sur une fiche est rattachée ici à son rayon automatiquement.
@@ -46,6 +82,7 @@ export default function ClassTreeBox() {
         >
           {rayons.map((r) => (
             <option key={r} value={r}>
+              {code(r) ? `${code(r)} · ` : ''}
               {r} {familleOptions(state, r).length ? `(${familleOptions(state, r).length})` : ''}
             </option>
           ))}
@@ -58,7 +95,7 @@ export default function ClassTreeBox() {
           {familles.map((f) => (
             <div key={f} className={`ct-item ${famille === f ? 'on' : ''}`}>
               <button type="button" className="ct-pick" onClick={() => setFamille(f)}>
-                {f} <small className="muted">{used(f) ? `${used(f)} pdt` : ''}</small> <ChevronRight size={14} />
+                {code(rayon, f) && <small className="muted">{code(rayon, f)}</small>} {f} <small className="muted">{used(f) ? `${used(f)} pdt` : ''}</small> <ChevronRight size={14} />
               </button>
               {edit && (inTree(f) || used(f) === 0) && (
                 <button type="button" className="icon-btn" aria-label={`Retirer la famille ${f}`} onClick={() => remove(f)}>
@@ -95,7 +132,7 @@ export default function ClassTreeBox() {
           {sous.map((sf) => (
             <div key={sf} className="ct-item">
               <span className="ct-pick">
-                {sf} <small className="muted">{used(famille, sf) ? `${used(famille, sf)} pdt` : ''}</small>
+                {code(rayon, famille, sf) && <small className="muted">{code(rayon, famille, sf)}</small>} {sf} <small className="muted">{used(famille, sf) ? `${used(famille, sf)} pdt` : ''}</small>
               </span>
               {edit && (
                 <button type="button" className="icon-btn" aria-label={`Retirer la sous-famille ${sf}`} onClick={() => remove(famille, sf)}>

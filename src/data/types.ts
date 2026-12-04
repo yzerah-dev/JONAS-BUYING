@@ -762,6 +762,8 @@ export interface Settings {
   landed?: LandedSettings;
   /** Arborescence de classification : rayon → familles → sous-familles */
   classTree?: ClassTree;
+  /** Codes de l'arborescence (TCI) : « RAYON », « RAYON › FAMILLE », « RAYON › FAMILLE › SOUS-FAMILLE » → code */
+  classCodes?: Record<string, string>;
   /** Envoi des e-mails fournisseurs : Gmail (boîte de la personne qui agit) ou Resend (serveur) */
   mailVia?: 'gmail' | 'resend';
   /** Google Drive : identifiant client OAuth (public) pour « Rechercher les docs existants » */
