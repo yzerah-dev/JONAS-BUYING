@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { CalendarCheck, Save, Ship } from 'lucide-react';
-import { CONTAINER_CLIENTS, currentUser, useAuth, useStore, type ContainerInfo } from '../data/store';
+import { CONTAINER_CLIENTS, currentUser, portOptions, useAuth, useStore, type ContainerInfo } from '../data/store';
 import { isSupplier } from '../data/permissions';
 import { FOB_SALE, FORWARDERS, FORWARDER_OPTIONS, type Container, type Forwarder } from '../data/types';
 import FobSale from './FobSale';
@@ -32,7 +32,7 @@ export default function ContainerLogistics({ c }: { c: Container }) {
   const canInfo = auth.allowed({ type: 'setContainerInfo', containerId: c.id, info: supplierSide ? { supplierRef: 'x' } : { client: 'x' } });
   const editable = (k: keyof ContainerInfo) => canInfo && (!supplierSide || k === 'supplierRef');
   const changed = (Object.keys(info) as (keyof ContainerInfo)[]).filter((k) => editable(k) && info[k].trim() !== ((c[k] as string | undefined) ?? ''));
-  const canDate = auth.allowed({ type: 'proposeLoadingDate', containerId: c.id, date: '2030-01-01' }) && c.status === 'a_booker';
+  const canDate = auth.allowed({ type: 'setLoadingDate', containerId: c.id, date: '2030-01-01' });
   const canFwd = auth.allowed({ type: 'setForwarder', containerId: c.id, forwarder: FORWARDERS[0] }) && c.status !== 'arrive';
   const canBook = auth.allowed({ type: 'requestBooking', containerId: c.id });
   const field = (k: keyof ContainerInfo, label: string, placeholder: string, list?: string) => (
@@ -49,6 +49,24 @@ export default function ContainerLogistics({ c }: { c: Container }) {
       />
     </label>
   );
+  // Ports : listes déroulantes (on choisit, pas de saisie libre)
+  const portField = (k: 'portFrom' | 'portTo', label: string) => {
+    const opts = portOptions(state, k === 'portFrom' ? 'from' : 'to');
+    const v = info[k];
+    return (
+      <label className="cl-field">
+        <span>{label}</span>
+        <select className="input" value={v} disabled={!editable(k)} aria-label={`${label} ${c.id}`} onChange={(e) => setInfo({ ...info, [k]: e.target.value })}>
+          <option value="">— Choisir —</option>
+          {[...opts, ...(v && !opts.includes(v) ? [v] : [])].map((x) => (
+            <option key={x} value={x}>
+              {x}
+            </option>
+          ))}
+        </select>
+      </label>
+    );
+  };
   const save = () => {
     const patch = Object.fromEntries(changed.map((k) => [k, info[k].trim()])) as ContainerInfo;
     dispatch({ type: 'setContainerInfo', containerId: c.id, info: patch });
@@ -62,8 +80,8 @@ export default function ContainerLogistics({ c }: { c: Container }) {
         {field('supplierRef', t('cl.supplierRef'), t('cl.supplierRefPh'))}
         {field('clientRef', t('cl.clientRef'), t('cl.clientRefPh'))}
         {field('client', t('cl.client'), 'JONAS, RAVATE, MAA…', `cl-clients-${c.id}`)}
-        {field('portFrom', t('cl.portFrom'), t('cl.portFromPh'))}
-        {field('portTo', t('cl.portTo'), t('cl.portToPh'))}
+        {portField('portFrom', t('cl.portFrom'))}
+        {portField('portTo', t('cl.portTo'))}
         <datalist id={`cl-clients-${c.id}`}>
           {CONTAINER_CLIENTS.map((x) => (
             <option key={x} value={x} />
@@ -97,11 +115,11 @@ export default function ContainerLogistics({ c }: { c: Container }) {
                 className="btn sm"
                 disabled={!date || date === c.loading?.date}
                 onClick={() => {
-                  dispatch({ type: 'proposeLoadingDate', containerId: c.id, date });
-                  toast(t('cl.dateToast', { date: fdate(date) }));
+                  dispatch({ type: 'setLoadingDate', containerId: c.id, date });
+                  toast(`Date de chargement enregistrée : ${fdate(date)}`);
                 }}
               >
-                <CalendarCheck size={14} /> {t('cl.propose')}
+                <CalendarCheck size={14} /> Enregistrer la date
               </button>
             )}
           </div>

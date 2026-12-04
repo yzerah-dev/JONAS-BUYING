@@ -27,6 +27,7 @@ export function brandFor(brands: Brand[], name: string): Brand {
 const COLS = [
   { key: 'ref', label: 'Réf. JONAS', aliases: ['ref', 'reference', 'ref interne', 'ref jonas', 'reference jonas'] },
   { key: 'ean', label: 'EAN', aliases: ['ean', 'ean13', 'code barre', 'gencod', 'barcode'] },
+  { key: 'oldRef', label: 'Ancienne réf.', aliases: ['ancienne ref', 'ancienne reference', 'old ref', 'ref tci'] },
   { key: 'supplierRef', label: 'Réf. fournisseur', aliases: ['ref fournisseur', 'reference fournisseur', 'supplier ref', 'item no'] },
   { key: 'name', label: 'Désignation', aliases: ['designation', 'libelle', 'nom'] },
   { key: 'brand', label: 'Marque', aliases: ['marque', 'brand'] },
@@ -73,6 +74,7 @@ export async function exportProducts(products: Product[], s: State, pa: (id: str
     const v: Record<Key, string | number> = {
       ref: p.ref,
       ean: p.ean,
+      oldRef: p.oldRef ?? '',
       supplierRef: p.supplierRef ?? '',
       name: p.name,
       brand: brand(p.brandId),
@@ -169,7 +171,7 @@ export async function readProductSheet(file: Blob, s: State, pa: (id: string) =>
     }
     const patch: ProductPatch = {};
     const text = (
-      k: 'supplierRef' | 'name' | 'univers' | 'rayon' | 'famille' | 'sousFamille' | 'sousSousFamille' | 'collection' | 'saison' | 'gamme' | 'gender' | 'material' | 'sizes',
+      k: 'supplierRef' | 'oldRef' | 'name' | 'univers' | 'rayon' | 'famille' | 'sousFamille' | 'sousSousFamille' | 'collection' | 'saison' | 'gamme' | 'gender' | 'material' | 'sizes',
       cur: string | undefined,
       upper = false,
     ) => {
@@ -179,6 +181,7 @@ export async function readProductSheet(file: Blob, s: State, pa: (id: string) =>
     if (ref && key(ref) !== key(p.ref)) patch.ref = ref;
     if (ean && ean !== p.ean) patch.ean = ean;
     text('supplierRef', p.supplierRef, true);
+    text('oldRef', p.oldRef, true);
     text('name', p.name);
     text('univers', p.univers);
     text('rayon', p.rayon);

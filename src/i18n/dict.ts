@@ -728,7 +728,7 @@ export const fr = {
   'cp.max': 'Maximum {n} pcs pour {ref} (reste de la proforma)',
   'cp.partial': 'Carton entamé : {n} pcs ne font pas un carton complet',
   'cp.qtySet': '{ref} : {n} pcs dans le conteneur',
-  'ex.jonasCodesLater': 'Réf. et EAN JONAS : attribués par JONAS à la signature',
+  'ex.jonasCodesLater': 'Réf. JONAS et gencode : saisis par JONAS',
   'pp.view.list': 'Liste',
   'pp.cancelledLines': 'Produits annulés par JONAS ({n}) — hors commande',
   'pp.cancelledTag': 'ANNULÉ',

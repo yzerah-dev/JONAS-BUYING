@@ -1,11 +1,14 @@
 // « Recherche IA » : bouton en haut de la fiche produit, et résultat « Analyse de la photo · douane et normes »
 import { useState } from 'react';
-import { AlertTriangle, Loader2, Sparkles } from 'lucide-react';
+import { AlertTriangle, ChevronDown, ChevronRight, Loader2, Sparkles } from 'lucide-react';
 import { currentUser, useAuth, useStore } from '../data/store';
 import type { AiResearch, Product } from '../data/types';
 import { aiResearch } from '../lib/aiResearch';
 import { fstamp } from '../lib/format';
 import { toast } from './ui-shared';
+
+/** Recherches lancées dans cette session : leur analyse s'affiche dépliée */
+const justRun = new Set<string>();
 
 const EMPTY: AiResearch = {
   at: '',
@@ -38,7 +41,9 @@ export function AiResearchButton({ p }: { p: Product }) {
       const r = await aiResearch(state, p);
       if (r === 'not_configured') return toast('Recherche IA pas encore activée : la clé Claude (ANTHROPIC_API_KEY) doit être ajoutée dans Vercel.');
       if (typeof r === 'string') return toast('Recherche impossible pour le moment : réessayez dans un instant.');
-      dispatch({ type: 'setAiResearch', productId: p.id, research: { ...r.body, withPhoto: r.withPhoto, at: new Date().toISOString(), by: currentUser(state).name } });
+      const at = new Date().toISOString();
+      justRun.add(at);
+      dispatch({ type: 'setAiResearch', productId: p.id, research: { ...r.body, withPhoto: r.withPhoto, at, by: currentUser(state).name } });
       toast(`Recherche IA prête pour ${p.ref} : code NC ${nc(r.body.hs) || '—'}, droits ${r.body.dutyFr} %`);
       setTimeout(() => document.getElementById(`air-${p.id}`)?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 50);
     } finally {
@@ -56,6 +61,7 @@ export function AiResearchCard({ p }: { p: Product }) {
   const { dispatch } = useStore();
   const auth = useAuth();
   const r = p.aiResearch;
+  const [toggled, setToggled] = useState<{ at: string; open: boolean } | null>(null);
   if (!r) return null;
   const cl = r.classification;
   const same = !!cl && cl.rayon === p.rayon && cl.famille === (p.famille ?? '') && cl.sousFamille === (p.sousFamille ?? '') && (cl.sousSousFamille ?? '') === (p.sousSousFamille ?? '');
@@ -64,6 +70,8 @@ export function AiResearchCard({ p }: { p: Product }) {
     items: [{ productId: p.id, patch: { rayon: cl.rayon, famille: cl.famille, sousFamille: cl.sousFamille, sousSousFamille: cl.sousSousFamille ?? '' } }],
     source: 'fiche' as const,
   };
+  // Repliable : ouverte juste après une recherche lancée ici, repliée sinon (le choix de l'utilisateur prime)
+  const open = toggled?.at === r.at ? toggled.open : justRun.has(r.at);
   const list = (title: string, items: string[]) =>
     items.length > 0 && (
       <>
@@ -77,88 +85,104 @@ export function AiResearchCard({ p }: { p: Product }) {
     );
   return (
     <div className="card pad mb air" id={`air-${p.id}`} role="region" aria-label="Analyse de la photo · douane et normes">
-      <div className="air-h">
-        Analyse de la photo · douane et normes
+      <button type="button" className="air-h air-toggle" aria-expanded={open} onClick={() => setToggled({ at: r.at, open: !open })}>
+        {open ? <ChevronDown size={14} /> : <ChevronRight size={14} />} Analyse de la photo · douane et normes
         <span className="xs muted" style={{ textTransform: 'none', fontWeight: 400 }}>
           {' '}
           · {r.by} · {fstamp(r.at)}
           {r.withPhoto ? '' : ' · d’après la fiche (sans photo)'}
         </span>
-      </div>
-      <div className="air-title">
-        <b>{r.designationFr}</b>
-        {r.material && <span className="muted"> · {r.material}</span>}
-      </div>
-      {r.designationEn && <div className="small muted">EN : {r.designationEn}</div>}
-      <div className="air-fig mt">
-        <div>
-          <small>Code NC UE</small>
-          <b>{nc(r.hs) || '—'}</b>
-          {r.hsLabel && <span className="xs muted">{r.hsLabel}</span>}
+        <span className="grow" />
+        <span className="xs green" style={{ textTransform: 'none' }}>
+          {open ? 'Masquer' : 'Afficher le détail'}
+        </span>
+      </button>
+      {!open && (
+        <div className="small">
+          <b>{r.designationFr}</b>
+          {r.hs && <span className="muted"> · NC {nc(r.hs)}</span>}
+          <span className="muted"> · droits {r.dutyFr} %</span>
+          {cl && <span className="muted"> · {[cl.rayon, cl.famille, cl.sousFamille, cl.sousSousFamille].filter(Boolean).join(' › ')}</span>}
         </div>
-        <div>
-          <small>Droits France</small>
-          <b>{r.dutyFr} %</b>
-        </div>
-        <div>
-          <small>Antidumping</small>
-          <b className={r.antidumping ? 'red' : ''}>{r.antidumping ? `${r.antidumping} %` : 'aucun'}</b>
-        </div>
-      </div>
-      {r.dutyNote && <p className="small muted">{r.dutyNote}</p>}
-      <div className="air-class mt">
-        <small>Classement proposé</small>
-        {cl ? (
-          <>
-            <b>{[cl.rayon, cl.famille, cl.sousFamille, cl.sousSousFamille].filter(Boolean).join(' › ')}</b>
-            {same ? (
-              <span className="xs green">déjà appliqué</span>
-            ) : (
-              apply &&
-              auth.allowed(apply) && (
-                <button
-                  type="button"
-                  className="btn sm primary"
-                  onClick={() => {
-                    dispatch(apply);
-                    toast(`${p.ref} classé : ${[cl.rayon, cl.famille, cl.sousFamille, cl.sousSousFamille].filter(Boolean).join(' › ')}`);
-                  }}
-                >
-                  Appliquer ce classement
-                </button>
-              )
-            )}
-          </>
-        ) : (
-          <span className="small muted">Aucun classement de vos rayons ne correspond (complétez l’arborescence dans Paramètres).</span>
-        )}
-      </div>
-      <div className="xs muted">Code NC et droits repris dans le prix de revient s’ils n’étaient pas déjà saisis (modifiables).</div>
-      {r.norms.length > 0 && (
-        <>
-          <div className="air-h">Normes à respecter</div>
-          <ul>
-            {r.norms.map((n, i) => (
-              <li key={i}>
-                <b>{n.name}</b> : {n.why}
-              </li>
-            ))}
-          </ul>
-        </>
       )}
-      {list('Marquages / étiquette', r.markings)}
-      {list('Documents à demander au fournisseur', r.documents)}
-      {r.warnings.length > 0 && (
-        <div className="air-warn">
-          <b>
-            <AlertTriangle size={14} /> Attention
-          </b>
-          <ul>
-            {r.warnings.map((x, i) => (
-              <li key={i}>{x}</li>
-            ))}
-          </ul>
-        </div>
+      {open && (
+        <>
+          <div className="air-title">
+            <b>{r.designationFr}</b>
+            {r.material && <span className="muted"> · {r.material}</span>}
+          </div>
+          {r.designationEn && <div className="small muted">EN : {r.designationEn}</div>}
+          <div className="air-fig mt">
+            <div>
+              <small>Code NC UE</small>
+              <b>{nc(r.hs) || '—'}</b>
+              {r.hsLabel && <span className="xs muted">{r.hsLabel}</span>}
+            </div>
+            <div>
+              <small>Droits France</small>
+              <b>{r.dutyFr} %</b>
+            </div>
+            <div>
+              <small>Antidumping</small>
+              <b className={r.antidumping ? 'red' : ''}>{r.antidumping ? `${r.antidumping} %` : 'aucun'}</b>
+            </div>
+          </div>
+          {r.dutyNote && <p className="small muted">{r.dutyNote}</p>}
+          <div className="air-class mt">
+            <small>Classement proposé</small>
+            {cl ? (
+              <>
+                <b>{[cl.rayon, cl.famille, cl.sousFamille, cl.sousSousFamille].filter(Boolean).join(' › ')}</b>
+                {same ? (
+                  <span className="xs green">déjà appliqué</span>
+                ) : (
+                  apply &&
+                  auth.allowed(apply) && (
+                    <button
+                      type="button"
+                      className="btn sm primary"
+                      onClick={() => {
+                        dispatch(apply);
+                        toast(`${p.ref} classé : ${[cl.rayon, cl.famille, cl.sousFamille, cl.sousSousFamille].filter(Boolean).join(' › ')}`);
+                      }}
+                    >
+                      Appliquer ce classement
+                    </button>
+                  )
+                )}
+              </>
+            ) : (
+              <span className="small muted">Aucun classement de vos rayons ne correspond (complétez l’arborescence dans Paramètres).</span>
+            )}
+          </div>
+          <div className="xs muted">Code NC et droits repris dans le prix de revient s’ils n’étaient pas déjà saisis (modifiables).</div>
+          {r.norms.length > 0 && (
+            <>
+              <div className="air-h">Normes à respecter</div>
+              <ul>
+                {r.norms.map((n, i) => (
+                  <li key={i}>
+                    <b>{n.name}</b> : {n.why}
+                  </li>
+                ))}
+              </ul>
+            </>
+          )}
+          {list('Marquages / étiquette', r.markings)}
+          {list('Documents à demander au fournisseur', r.documents)}
+          {r.warnings.length > 0 && (
+            <div className="air-warn">
+              <b>
+                <AlertTriangle size={14} /> Attention
+              </b>
+              <ul>
+                {r.warnings.map((x, i) => (
+                  <li key={i}>{x}</li>
+                ))}
+              </ul>
+            </div>
+          )}
+        </>
       )}
     </div>
   );

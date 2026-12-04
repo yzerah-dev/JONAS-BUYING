@@ -442,6 +442,11 @@ function ProductsTab({ pf, state, mode }: { pf: Proforma; state: State; mode: 'g
                         <ProductThumb product={p} size={40} />
                         <div>
                           <span className="ref-tag">{p.ref}</span>
+                          {p.supplierRef && (
+                            <span className="ref-sup" title="Réf. fournisseur">
+                              {p.supplierRef}
+                            </span>
+                          )}
                           <div className="small">{p.name}</div>
                         </div>
                       </div>
@@ -507,6 +512,11 @@ function ProductsTab({ pf, state, mode }: { pf: Proforma; state: State; mode: 'g
               </div>
               <div>
                 <span className="ref-tag">{p.ref}</span>
+                {p.supplierRef && (
+                  <span className="ref-sup" title="Réf. fournisseur">
+                    {p.supplierRef}
+                  </span>
+                )}
                 <div className="pfp-name">{p.name}</div>
                 <Who p={p} />
               </div>
@@ -878,6 +888,11 @@ export function LogisticsTab({ pf, portal }: { pf: Proforma; portal?: boolean })
                           <ProductThumb product={p} size={52} />
                           <div style={{ minWidth: 0 }}>
                             <span className="ref-tag">{p.ref}</span>
+                            {p.supplierRef && (
+                              <span className="ref-sup" title="Réf. fournisseur">
+                                {p.supplierRef}
+                              </span>
+                            )}
                             <div className="lg-prod-name" title={p.name}>
                               {p.name}
                             </div>
@@ -898,7 +913,7 @@ export function LogisticsTab({ pf, portal }: { pf: Proforma; portal?: boolean })
           <div className="xs muted mt">{t('log.help')}</div>
         </div>
 
-        <div className="card pad">
+        <div className="card pad log-follow">
           <div className="card-title">
             <Ctn size={18} className="green" /> {t('log.planTitle', { n: containers.length, s: containers.length > 1 ? 's' : '' })}
             <div className="grow" />
@@ -1004,7 +1019,7 @@ export function LogisticsTab({ pf, portal }: { pf: Proforma; portal?: boolean })
           </div>
         </div>
 
-        <div className="card pad">{sel ? <ContainerPanel c={sel} index={containers.indexOf(sel) + 1} portal={portal} /> : <div className="empty">{t('log.noContainer')}</div>}</div>
+        <div className="card pad log-follow">{sel ? <ContainerPanel c={sel} index={containers.indexOf(sel) + 1} portal={portal} /> : <div className="empty">{t('log.noContainer')}</div>}</div>
       </div>
 
       <div className="card summary-bar">
@@ -1114,6 +1129,11 @@ function ContainerPanel({ c, index, portal }: { c: Container; index: number; por
                     <ProductThumb product={p} size={44} />
                     <div style={{ minWidth: 0 }}>
                       <span className="ref-tag">{p.ref}</span>
+                      {p.supplierRef && (
+                        <span className="ref-sup" title="Réf. fournisseur">
+                          {p.supplierRef}
+                        </span>
+                      )}
                       <div className="lg-prod-name" title={p.name}>
                         {p.name}
                       </div>

@@ -221,3 +221,54 @@ test('nouvelle commande : marque choisie ligne par ligne, sinon la marque par d�
   });
   expect(brands).toEqual(['camille', 'bellami']);
 });
+
+test('nouvelle commande : ancienne réf., réf. JONAS et gencode TCI saisis à la main (rien de généré)', async ({ page }) => {
+  await resetApp(page);
+  await loginAs(page, 'David');
+  await go(page, 'proformas');
+  await page.getByRole('button', { name: 'Nouvelle commande' }).click();
+  const dlg = page.getByRole('dialog');
+  await page.locator('#np-sup').fill('tide');
+  await page.getByRole('option', { name: /Xiamen Tide Living/ }).click();
+  await page.locator('#np-title').fill('Collants');
+  const line = async (i: number, name: string) => {
+    await page.locator(`#ln-prod-${i}`).click();
+    await page.getByRole('option', { name: /Nouveau produit/ }).click();
+    await dlg.getByLabel(`Désignation ${i + 1}`).fill(name);
+    await dlg.getByLabel(`Pcs/carton ${i + 1}`).fill('40');
+    await dlg.getByLabel(`m³/carton ${i + 1}`).fill('0.03');
+    await dlg.getByLabel(`Quantité ${i + 1}`).fill('7200');
+    await dlg.getByLabel(`Prix unitaire ${i + 1}`).fill('0.6');
+  };
+  await line(0, 'Collant 20D black');
+  await dlg.getByLabel('Ancienne réf. 1').fill('pt-0020');
+  await dlg.getByLabel('Réf. JONAS 1').fill('CP-T001');
+  await expect(dlg).toContainText('Réf. déjà utilisée');
+  await dlg.getByLabel('Réf. JONAS 1').fill('JO-Z900');
+  await dlg.getByLabel('Gencode TCI 1').fill('3701571999990');
+  await expect(dlg).toContainText('Gencode invalide ou déjà utilisé');
+  await dlg.getByLabel('Gencode TCI 1').fill('3701571999997');
+  await expect(dlg).not.toContainText('Gencode invalide');
+  await dlg.getByRole('button', { name: 'Ajouter une ligne' }).click();
+  await line(1, 'Collant 40D black');
+  await dlg.getByRole('button', { name: 'Passer la commande' }).click();
+  await expect(page).toHaveURL(/proformas\/PF-2026-0154$/);
+  await expect
+    .poll(() =>
+      page.evaluate(() => JSON.parse(localStorage.getItem(Object.keys(localStorage).find((x) => x.startsWith('jonas-buying-state'))!)!).proformas.some((x: { id: string }) => x.id === 'PF-2026-0154')),
+    )
+    .toBe(true);
+  const ps = await page.evaluate(() => {
+    const k = Object.keys(localStorage).find((x) => x.startsWith('jonas-buying-state'))!;
+    const st = JSON.parse(localStorage.getItem(k)!);
+    const pf = st.proformas.find((x: { id: string }) => x.id === 'PF-2026-0154');
+    return pf.lines.map((l: { productId: string }) => st.products.find((x: { id: string }) => x.id === l.productId));
+  });
+  expect(ps[0]).toMatchObject({ ref: 'JO-Z900', ean: '3701571999997', oldRef: 'PT-0020' });
+  // Ligne sans codes : réf. provisoire, gencode vide, à saisir sur la fiche
+  expect(ps[1].ref).toMatch(/^PROV-/);
+  expect(ps[1].ean).toBe('');
+  await go(page, `produits/${ps[1].id}`);
+  await expect(page.locator('#pi-ref')).toHaveValue('');
+  await expect(page.getByText('Ancienne réf.').first()).toBeVisible();
+});

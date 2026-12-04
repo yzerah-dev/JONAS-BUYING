@@ -252,6 +252,9 @@ select.input, input.input { border: 1px solid var(--line); border-radius: 10px; 
 .grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
 .grid3 { display: grid; grid-template-columns: repeat(3, 1fr); gap: 14px; }
 .sticky-panel { position: sticky; top: 84px; }
+/* Consolidation : plan de chargement et détail du conteneur restent à l'écran pendant qu'on parcourt les produits */
+.split3 > .log-follow { position: sticky; top: 76px; max-height: calc(100vh / var(--z, 1) - 92px); overflow-y: auto; }
+@media (max-width: 1100px) { .split3 > .log-follow { position: static; max-height: none; overflow: visible; } }
 
 .kv { display: grid; grid-template-columns: auto 1fr; gap: 6px 16px; font-size: 13px; }
 .kv dt { color: var(--muted); }
@@ -3138,3 +3141,17 @@ span.ct-pick { cursor: default; }
 .air-warn b { display: flex; align-items: center; gap: 6px; margin-bottom: 4px; }
 .air-class { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 8px 10px; border: 1px solid var(--line, #e5e7eb); border-radius: 8px; }
 .air-class small { color: var(--muted, #6b7280); font-size: 11px; }
+
+/* Réf. fournisseur à côté de la réf. JONAS */
+.ref-sup { display: inline-block; margin-left: 6px; padding: 1px 6px; border-radius: 6px; background: #f1f3f6; color: var(--ink-2); font-size: 11px; font-weight: 600; white-space: nowrap; }
+.np-codes-in { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px 8px; color: inherit; font-weight: 400; padding-left: 0; }
+.np-codes-in .input.bad { border-color: var(--red, #c62828); }
+@media (max-width: 640px) { .np-codes-in { grid-template-columns: minmax(0, 1fr); } }
+.air-toggle { display: flex; align-items: center; gap: 4px; width: 100%; background: none; border: 0; padding: 0; cursor: pointer; text-align: left; font: inherit; }
+/* Grille tarifaire (fiche produit) */
+.pg-body { display: grid; gap: 10px; margin-top: 10px; }
+.pg-params { display: grid; grid-template-columns: repeat(auto-fit, minmax(120px, 1fr)); gap: 8px; align-items: end; }
+.pg-params label { display: grid; gap: 2px; }
+.pg-table td, .pg-table th { padding: 5px 8px; }
+.pg .air-toggle { flex-wrap: wrap; min-width: 0; }
+.pg .air-toggle > span { min-width: 0; overflow-wrap: anywhere; }

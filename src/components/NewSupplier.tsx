@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { createPortal } from 'react-dom';
 import { Pencil, Plus, X } from 'lucide-react';
-import { DEFAULT_TERMS, canAddSupplier, currentUser, newSupplierId, useAuth, useStore } from '../data/store';
+import { DEFAULT_TERMS, canAddSupplier, currentUser, newSupplierId, portOptions, useAuth, useStore } from '../data/store';
 import type { Currency, Supplier } from '../data/types';
 import { toast } from './ui-shared';
 
@@ -165,7 +165,14 @@ function NewSupplierDialog({ onClose, onCreated, edit }: { onClose: () => void; 
           </label>
           <label htmlFor="ns-port">
             Port de départ
-            <input id="ns-port" className="input" value={port} placeholder="Ex. Ningbo" onChange={(e) => setPort(e.target.value)} />
+            <select id="ns-port" className="input" value={port} onChange={(e) => setPort(e.target.value)}>
+              <option value="">— Choisir —</option>
+              {[...portOptions(state, 'from'), ...(port && !portOptions(state, 'from').includes(port) ? [port] : [])].map((x) => (
+                <option key={x} value={x}>
+                  {x}
+                </option>
+              ))}
+            </select>
           </label>
 
           <h3 className="pb-sec bk-wide">Contacts · e-mails automatiques</h3>

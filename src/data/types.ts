@@ -1,3 +1,4 @@
+import type { PriceGridData } from '../lib/priceGrid';
 // Modèle de données JONAS BUYING.
 // Principe : une information saisie une fois est réutilisée partout (références par id).
 
@@ -160,6 +161,7 @@ export interface ProductPatch {
   ref?: string;
   ean?: string;
   supplierRef?: string;
+  oldRef?: string;
   name?: string;
   brandId?: string;
   supplierId?: string;
@@ -198,6 +200,8 @@ export interface Product {
   codesPending?: { ref?: string; ean?: string };
   /** Référence de l'article chez le fournisseur (lue sur sa proforma) */
   supplierRef?: string;
+  /** Ancienne référence (TCI), saisie à la main */
+  oldRef?: string;
   name: string;
   brandId: string;
   supplierId: string;
@@ -246,6 +250,8 @@ export interface Product {
   assortment?: AssortmentItem[];
   /** Douane : code SH (nomenclature), droits de douane et antidumping en % de la valeur en douane */
   customs?: ProductCustoms;
+  /** Grille tarifaire : PR arrivage, PVP, coefs et grilles ERP actuelles (prix de vente calculés par lib/priceGrid) */
+  priceGrid?: PriceGridData;
   /** Désignation traduite pour les packs (DE ES IT PL PT RO ET AR), créée automatiquement par Claude, modifiable */
   designations?: ProductDesignations;
   /** Discussion JONAS ↔ fournisseur sur ce produit (comme une conversation WhatsApp) */
@@ -547,6 +553,8 @@ export interface ImportLine {
     supplierRef?: string;
     ref?: string;
     ean?: string;
+    /** Ancienne référence (TCI) */
+    oldRef?: string;
     name: string;
     pcb: number;
     cbmCarton: number;

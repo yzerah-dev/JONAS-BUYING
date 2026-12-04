@@ -1,7 +1,19 @@
 import { useState, type ReactNode } from 'react';
 import { CONTAINER_CAPACITY } from '../data/types';
 import { Boxes, FlaskConical, IdCard, Tags } from 'lucide-react';
-import { brandOf, canEditProduct, currentUser, familleOptions, listValues, sousFamilleOptions, sousSousFamilleOptions, productPatchErrors, purchasePrice, useStore } from '../data/store';
+import {
+  brandOf,
+  canEditProduct,
+  currentUser,
+  familleOptions,
+  isProvisionalRef,
+  listValues,
+  sousFamilleOptions,
+  sousSousFamilleOptions,
+  productPatchErrors,
+  purchasePrice,
+  useStore,
+} from '../data/store';
 import { DEV_STAGES, type Brand, type Currency, type Product, type ProductPatch } from '../data/types';
 import { dec, fdate, money, num } from '../lib/format';
 import { brandFor } from '../lib/productSheet';
@@ -207,27 +219,28 @@ export default function ProductInfoView({ product: p }: { product: Product }) {
       <div className="pi-blocks">
         <Block title="Identification" icon={<IdCard size={20} />}>
           {ro ? <Field label="Désignation" value={p.name} big wide /> : <Edit id="pi-name" label="Désignation" value={p.name} onSave={text('name', 'Désignation')} big wide />}
-          {ro ? <Field label="Réf. JONAS" value={p.ref} big /> : <Edit id="pi-ref" label="Réf. JONAS" value={p.ref} onSave={text('ref', 'Réf. JONAS')} big />}
-          {ro ? <Field label="EAN" value={p.ean && <span className="mono">{p.ean}</span>} big /> : <Edit id="pi-ean" label="EAN" value={p.ean} onSave={text('ean', 'EAN')} big />}
+          {ro ? (
+            <Field label="Ancienne réf." value={p.oldRef} big optional />
+          ) : (
+            <Edit id="pi-oldRef" label="Ancienne réf." value={p.oldRef ?? ''} onSave={(v) => save('Ancienne réf.', { oldRef: v.toUpperCase() })} big optional />
+          )}
+          {ro ? (
+            <Field label="Réf. JONAS" value={isProvisionalRef(p.ref) ? '' : p.ref} big />
+          ) : (
+            <Edit id="pi-ref" label="Réf. JONAS" value={isProvisionalRef(p.ref) ? '' : p.ref} onSave={text('ref', 'Réf. JONAS')} big />
+          )}
           {ro ? (
             <Field label="Réf. fournisseur" value={p.supplierRef} big />
           ) : (
             <Edit id="pi-supplierRef" label="Réf. fournisseur" value={p.supplierRef ?? ''} onSave={text('supplierRef', 'Réf. fournisseur')} big />
           )}
           {ro ? (
-            <Field label="Fournisseur" value={supplier?.name} />
+            <Field label="Gencode TCI (EAN)" value={p.ean && <span className="mono">{p.ean}</span>} big />
           ) : (
-            <Edit
-              id="pi-supplier"
-              label="Fournisseur"
-              kind="list"
-              allowNew={false}
-              value={p.supplierId}
-              options={state.suppliers.map((s) => s.id)}
-              labels={Object.fromEntries(state.suppliers.map((s) => [s.id, s.name]))}
-              onSave={(v) => save('Fournisseur', { supplierId: v })}
-            />
+            <Edit id="pi-ean" label="Gencode TCI (EAN)" value={p.ean} onSave={text('ean', 'Gencode TCI')} big />
           )}
+          {/* Fournisseur : celui de la fiche (la proforma appartient déjà à ce fournisseur), pas de choix ici */}
+          <Field label="Fournisseur" value={supplier?.name} />
         </Block>
 
         <Block title="Classement" icon={<Tags size={20} />}>

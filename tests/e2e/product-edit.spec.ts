@@ -118,7 +118,7 @@ test('fiches en Excel : export, modification dans Excel, import avec aperçu pui
   const wb = XLSX.read(readFileSync(await dl.path()), { type: 'buffer' });
   const rows = XLSX.utils.sheet_to_json<unknown[]>(wb.Sheets[wb.SheetNames[0]], { header: 1, defval: '' });
   const head = rows[0] as string[];
-  expect(head.slice(0, 6)).toEqual(['Réf. JONAS', 'EAN', 'Réf. fournisseur', 'Désignation', 'Marque', 'Fournisseur']);
+  expect(head.slice(0, 6)).toEqual(['Réf. JONAS', 'EAN', 'Ancienne réf.', 'Réf. fournisseur', 'Désignation', 'Marque']);
   const c = (label: string) => head.indexOf(label);
   const row = rows.find((r) => r[0] === 'CP-T001')!;
   expect(String(row[c('EAN')])).toMatch(/^\d{13}$/);

@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { Loader2, Plus, Send, X } from 'lucide-react';
-import { currentUser, nextProformaId, supplierTerms, UNASSIGNED, useAuth, useStore } from '../data/store';
+import { currentUser, manualCodes, nextProformaId, supplierTerms, UNASSIGNED, useAuth, useStore } from '../data/store';
 import { isSupplier } from '../data/permissions';
 import { newFileId, putBlob, supplierScope } from '../lib/files';
 import { TODAY, addDays } from '../lib/format';
@@ -114,6 +114,14 @@ function NewProformaDialog({ onClose, onCreated }: { onClose: () => void; onCrea
     if (!title.trim()) return toast(t('np.needTitle'));
     const ls0 = toImport(lines, state.products);
     if (!ls0) return toast(t('ex.invalid'));
+    // Réf. JONAS déjà prise ou gencode invalide saisis sur une ligne : on corrige avant de commander
+    const typed = lines.filter((l) => l.productId === 'new');
+    const ok = manualCodes(
+      state,
+      typed.map((l) => ({ ref: l.jonasRef, ean: l.ean })),
+    );
+    if (typed.some((l, i) => (l.jonasRef?.trim() && !ok[i].ref) || (l.ean?.trim() && !ok[i].ean)))
+      return toast('Réf. JONAS déjà utilisée ou gencode TCI invalide : corrigez la ligne signalée en rouge.');
     if (supplierSide && !file) return toast(t('np.needFile'));
     let f: { fileId: string; name: string; size: number; mime: string } | undefined;
     if (file) {

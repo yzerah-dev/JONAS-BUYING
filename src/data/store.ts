@@ -1,6 +1,7 @@
 import { createContext, useContext } from 'react';
 import * as seed from './seed';
 import { FOB_SALE } from './types';
+import type { PriceGridData } from '../lib/priceGrid';
 import type {
   AiResearch,
   StoredFile,
@@ -263,6 +264,8 @@ export type Action =
   | { type: 'validatePlan'; containerId: string }
   | { type: 'acceptPlan'; containerId: string }
   | { type: 'proposeLoadingDate'; containerId: string; date: ISODate }
+  /** JONAS fixe la date de chargement directement (sans la proposer au fournisseur) */
+  | { type: 'setLoadingDate'; containerId: string; date: ISODate }
   | { type: 'answerLoadingDate'; containerId: string; date: ISODate }
   | { type: 'requestBooking'; containerId: string; forwarder?: Forwarder; etdWanted?: ISODate }
   | { type: 'confirmBooking'; containerId: string; bookingNo?: string; carrier?: string; vessel?: string; cutoff?: ISODate; etd?: ISODate }
@@ -291,6 +294,8 @@ export type Action =
   /** Fiches produit modifiées (formulaire ou import Excel) ; marques créées au passage */
   | { type: 'setList'; key: ListKey; values: string[] }
   | { type: 'setProductCustoms'; productId: string; customs: ProductCustoms }
+  | { type: 'setPriceGrid'; productId: string; data: PriceGridData }
+  | { type: 'importPriceGrids'; items: { productId: string; data: PriceGridData }[]; source: string }
   | { type: 'setLanded'; landed: LandedSettings }
   | { type: 'addClassNode'; rayon: string; famille: string; sousFamille?: string; sousSousFamille?: string }
   | { type: 'removeClassNode'; rayon: string; famille: string; sousFamille?: string; sousSousFamille?: string }
@@ -372,6 +377,8 @@ function mapQ(s: State, id: string, f: (q: Quotation) => Quotation): State {
 }
 
 /** Peut demander des prix et décider des offres (acheteurs, Direction, Pilote) */
+/** Grilles tarifaires (prix de vente) : équipe JONAS qui gère les fiches, Direction, Finance */
+export const canPriceGrid = (u: User) => u.active && !isSupplier(u) && u.role !== 'transitaire' && (canEditProduct(u) || can(u, 'proforma.sign') || can(u, 'finance.pay'));
 export const canQuote = (u: User) => u.active && !isSupplier(u) && u.role !== 'transitaire' && (can(u, 'proforma.edit') || can(u, 'proforma.sign'));
 
 const round = (by: QuoteRound['by'], price: number, who: string, note?: string): QuoteRound => ({ by, price, at: new Date().toISOString(), who, ...(note?.trim() ? { note: note.trim() } : {}) });
@@ -531,6 +538,7 @@ const ACTION_PERM: Partial<Record<Action['type'], Perm>> = {
   forwardPack: 'pack.design',
   requestPlan: 'logistics.plan',
   proposeLoadingDate: 'logistics.booking',
+  setLoadingDate: 'logistics.booking',
   confirmBooking: 'logistics.booking',
   ship: 'logistics.booking',
   receive: 'logistics.booking',
@@ -565,6 +573,42 @@ export interface ContainerInfo {
 }
 /** Clients destinataires proposés (saisie libre possible) */
 export const CONTAINER_CLIENTS = ['JONAS', 'RAVATE', 'MAA'];
+/** Ports de chargement proposés (Asie, Turquie, Maghreb) ; complétés par ceux des fournisseurs et des conteneurs */
+export const LOADING_PORTS = [
+  'Ningbo',
+  'Shanghai',
+  'Yantian',
+  'Shekou',
+  'Shenzhen',
+  'Nansha',
+  'Guangzhou',
+  'Xiamen',
+  'Fuzhou',
+  'Qingdao',
+  'Tianjin',
+  'Dalian',
+  'Hong Kong',
+  'Busan',
+  'Ho Chi Minh',
+  'Haiphong',
+  'Chittagong',
+  'Nhava Sheva',
+  'Mundra',
+  'Karachi',
+  'Istanbul',
+  'Mersin',
+  'Tanger Med',
+  'Casablanca',
+];
+/** Ports de destination proposés */
+export const DEST_PORTS = ['Le Havre', 'Fos-sur-Mer', 'Marseille', 'Dunkerque', 'Anvers', 'Rotterdam', 'Hambourg', 'Barcelone', 'Valence', 'Gênes'];
+/** Liste d'un menu de ports : la liste de base, puis les ports déjà utilisés (sans doublon) */
+export function portOptions(s: State, kind: 'from' | 'to'): string[] {
+  const used = kind === 'from' ? [...s.suppliers.map((x) => x.port), ...s.containers.map((c) => c.portFrom)] : s.containers.map((c) => c.portTo);
+  const out: string[] = [];
+  for (const v of [...(kind === 'from' ? LOADING_PORTS : DEST_PORTS), ...used]) if (v?.trim() && !out.some((x) => x.toLowerCase() === v.trim().toLowerCase())) out.push(v.trim());
+  return out;
+}
 const INFO_LABEL: Record<keyof ContainerInfo, string> = {
   label: 'Nom',
   supplierRef: 'Réf. fournisseur',
@@ -636,6 +680,12 @@ export function isAllowed(s: State, a: Action): boolean {
       return canEditProduct(u);
     case 'setProductCustoms':
       return canEditProduct(u) && s.products.some((p) => p.id === a.productId) && [a.customs.duty, a.customs.antidumping].every((v) => v === undefined || (v >= 0 && v <= 500));
+    case 'setPriceGrid':
+      return (
+        canPriceGrid(u) && s.products.some((p) => p.id === a.productId) && [a.data.pr, a.data.pvp, a.data.pvpErp, a.data.coef1, a.data.coef7].every((v) => v === undefined || (v >= 0 && v < 100000))
+      );
+    case 'importPriceGrids':
+      return canPriceGrid(u) && a.items.length > 0 && a.items.every((i) => s.products.some((p) => p.id === i.productId));
     case 'setLanded':
       // Hypothèses de coût : Direction, Finance, Pilote
       return (can(u, 'proforma.sign') || can(u, 'finance.pay')) && a.landed.fill > 0 && a.landed.fill <= 100 && a.landed.fees >= 0;
@@ -960,6 +1010,10 @@ export function isAllowed(s: State, a: Action): boolean {
       const c = s.containers.find((x) => x.id === a.containerId);
       return isSupplier(u) && supplierOwnsOpenContainer(s, u, a.containerId) && !!c?.planRequested && !c.planProposed && !c.planEdited && c.allocations.length > 0;
     }
+    case 'setLoadingDate': {
+      const c = s.containers.find((x) => x.id === a.containerId);
+      return !!c && !isSupplier(u) && c.status === 'a_booker' && /^\d{4}-\d{2}-\d{2}$/.test(a.date);
+    }
     case 'answerLoadingDate': {
       // Le fournisseur confirme la date proposée ou en donne une autre
       const c = s.containers.find((x) => x.id === a.containerId);
@@ -1204,6 +1258,26 @@ export function jonasCodesFor(s: State, supplierId: string, given: { ref?: strin
   });
 }
 
+/**
+ * Codes saisis à la main pour les nouveaux produits (rien n'est généré) : réf. JONAS gardée si elle est libre,
+ * gencode (EAN-13 de TCI) gardé s'il est valide et libre ; sinon vide, à saisir sur la fiche.
+ */
+export function manualCodes(s: State, given: { ref?: string; ean?: string }[]): { ref: string; ean: string }[] {
+  const refs = new Set(s.products.flatMap((p) => [refKey(p.ref), refKey(p.id)]));
+  const eans = new Set(s.products.map((p) => p.ean).filter(Boolean));
+  return given.map((g) => {
+    const r = g.ref?.trim().toUpperCase() ?? '';
+    const ref = r && !refs.has(refKey(r)) ? r : '';
+    const e = (g.ean ?? '').replace(/\D/g, '');
+    const ean = e.length === 13 && eanCheck(e.slice(0, 12)) === e[12] && !eans.has(e) ? e : '';
+    if (ref) refs.add(refKey(ref));
+    if (ean) eans.add(ean);
+    return { ref, ean };
+  });
+}
+/** Référence provisoire d'un produit dont la réf. JONAS n'est pas encore saisie */
+export const isProvisionalRef = (ref: string) => ref.startsWith('PROV-');
+
 /** Die cut manquant (ni reçu, ni fichier déposé) sur les produits de la proforma : passe à « demandé » */
 function requestMissingDieCuts(s: State, pf: Proforma): State {
   const ids = new Set([...pf.lines, ...(pendingVersion(pf)?.lines ?? [])].map((l) => l.productId));
@@ -1221,9 +1295,9 @@ function assignPendingCodes(s: State, pf: Proforma): State {
   const ids = [...new Set([...pf.lines, ...(pendingVersion(pf)?.lines ?? [])].map((l) => l.productId))];
   const pending = ids.map((id) => s.products.find((p) => p.id === id)).filter((p): p is Product => !!p?.codesPending);
   if (!pending.length) return s;
-  const codes = jonasCodesFor(
+  // Codes portés par le document seulement (rien n'est généré : la réf. JONAS et le gencode TCI se saisissent sur la fiche)
+  const codes = manualCodes(
     s,
-    pf.supplierId,
     pending.map((p) => p.codesPending!),
   );
   const byId = new Map(pending.map((p, i) => [p.id, codes[i]]));
@@ -1234,7 +1308,7 @@ function assignPendingCodes(s: State, pf: Proforma): State {
       if (!c) return p;
       const { codesPending: _done, ...rest } = p;
       void _done;
-      return { ...rest, ref: c.ref, ean: c.ean };
+      return { ...rest, ref: c.ref || p.ref, ean: c.ean || p.ean };
     }),
   };
 }
@@ -1270,10 +1344,10 @@ function materializeLines(s: State, supplierId: string, lines: ImportLine[], etd
   const photos = new Map<string, ProductPhoto>();
   // PA de la fiche : celui de cette proforma (devise du fournisseur)
   const prices = new Map<string, { price: number; currency: Currency; from?: string }>();
-  const codes = jonasCodesFor(
+  // Réf. JONAS et gencode TCI : ceux saisis sur la ligne, jamais générés
+  const codes = manualCodes(
     s,
-    supplierId,
-    lines.filter((l) => !l.productId).map((l) => ({ ref: l.newProduct?.ref, ean: l.newProduct?.ean })),
+    lines.filter((l) => !l.productId).map((l) => (provisional ? {} : { ref: l.newProduct?.ref, ean: l.newProduct?.ean })),
   );
   const out: ProformaLine[] = lines.map((l) => {
     if (l.productId) {
@@ -1284,15 +1358,16 @@ function materializeLines(s: State, supplierId: string, lines: ImportLine[], etd
     const n = l.newProduct!;
     const code = codes.shift()!;
     const deadline = addDays(etd, -35);
-    // Créé depuis le portail : le fournisseur ne voit pas le catalogue JONAS, les codes sont attribués par JONAS à la signature
-    const prov = provisional ? `PROV-${supplierCode(supplierId)}-${Date.now().toString(36).toUpperCase()}${created.length}` : '';
+    // Réf. JONAS non saisie (ou créé depuis le portail) : référence provisoire, à remplacer sur la fiche par la réf. JONAS
+    const prov = provisional || !code.ref ? `PROV-${supplierCode(supplierId)}-${Date.now().toString(36).toUpperCase()}${created.length}` : '';
     const ref = prov || code.ref;
-    const ean = prov ? '' : code.ean;
+    const ean = provisional ? '' : code.ean;
     const p: Product = {
       id: freeProductId([...s.products, ...created], ref),
       ref,
       ean,
-      ...(prov ? { codesPending: { ref: n.ref?.trim() || undefined, ean: n.ean?.replace(/\D/g, '') || undefined } } : {}),
+      ...(provisional ? { codesPending: { ref: n.ref?.trim() || undefined, ean: n.ean?.replace(/\D/g, '') || undefined } } : {}),
+      ...(n.oldRef?.trim() ? { oldRef: n.oldRef.trim().toUpperCase() } : {}),
       supplierRef: n.supplierRef?.trim().toUpperCase() || undefined,
       name: n.name.trim(),
       // Désignation du fournisseur conservée telle quelle (description anglaise) ; la désignation peut ensuite être simplifiée en français
@@ -1663,6 +1738,12 @@ function applyAction(s: State, a: Action): State {
         ...c,
         loading: { date: a.date, status: 'proposed', proposedAt: nowStamp(), proposedBy: me },
         dateHistory: [...c.dateHistory, hist(me, `Date de chargement proposée au fournisseur : ${a.date}`)],
+      }));
+    case 'setLoadingDate':
+      return mapC(s, a.containerId, (c) => ({
+        ...c,
+        loading: { date: a.date, status: 'validated', proposedAt: nowStamp(), proposedBy: me, validatedAt: nowStamp() },
+        dateHistory: [...c.dateHistory, hist(me, c.loading?.date ? `Date de chargement modifiée : ${c.loading.date} → ${a.date}` : `Date de chargement fixée : ${a.date}`)],
       }));
     case 'answerLoadingDate':
       return mapC(s, a.containerId, (c) => {
@@ -2726,6 +2807,8 @@ function applyAction(s: State, a: Action): State {
           next.description = en || fr ? { ...(en ? { en } : {}), ...(fr ? { fr } : {}) } : undefined;
         }
         if (patch.supplierRef !== undefined) next.supplierRef = patch.supplierRef.trim() || undefined;
+        if (patch.oldRef !== undefined) next.oldRef = patch.oldRef.trim().toUpperCase() || undefined;
+        if (patch.ean !== undefined && !patch.ean) next.ean = '';
         // Champs du pack et du développement
         const { packType, designer, artworkDeadline } = patch;
         delete (next as Partial<ProductPatch>).packType;
@@ -2748,6 +2831,12 @@ function applyAction(s: State, a: Action): State {
         return next;
       });
       return { ...s, brands, settings: { ...s.settings, lists, ...(classTree ? { classTree } : {}), ...(leaves ? { classLeaves: leaves } : {}) }, products };
+    }
+    case 'setPriceGrid':
+      return mapP(s, a.productId, (p) => ({ ...p, priceGrid: { ...a.data, at: TODAY } }));
+    case 'importPriceGrids': {
+      const by = new Map(a.items.map((i) => [i.productId, i.data]));
+      return { ...s, products: s.products.map((p) => (by.has(p.id) ? { ...p, priceGrid: { ...p.priceGrid, ...by.get(p.id)!, source: a.source, at: TODAY } } : p)) };
     }
     case 'setProductCustoms':
       return mapP(s, a.productId, (p) => {
@@ -3228,6 +3317,8 @@ function describe(s: State, a: Action): { target?: string; text: string } | null
       return { target: ctn(a.containerId), text: 'Plan de chargement validé par le fournisseur' };
     case 'proposeLoadingDate':
       return { target: ctn(a.containerId), text: `Date de chargement proposée : ${a.date}` };
+    case 'setLoadingDate':
+      return { target: ctn(a.containerId), text: `Date de chargement fixée par JONAS : ${a.date}` };
     case 'answerLoadingDate': {
       const prev = s.containers.find((c) => c.id === a.containerId)?.loading?.date;
       return { target: ctn(a.containerId), text: prev && prev !== a.date ? `Date de chargement changée par le fournisseur : ${a.date}` : `Date de chargement validée : ${a.date}` };
@@ -3339,6 +3430,10 @@ function describe(s: State, a: Action): { target?: string; text: string } | null
         target: ref(a.productId),
         text: `Recherche IA : NC ${a.research.hs || '—'} · droits ${a.research.dutyFr} %${a.research.antidumping ? ` · antidumping ${a.research.antidumping} %` : ''}`,
       };
+    case 'setPriceGrid':
+      return { target: ref(a.productId), text: `Grille tarifaire modifiée${a.data.pvp ? ` · PVP ${a.data.pvp} € TTC` : ''}${a.data.pr ? ` · PR ${a.data.pr} €` : ''}` };
+    case 'importPriceGrids':
+      return { text: `Grilles tarifaires importées : ${a.items.length} produit(s) (${a.source})` };
     case 'setProductCustoms':
       return {
         target: ref(a.productId),
@@ -3707,6 +3802,7 @@ export const PATCH_LABELS: Record<keyof ProductPatch, string> = {
   ref: 'Réf. interne',
   ean: 'EAN',
   supplierRef: 'Réf. fournisseur',
+  oldRef: 'Ancienne réf.',
   name: 'Désignation',
   brandId: 'Marque',
   supplierId: 'Fournisseur',
@@ -3765,7 +3861,8 @@ export function productPatchErrors(s: State, items: { productId: string; patch: 
     const tag = patch.ref ?? p.ref;
     if (patch.ref !== undefined && !patch.ref.trim()) errs.push(`${tag} : réf. interne vide`);
     if (patch.name !== undefined && !patch.name.trim()) errs.push(`${tag} : désignation vide`);
-    if (patch.ean !== undefined && !(/^\d{13}$/.test(patch.ean) && eanCheck(patch.ean.slice(0, 12)) === patch.ean[12])) errs.push(`${tag} : EAN ${patch.ean} invalide (13 chiffres, clé de contrôle)`);
+    if (patch.ean !== undefined && patch.ean !== '' && !(/^\d{13}$/.test(patch.ean) && eanCheck(patch.ean.slice(0, 12)) === patch.ean[12]))
+      errs.push(`${tag} : EAN ${patch.ean} invalide (13 chiffres, clé de contrôle)`);
     if (patch.supplierId !== undefined && !s.suppliers.some((x) => x.id === patch.supplierId)) errs.push(`${tag} : fournisseur inconnu`);
     if (patch.brandId !== undefined && !brands.has(patch.brandId)) errs.push(`${tag} : marque inconnue`);
     if (patch.pcb !== undefined && !(Number.isInteger(patch.pcb) && patch.pcb > 0)) errs.push(`${tag} : PCB invalide`);

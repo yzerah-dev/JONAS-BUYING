@@ -20,7 +20,6 @@ async function proformaPdf(rows: [string, string, number, number][]) {
 }
 
 /** EAN-13 valide (chiffre de contrôle) */
-const eanOk = (e: string) => /^\d{13}$/.test(e) && [...e.slice(0, 12)].reduce((t, c, i) => t + Number(c) * (i % 2 ? 3 : 1), 0) % 10 === (10 - Number(e[12])) % 10;
 
 const state = (page: Page) =>
   page.evaluate(() => {
@@ -56,7 +55,7 @@ test.describe('Proforma déposée : lignes lues, produits reconnus ou créés', 
     await expect(dlg.locator('.np-line-wrap').nth(1)).toContainText('Nouveau produit');
     // La référence lue est celle du fournisseur ; JONAS attribue sa référence et son EAN
     await expect(dlg.getByLabel('Réf. fournisseur 2')).toHaveValue('CP-T999');
-    await expect(dlg.locator('.np-codes')).toContainText('Réf. et EAN JONAS : attribués par JONAS à la signature');
+    await expect(dlg.locator('.np-codes')).toContainText('Réf. JONAS et gencode : saisis par JONAS');
     await expect(dlg.getByLabel('Désignation 2')).toHaveValue('Tong enfant arc-en-ciel');
     // Incomplet tant que le colisage du nouveau produit manque
     await dlg.getByRole('button', { name: 'Envoyer à JONAS' }).click();
@@ -73,10 +72,9 @@ test.describe('Proforma déposée : lignes lues, produits reconnus ou créés', 
     const s = await state(page);
     const created = s.products.find((p) => p.supplierRef === 'CP-T999')!;
     expect(created).toMatchObject({ name: 'Tong enfant arc-en-ciel', supplierId: 'tide', pcb: 48 });
-    expect(created.ref).toMatch(/^[A-Z]+-[A-Z]*\d+$/);
-    expect(created.ref).not.toBe('CP-T999');
-    expect(eanOk(created.ean)).toBe(true);
-    expect(s.products.filter((p) => p.ean === created.ean)).toHaveLength(1);
+    // Rien n'est généré : réf. provisoire et gencode vide, saisis ensuite par JONAS sur la fiche
+    expect(created.ref).toMatch(/^PROV-/);
+    expect(created.ean).toBe('');
     expect(s.proformas.find((p) => p.id === 'PF-2026-TIDE-01')!.lines).toEqual([
       { productId: 'CP-T001', qty: 6000, price: 6.83 },
       { productId: created.id, qty: 3000, price: 2.1 },
@@ -224,7 +222,7 @@ test('proforma Excel .xls (en-tête sur deux lignes) : produits créés avec la 
   await expect(dlg.getByLabel('Réf. fournisseur 1')).toHaveValue('71726');
   await expect(dlg.getByLabel('Pcs/carton 1')).toHaveValue('1');
   await expect(dlg.getByLabel('m³/carton 1')).toHaveValue('0.10878');
-  await expect(dlg.locator('.np-codes').nth(0)).toContainText('attribués par JONAS à la signature');
+  await expect(dlg.locator('.np-codes').nth(0)).toContainText('saisis par JONAS');
   // Ligne 2 : sans réf. ni code-barres JONAS → attribués par JONAS
   await expect(dlg.getByLabel('Quantité 2')).toHaveValue('1000');
   await expect(dlg.getByLabel('Pcs/carton 2')).toHaveValue('2');
@@ -237,9 +235,9 @@ test('proforma Excel .xls (en-tête sur deux lignes) : produits créés avec la 
   const lug = s.products.find((p) => p.supplierRef === '71726')!;
   expect(lug).toMatchObject({ ref: 'LTM007', ean: '3701571431633', supplierId: 'ningbohome', pcb: 1 });
   const trolley = s.products.find((p) => p.supplierRef === '71727')!;
-  expect(trolley.ref).not.toBe('71727');
-  expect(eanOk(trolley.ean)).toBe(true);
-  expect(trolley.ean).not.toBe(lug.ean);
+  // Sans réf. ni code-barres JONAS sur la proforma : rien n'est généré (à saisir sur la fiche)
+  expect(trolley.ref).toMatch(/^PROV-/);
+  expect(trolley.ean).toBe('');
 
   // PA affiché dans la devise du fournisseur, tel que sur la proforma (jamais converti en euros)
   await loginAs(page, 'David');

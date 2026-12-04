@@ -36,6 +36,7 @@ import ProductInfoView from '../components/ProductInfoView';
 import { PackExistingToggle } from '../components/OrderLineEdit';
 import { AiResearchButton, AiResearchCard } from '../components/AiResearch';
 import { BrandLogo, ContainerStatusPill, PackPill, Pill, ProformaStatusPill, Progress, Tabs, ValidationCircuit, PA } from '../components/ui';
+import { PriceGridCard } from '../components/PriceGrid';
 import LabelAdviceCard from '../components/LabelAdviceCard';
 import MarketingCard from '../components/MarketingCard';
 import AssortmentCard from '../components/AssortmentCard';
@@ -157,6 +158,7 @@ export default function ProductDetail() {
         </div>
       </div>
 
+      <PriceGridCard key={`pg-${p.id}`} p={p} />
       <ProductDescription product={p} />
       <AiResearchCard p={p} />
 

@@ -14,8 +14,8 @@ test('infos du conteneur saisies sur la proforma, date de chargement, booking', 
   await box.getByLabel('Réf. conteneur fournisseur PLAN-042').fill('HZ-0148-A');
   await box.getByLabel('Réf. JONAS / client PLAN-042').fill('RAV-S50-01');
   await box.getByLabel('Client destinataire PLAN-042').fill('ravate');
-  await box.getByLabel('Port de chargement PLAN-042').fill('Ningbo');
-  await box.getByLabel('Port de destination PLAN-042').fill('Fos-sur-Mer');
+  await box.getByLabel('Port de chargement PLAN-042').selectOption('Ningbo');
+  await box.getByLabel('Port de destination PLAN-042').selectOption('Fos-sur-Mer');
   await box.getByRole('button', { name: 'Enregistrer' }).first().click();
   await expect(toast(page)).toContainText('mis à jour');
   await expect(page.locator('.ccard', { hasText: 'PLAN-042' })).toContainText('RAVATE · HZ-0148-A');
@@ -25,11 +25,12 @@ test('infos du conteneur saisies sur la proforma, date de chargement, booking', 
   await box.getByLabel('Transitaire PLAN-042').selectOption('Kuehne + Nagel');
   await expect(toast(page)).toContainText('Kuehne + Nagel');
 
-  // Date de chargement proposée au fournisseur ; booking bloqué tant qu'elle n'est pas validée
+  // Date de chargement modifiée par JONAS : enregistrée directement (pas de proposition au fournisseur)
   await box.getByLabel('Date de chargement PLAN-042').fill('2026-12-10');
-  await box.getByRole('button', { name: 'Proposer' }).click();
-  await expect(box).toContainText('proposée au fournisseur (10/12/2026)');
-  await expect(box.getByRole('button', { name: 'Demander le booking' })).toBeDisabled();
+  await box.getByRole('button', { name: 'Enregistrer la date' }).click();
+  await expect(toast(page)).toContainText('Date de chargement enregistrée : 10/12/2026');
+  await expect(box).toContainText('validée (10/12/2026)');
+  await expect(box.getByRole('button', { name: 'Demander le booking' })).toBeEnabled();
 
   // N° de conteneur, documents : présents dans le bloc
   await expect(box.getByLabel('N° de conteneur')).toBeVisible();
@@ -98,6 +99,6 @@ test('carte du conteneur : nom modifiable sur place, dates de chargement et d’
   await renamed.click();
   const box = page.getByRole('region', { name: 'Infos conteneur PLAN-042' });
   await box.getByLabel('Date de chargement PLAN-042').fill('2026-12-10');
-  await box.getByRole('button', { name: 'Proposer' }).click();
+  await box.getByRole('button', { name: 'Enregistrer la date' }).click();
   await expect(renamed.locator('.ccard-dates')).toContainText('10/12/2026');
 });

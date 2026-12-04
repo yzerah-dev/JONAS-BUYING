@@ -14,6 +14,8 @@ export interface EditLine {
   ean?: string;
   pcb?: string;
   cbm?: string;
+  /** Ancienne référence (TCI) du nouveau produit */
+  oldRef?: string;
   /** Marque du nouveau produit (sinon la marque par défaut de la commande) */
   brandId?: string;
   by?: 'ref' | 'ean' | 'nom' | 'new';
@@ -77,7 +79,8 @@ export function toImport(lines: EditLine[], catalog: Product[] = []): ImportLine
         newProduct: {
           supplierRef: l.ref?.trim().toUpperCase() || undefined,
           ref: l.jonasRef?.trim().toUpperCase() || undefined,
-          ean: l.ean || undefined,
+          ean: l.ean?.replace(/\D/g, '') || undefined,
+          ...(l.oldRef?.trim() ? { oldRef: l.oldRef.trim().toUpperCase() } : {}),
           name: l.name.trim(),
           pcb,
           cbmCarton: cbm,

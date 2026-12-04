@@ -1,6 +1,6 @@
 import { Plus, Trash2 } from 'lucide-react';
 import { ProductPic } from './ui';
-import { currentUser, jonasCodesFor, roundToCarton, useStore } from '../data/store';
+import { currentUser, manualCodes, roundToCarton, useStore } from '../data/store';
 import { isSupplier } from '../data/permissions';
 import { emptyLine, jonasRefClash, toNum, type EditLine } from '../lib/editLines';
 import { useT } from '../i18n';
@@ -31,10 +31,9 @@ export default function LinesEditor({
   // Produits JONAS d'un autre fournisseur reconnus par leur référence : proposés aussi
   const others = state.products.filter((p) => p.supplierId !== supplierId && lines.some((l) => l.productId === p.id));
   const options = [{ id: 'new', label: t('ex.newProduct') }, ...[...products, ...others].map((p) => ({ id: p.id, label: `${p.ref} · ${td(p.name)}`, keywords: `${p.ean} ${p.supplierRef ?? ''}` }))];
-  // Codes JONAS qui seront attribués aux nouveaux produits, dans l'ordre des lignes
-  const codes = jonasCodesFor(
+  // Codes saisis sur les lignes : réf. JONAS déjà prise ou gencode invalide signalés (rien n'est généré)
+  const codes = manualCodes(
     state,
-    supplierId,
     lines.filter((l) => l.productId === 'new').map((l) => ({ ref: l.jonasRef, ean: l.ean })),
   );
   const codeOf = (i: number) => codes[lines.slice(0, i).filter((l) => l.productId === 'new').length];
@@ -129,7 +128,39 @@ export default function LinesEditor({
           )}
           {l.productId === 'new' && (
             <div className={`np-new ${supplierSide ? '' : 'with-brand'}`}>
-              <div className="np-codes small">{supplierSide ? t('ex.jonasCodesLater') : t('ex.jonasCodes', { ref: codeOf(i)?.ref ?? '', ean: codeOf(i)?.ean ?? '' })}</div>
+              {supplierSide ? (
+                <div className="np-codes small">{t('ex.jonasCodesLater')}</div>
+              ) : (
+                <div className="np-codes np-codes-in">
+                  <label>
+                    <small>Ancienne réf.</small>
+                    <input aria-label={`Ancienne réf. ${i + 1}`} className="input" placeholder="—" value={l.oldRef ?? ''} onChange={(e) => set(i, { oldRef: e.target.value })} />
+                  </label>
+                  <label>
+                    <small>Réf. JONAS</small>
+                    <input
+                      aria-label={`Réf. JONAS ${i + 1}`}
+                      className={`input ${l.jonasRef?.trim() && !codeOf(i)?.ref ? 'bad' : ''}`}
+                      placeholder="À saisir"
+                      value={l.jonasRef ?? ''}
+                      onChange={(e) => set(i, { jonasRef: e.target.value })}
+                    />
+                    {l.jonasRef?.trim() && !codeOf(i)?.ref && <small className="red">Réf. déjà utilisée</small>}
+                  </label>
+                  <label>
+                    <small>Gencode TCI</small>
+                    <input
+                      aria-label={`Gencode TCI ${i + 1}`}
+                      className={`input ${l.ean?.trim() && !codeOf(i)?.ean ? 'bad' : ''}`}
+                      inputMode="numeric"
+                      placeholder="À saisir"
+                      value={l.ean ?? ''}
+                      onChange={(e) => set(i, { ean: e.target.value })}
+                    />
+                    {l.ean?.trim() && !codeOf(i)?.ean && <small className="red">Gencode invalide ou déjà utilisé</small>}
+                  </label>
+                </div>
+              )}
               <label>
                 <small>{t('ex.ref')}</small>
                 <input aria-label={`${t('ex.ref')} ${i + 1}`} className="input" placeholder="—" value={l.ref ?? ''} onChange={(e) => set(i, { ref: e.target.value })} />

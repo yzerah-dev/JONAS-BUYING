@@ -14,7 +14,7 @@ test('nouveau fournisseur depuis la page Fournisseurs', async ({ page }) => {
   await dlg.getByLabel('Raison sociale *').fill('Hanoi Bamboo Craft');
   await dlg.locator('#ns-country').selectOption('Vietnam');
   await dlg.getByLabel('Ville').fill('Hanoï');
-  await dlg.getByLabel('Port de départ').fill('Haiphong');
+  await dlg.getByLabel('Port de départ').selectOption('Haiphong');
   await dlg.getByLabel('Nom du contact 1').fill('Linh');
   await dlg.getByLabel('E-mail du contact 1').fill('linh@bamboo.example');
   await dlg.getByLabel('Devise').selectOption('USD');

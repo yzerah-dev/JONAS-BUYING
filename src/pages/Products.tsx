@@ -10,6 +10,7 @@ import { BrandLogo, ProductPic, Pill, ProductThumb, PA } from '../components/ui'
 import { num, weekLabel } from '../lib/format';
 import FilterChip from '../components/FilterChip';
 import PhotoImport from '../components/PhotoImport';
+import { PriceGridImport } from '../components/PriceGrid';
 import ProductSheetImport from '../components/ProductSheetImport';
 import { RfqDialog } from '../components/QuoteDialogs';
 
@@ -112,6 +113,7 @@ export default function Products() {
         {canOrder && <CartButton />}
         <span className="pr-tools">
           <ProductSheetImport products={state.products} />
+          <PriceGridImport products={state.products} />
           <PhotoImport products={state.products} />
         </span>
         <span className="pfx-seg" role="group" aria-label="Présentation">
