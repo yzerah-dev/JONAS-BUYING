@@ -155,3 +155,60 @@ export function development(s: State, today: ISODate) {
     ],
   };
 }
+
+/** Mois (AAAA-MM) d'une date ISO */
+const monthKey = (d: ISODate) => d.slice(0, 7);
+const addMonths = (key: string, n: number) => {
+  const [y, m] = key.split('-').map(Number);
+  const d = new Date(Date.UTC(y, m - 1 + n, 1));
+  return `${d.getUTCFullYear()}-${String(d.getUTCMonth() + 1).padStart(2, '0')}`;
+};
+export const MONTHS_FR = ['janvier', 'février', 'mars', 'avril', 'mai', 'juin', 'juillet', 'août', 'septembre', 'octobre', 'novembre', 'décembre'];
+export const monthLabel = (key: string) => `${MONTHS_FR[Number(key.slice(5, 7)) - 1]} ${key.slice(0, 4)}`;
+
+export interface MonthLoading {
+  key: string;
+  label: string;
+  /** Montant total attendu (devise choisie) */
+  total: number;
+  /** Déjà parti (en transit, arrivé) */
+  shipped: number;
+  /** Commandes confirmées, pas encore chargées */
+  confirmed: number;
+  /** Proformas pas encore signées */
+  toSign: number;
+  cbm: number;
+  proformas: { id: string; title?: string; supplier: string; amount: number; status: string; etd: ISODate }[];
+  current: boolean;
+  past: boolean;
+}
+
+/**
+ * Montant de chargement attendu par mois (mois de l'ETD de la proforma), dans la devise choisie :
+ * 3 mois passés, le mois en cours et 8 mois à venir (plus loin si des chargements y sont prévus).
+ * Équivalent calculé au taux des paramètres (1 unité de devise = x €).
+ */
+export function loadingsByMonth(s: State, today: ISODate, currency: 'USD' | 'EUR' | 'CNY'): { months: MonthLoading[]; currency: string } {
+  const fxTo = s.settings.fx[currency] ?? 1;
+  const now = monthKey(today);
+  const last = s.proformas.reduce((m, p) => (monthKey(p.etd) > m ? monthKey(p.etd) : m), addMonths(now, 8));
+  const keys: string[] = [];
+  for (let k = addMonths(now, -3); k <= last && keys.length < 24; k = addMonths(k, 1)) keys.push(k);
+  const months = new Map<string, MonthLoading>(
+    keys.map((k) => [k, { key: k, label: monthLabel(k), total: 0, shipped: 0, confirmed: 0, toSign: 0, cbm: 0, proformas: [], current: k === now, past: k < now }]),
+  );
+  for (const pf of s.proformas) {
+    const m = months.get(monthKey(pf.etd));
+    if (!m) continue;
+    const t = proformaTotals(s, pf);
+    const amount = t.amount / fxTo;
+    m.total += amount;
+    m.cbm += t.cbm;
+    if (pf.status === 'en_transit' || pf.status === 'arrive') m.shipped += amount;
+    else if (pf.status === 'a_signer') m.toSign += amount;
+    else m.confirmed += amount;
+    m.proformas.push({ id: pf.id, title: pf.title, supplier: byId(s.suppliers, pf.supplierId).shortName, amount, status: pf.status, etd: pf.etd });
+  }
+  for (const m of months.values()) m.proformas.sort((a, b) => b.amount - a.amount);
+  return { months: [...months.values()], currency };
+}

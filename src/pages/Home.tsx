@@ -21,6 +21,7 @@ import { PROFORMA_STATUSES } from '../data/types';
 import { Pill, ProductThumb, Seg, SupplierLogo } from '../components/ui';
 import { PROFORMA_COLOR } from '../components/ui-shared';
 import DirectionKpis from '../components/DirectionKpis';
+import MonthlyLoadings from '../components/cockpit/MonthlyLoadings';
 import { ContainerFill, Flip, HBars, Heatmap, MonthLine, Panel, RingPct } from '../components/cockpit/parts';
 import { development, logistics, purchases, suppliersView } from '../lib/cockpit';
 import { TODAY, dec, fdate, fshort, money, num, weekLabel } from '../lib/format';
@@ -343,6 +344,7 @@ function Purchases({ buy }: { buy: ReturnType<typeof purchases> }) {
   const byStatus = PROFORMA_STATUSES.map((s) => ({ s, n: state.proformas.filter((p) => p.status === s).length }));
   return (
     <>
+      <MonthlyLoadings />
       <div className="ck-grid buy">
         <Panel title="Achats par semaine de départ" sub="Montant des proformas par semaine d’ETD (équivalent euros au taux des paramètres) — à droite, les départs à venir">
           <MonthLine points={buy.weeks} format={(v) => money(Math.round(v), 'EUR')} axisFormat={(v) => (v ? eurShort(v) : '0')} />
