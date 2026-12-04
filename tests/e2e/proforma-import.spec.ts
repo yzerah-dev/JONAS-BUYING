@@ -110,10 +110,14 @@ test.describe('Proforma déposée : lignes lues, produits reconnus ou créés', 
     const s1 = await state(page);
     const created = s1.products.find((p) => p.supplierRef === 'WZ-NEW01')!;
     expect(created.ean).toBe(''); // attribué par JONAS à la signature
-    expect(s1.proformas.find((p) => p.id === 'PF-2026-0150')!.lines).toEqual([
-      { productId: ref.id, qty: 1200, price: 3.5 },
+    // Produit déjà commandé à un autre prix : prix de la commande gardé, prix du fournisseur à valider par JONAS
+    const pf1 = s1.proformas.find((p) => p.id === 'PF-2026-0150')!;
+    const ordered = s0.proformas.find((p) => p.id === 'PF-2026-0150')!.lines.find((l) => l.productId === ref.id)?.price;
+    expect(pf1.lines).toEqual([
+      { productId: ref.id, qty: 1200, price: ordered && ordered !== 3.5 ? ordered : 3.5 },
       { productId: created.id, qty: 800, price: 5.25 },
     ]);
+    if (ordered && ordered !== 3.5) expect(pf1.priceReview).toEqual([{ productId: ref.id, ordered, proposed: 3.5, version: 1 }]);
     // Une nouvelle proforma avec la même référence fournisseur reconnaît le produit
     await page.getByRole('button', { name: 'Nouvelle proforma' }).click();
     const dlg2 = page.getByRole('dialog');

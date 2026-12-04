@@ -1,6 +1,7 @@
 import { createContext, useContext } from 'react';
 import * as seed from './seed';
 import type {
+  StoredFile,
   Brand,
   ListKey,
   BookingProposal,
@@ -101,6 +102,7 @@ const withDefaults = (def: Company, saved?: Partial<Company>): Company => ({
   phone: saved?.phone || def.phone,
   email: saved?.email || def.email,
   website: saved?.website || def.website,
+  ...(saved?.cga ? { cga: saved.cga } : {}),
 });
 
 export const STORAGE_KEY = 'jonas-buying-state-v19';
@@ -210,6 +212,8 @@ export type Action =
   | { type: 'uploadProforma'; id: string; fileId: string; name: string; size: number; mime: string; reason?: string; lines?: ImportLine[] }
   | { type: 'refuseProformaVersion'; id: string; reason: string }
   | { type: 'askNewProforma'; id: string; reason: string }
+  /** Prix proposé par le fournisseur sur sa proforma : validé (appliqué à la commande et à la fiche) ou refusé (prix de la commande gardé) */
+  | { type: 'reviewPrice'; id: string; productIds: string[]; accept: boolean }
   | { type: 'setProformaStatus'; id: string; status: ProformaStatus }
   | { type: 'payDeposit'; id: string }
   | { type: 'payBalance'; id: string }
@@ -305,6 +309,8 @@ export type Action =
   | { type: 'setCapacity'; designer: string; capacity: number | null }
   | { type: 'setDefaultCapacity'; capacity: number }
   | { type: 'setCompany'; company: Company }
+  /** Conditions générales d'achat (PDF) jointes aux bons de commande ; null = retirées */
+  | { type: 'setCompanyCga'; file: Omit<StoredFile, 'at' | 'by'> | null }
   | { type: 'setDriveClientId'; clientId: string }
   | { type: 'setMailVia'; via: 'gmail' | 'resend' }
   | { type: 'setFx'; currency: 'USD' | 'CNY'; rate: number }
@@ -519,6 +525,7 @@ const ACTION_PERM: Partial<Record<Action['type'], Perm>> = {
   setDefaultCapacity: 'users.manage',
   setFx: 'finance.pay',
   setCompany: 'proforma.sign',
+  setCompanyCga: 'proforma.sign',
   setDriveClientId: 'users.manage',
   setMailVia: 'users.manage',
   setProformaCurrency: 'proforma.edit',
@@ -867,12 +874,25 @@ export function isAllowed(s: State, a: Action): boolean {
       if (a.lines && !importLinesOk(s, pf.supplierId, a.lines)) return false;
       return !signedVersion(pf) || !!a.reason?.trim();
     }
+    case 'reviewPrice': {
+      const pf = s.proformas.find((x) => x.id === a.id);
+      return (
+        !!pf &&
+        !isSupplier(u) &&
+        !isForwarder(u) &&
+        (can(u, 'proforma.edit') || can(u, 'proforma.sign')) &&
+        a.productIds.length > 0 &&
+        a.productIds.every((id) => pf.priceReview?.some((r) => r.productId === id))
+      );
+    }
     case 'signProforma':
     case 'refuseProformaVersion': {
       // JONAS signe la version déposée ; une modification est signée (ou refusée) par la Direction
       const pf = s.proformas.find((x) => x.id === a.id);
       if (!pf || !pendingVersion(pf) || !can(u, 'proforma.sign')) return false;
       if (a.type === 'refuseProformaVersion') return !!a.reason.trim();
+      // Prix du fournisseur différents de la commande : à valider ou refuser avant de signer
+      if (pf.priceReview?.length) return false;
       return !!a.etdWanted;
     }
     case 'askNewProforma': {
@@ -1923,6 +1943,18 @@ function applyAction(s: State, a: Action): State {
     case 'uploadProforma': {
       const pf0 = s.proformas.find((x) => x.id === a.id)!;
       const mat = a.lines ? materializeLines(s, pf0.supplierId, a.lines, pf0.etd, fxRate(s, pf0.currency ?? 'EUR'), pf0.currency ?? 'EUR', pf0.id) : null;
+      // Première version : prix différents de la commande JONAS → à valider par JONAS (la commande et la fiche gardent le prix commandé)
+      const review: NonNullable<Proforma['priceReview']> = [];
+      if (mat && !signedVersion(pf0)) {
+        const n0 = (pf0.versions ?? []).reduce((m, v) => Math.max(m, v.version), 0) + 1;
+        for (const l of mat.lines) {
+          const before = pf0.lines.find((x) => x.productId === l.productId);
+          if (before && before.price > 0 && Math.abs(before.price - l.price) > 0.0001) {
+            review.push({ productId: l.productId, ordered: before.price, proposed: l.price, version: n0 });
+            mat.prices.delete(l.productId);
+          }
+        }
+      }
       const next = mapPF(s, a.id, (pf) => {
         const versions = pf.versions ?? [];
         const signed = signedVersion(pf);
@@ -1950,12 +1982,47 @@ function applyAction(s: State, a: Action): State {
             ...(mat?.created.length ? [hist(me, `${mat.created.length} produit(s) créé(s) depuis la proforma : ${mat.created.map((p) => p.ref).join(', ')}`)] : []),
           ],
           // Première version : les lignes lues remplacent celles de la proforma ; une modification les applique à la signature
-          lines: mat && !signed ? mat.lines.filter((l) => !pf.cancelledLines?.some((c) => c.productId === l.productId)) : pf.lines,
+          lines:
+            mat && !signed
+              ? mat.lines
+                  .filter((l) => !pf.cancelledLines?.some((c) => c.productId === l.productId))
+                  .map((l) => {
+                    const r = review.find((x) => x.productId === l.productId);
+                    return r ? { ...l, price: r.ordered } : l;
+                  })
+              : pf.lines,
+          ...(mat && !signed ? { priceReview: review.length ? review : undefined } : {}),
         };
       });
       // Demande de modification : le PA de la fiche ne change qu'à la signature de la nouvelle version
       if (mat && signedVersion(pf0)) mat.prices.clear();
       return mat ? { ...next, products: withMaterialized(next.products, mat) } : next;
+    }
+    case 'reviewPrice': {
+      const pf0 = s.proformas.find((x) => x.id === a.id)!;
+      const cur = pf0.currency ?? 'EUR';
+      const items = pf0.priceReview!.filter((r) => a.productIds.includes(r.productId));
+      const refOf = (id: string) => s.products.find((p) => p.id === id)?.ref ?? id;
+      let next = s;
+      if (a.accept) {
+        const price = new Map(items.map((r) => [r.productId, r.proposed]));
+        next = {
+          ...s,
+          products: s.products.map((p) =>
+            price.has(p.id) ? { ...p, paSupplier: { price: price.get(p.id)!, currency: cur, from: pf0.id }, pa: Math.round(price.get(p.id)! * fxRate(s, cur) * 100) / 100 } : p,
+          ),
+        };
+      }
+      const txt = items.map((r) => `${refOf(r.productId)} ${r.ordered} → ${r.proposed} ${cur}`).join(', ');
+      return mapPF(next, a.id, (pf) => {
+        const left = pf.priceReview!.filter((r) => !a.productIds.includes(r.productId));
+        return {
+          ...pf,
+          lines: a.accept ? pf.lines.map((l) => (items.some((r) => r.productId === l.productId) ? { ...l, price: items.find((r) => r.productId === l.productId)!.proposed } : l)) : pf.lines,
+          priceReview: left.length ? left : undefined,
+          history: [...pf.history, hist(me, a.accept ? `Prix du fournisseur validé(s) : ${txt}` : `Prix du fournisseur refusé(s) (prix de la commande gardé) : ${txt}`)],
+        };
+      });
     }
     case 'signProforma': {
       const u = currentUser(s);
@@ -2510,7 +2577,12 @@ function applyAction(s: State, a: Action): State {
     case 'setFx':
       return { ...s, settings: { ...s.settings, fx: { ...s.settings.fx, [a.currency]: a.rate } } };
     case 'setCompany':
-      return { ...s, settings: { ...s.settings, company: a.company } };
+      // Les CGA se changent à part (setCompanyCga) : gardées
+      return { ...s, settings: { ...s.settings, company: { ...a.company, ...(s.settings.company.cga ? { cga: s.settings.company.cga } : {}) } } };
+    case 'setCompanyCga': {
+      const { cga: _old, ...company } = s.settings.company;
+      return { ...s, settings: { ...s.settings, company: a.file ? { ...company, cga: { ...a.file, at: nowStamp(), by: currentUser(s).name } } : company } };
+    }
     case 'setMailVia':
       return { ...s, settings: { ...s.settings, mailVia: a.via } };
     case 'setDriveClientId':
@@ -2968,6 +3040,8 @@ function describe(s: State, a: Action): { target?: string; text: string } | null
       return { target: a.id, text: 'Expédition partielle acceptée : reliquat créé' };
     case 'refuseSplit':
       return { target: a.id, text: a.reason ? `Expédition partielle refusée : ${a.reason}` : 'Demande d’expédition partielle annulée' };
+    case 'reviewPrice':
+      return { target: a.id, text: `${a.productIds.length} prix fournisseur ${a.accept ? 'validé(s)' : 'refusé(s)'}` };
     case 'askNewProforma':
       return { target: a.id, text: `Nouvelle proforma demandée au fournisseur : ${a.reason.trim()}` };
     case 'uploadProforma':
@@ -3165,6 +3239,8 @@ function describe(s: State, a: Action): { target?: string; text: string } | null
       return { text: a.via === 'gmail' ? 'E-mails fournisseurs envoyés par Gmail' : 'E-mails fournisseurs envoyés par Resend' };
     case 'setDriveClientId':
       return { text: a.clientId.trim() ? 'Google Drive connecté (identifiant client enregistré)' : 'Google Drive déconnecté' };
+    case 'setCompanyCga':
+      return { text: a.file ? `Conditions générales d’achat déposées : ${a.file.name}` : 'Conditions générales d’achat retirées' };
     case 'setCompany':
       return { text: `Tampon société : ${a.company.name} · TVA ${a.company.vat || '—'}` };
     case 'setProformaCurrency':

@@ -67,6 +67,7 @@ import { ProductPic, ContainerStatusPill, PackPill, Pill, ProductThumb, Proforma
 import { designerColor, toast } from '../components/ui-shared';
 import AssignDesigner from '../components/AssignDesigner';
 import PaymentsList from '../components/PaymentsList';
+import PriceReview from '../components/PriceReview';
 import OrderDocsButtons from '../components/OrderDocsButtons';
 import { BrandCell, DesignerCell, PackExistingToggle, PriceCell, QtyCell } from '../components/OrderLineEdit';
 import AddProformaLines from '../components/AddProformaLines';
@@ -333,31 +334,34 @@ function ProductsTab({ pf, state, mode }: { pf: Proforma; state: State; mode: 'g
   // Dupliquer un produit de la proforma (nouvelle réf., nouveau code-barres)
   const canDup = canEditProduct(currentUser(state));
   const bar = (
-    <div className="row wrap mb" style={{ gap: 8 }}>
-      <Seg
-        value={filter}
-        onChange={setFilter}
-        options={[
-          { id: 'all', label: `Tous (${all.length})` },
-          { id: 'missing', label: `Pack manquant (${all.filter(({ p }) => match('missing', p)).length})` },
-          { id: 'late', label: `En retard (${all.filter(({ p }) => match('late', p)).length})` },
-          { id: 'ok', label: `Pack OK (${all.filter(({ p }) => match('ok', p)).length})` },
-        ]}
-      />
-      <AddProformaLines pf={pf} />
-      <AskNewProformaButton pf={pf} />
-      {canAssign && rows.length > 0 && (
-        <label className="row small" style={{ gap: 6, marginLeft: 'auto', cursor: 'pointer' }}>
-          <input
-            type="checkbox"
-            checked={rows.every((r) => sel.has(r.p.id))}
-            onChange={(e) => setSel(e.target.checked ? new Set(rows.map((r) => r.p.id)) : new Set())}
-            aria-label="Tout sélectionner"
-          />{' '}
-          Tout sélectionner
-        </label>
-      )}
-    </div>
+    <>
+      <PriceReview pf={pf} />
+      <div className="row wrap mb" style={{ gap: 8 }}>
+        <Seg
+          value={filter}
+          onChange={setFilter}
+          options={[
+            { id: 'all', label: `Tous (${all.length})` },
+            { id: 'missing', label: `Pack manquant (${all.filter(({ p }) => match('missing', p)).length})` },
+            { id: 'late', label: `En retard (${all.filter(({ p }) => match('late', p)).length})` },
+            { id: 'ok', label: `Pack OK (${all.filter(({ p }) => match('ok', p)).length})` },
+          ]}
+        />
+        <AddProformaLines pf={pf} />
+        <AskNewProformaButton pf={pf} />
+        {canAssign && rows.length > 0 && (
+          <label className="row small" style={{ gap: 6, marginLeft: 'auto', cursor: 'pointer' }}>
+            <input
+              type="checkbox"
+              checked={rows.every((r) => sel.has(r.p.id))}
+              onChange={(e) => setSel(e.target.checked ? new Set(rows.map((r) => r.p.id)) : new Set())}
+              aria-label="Tout sélectionner"
+            />{' '}
+            Tout sélectionner
+          </label>
+        )}
+      </div>
+    </>
   );
   const bulk = sel.size > 0 && (
     <div className="pfp-bulk">
@@ -697,6 +701,12 @@ function SignButton({ pf }: { pf: Proforma }) {
       </button>
     );
   }
+  if (pf.priceReview?.length)
+    return (
+      <button className="btn locked" onClick={() => toast(`Validez ou refusez d’abord les ${pf.priceReview!.length} prix proposés par le fournisseur (onglet Produits)`)}>
+        <Lock size={16} /> Signer
+      </button>
+    );
   return (
     <>
       <button className="btn primary" onClick={() => setOpen(true)}>

@@ -89,6 +89,44 @@ test.describe('Commande JONAS en attente de proforma', () => {
     await expect(page.locator('.pv-row')).toContainText('PI-TIDE.pdf');
   });
 
+  test('proforma du fournisseur avec un autre prix : JONAS valide le prix avant de signer', async ({ page }) => {
+    const dlg = await openOrder(page, 'tide');
+    await dlg.getByRole('button', { name: 'Importer un Excel' }).click();
+    await dlg.getByLabel('Importer un Excel').setInputFiles({
+      name: 'commande-tide.xlsx',
+      mimeType: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+      buffer: excel([['CP-T001', 'Tong femme paillettes', '', 4008, 6.5, 24]]),
+    });
+    await expect(toast(page)).toContainText('1 article(s) importé(s)');
+    await expect(dlg.locator('.np-line-wrap').nth(0)).toContainText('Reconnu (réf.)');
+    await dlg.getByRole('button', { name: 'Passer la commande' }).click();
+    await expect(toast(page)).toContainText('Commande PF-2026-0154 passée');
+    const pa0 = (await state(page)).products.find((p) => p.id === 'CP-T001')!.pa;
+
+    await loginAs(page, 'Tide');
+    await go(page, 'portail/proformas?pf=PF-2026-0154');
+    await page.getByLabel('Déposer la proforma').setInputFiles({ name: 'PI-TIDE.pdf', mimeType: 'application/pdf', buffer: await bcPdf([['CP-T001', 'Tong femme paillettes', 4008, 7]]) });
+    await page.getByRole('dialog').getByRole('button', { name: 'Déposer avec ces lignes' }).click();
+    await expect(toast(page)).toContainText('Proforma v1 déposée');
+    // Rien d'appliqué : la commande et la fiche gardent le prix commandé
+    let st = await state(page);
+    expect(st.proformas.find((p) => p.id === 'PF-2026-0154')!.lines[0].price).toBe(6.5);
+    expect(st.products.find((p) => p.id === 'CP-T001')!.pa).toBe(pa0);
+
+    await loginAs(page, 'Rudy Zerah');
+    await go(page, 'proformas/PF-2026-0154');
+    const panel = page.getByRole('region', { name: 'Prix proposés par le fournisseur' });
+    await expect(panel).toContainText('+7.7 %');
+    await page.locator('.page-head').getByRole('button', { name: 'Signer' }).click();
+    await expect(toast(page)).toContainText('Validez ou refusez d’abord');
+    await panel.getByRole('button', { name: 'Valider le prix CP-T001' }).click();
+    await expect(toast(page)).toContainText('1 prix validé(s)');
+    await expect(panel).toHaveCount(0);
+    st = await state(page);
+    expect(st.proformas.find((p) => p.id === 'PF-2026-0154')!.lines[0].price).toBe(7);
+    expect(st.products.find((p) => p.id === 'CP-T001')!.paSupplier?.price).toBe(7);
+  });
+
   test('bon de commande TCI (PDF) importé', async ({ page }) => {
     const dlg = await openOrder(page, 'northbay');
     await dlg.getByRole('button', { name: 'Bon de commande TCI (PDF)' }).click();

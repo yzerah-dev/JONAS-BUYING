@@ -324,6 +324,8 @@ export interface Proforma {
   /** Copies des virements (acompte, solde) déposées par JONAS : visibles et téléchargeables par le fournisseur */
   depositProof?: StoredFile;
   balanceProof?: StoredFile;
+  /** Prix de la proforma du fournisseur différents de ceux de la commande JONAS : à valider (ou refuser) par JONAS */
+  priceReview?: { productId: string; ordered: number; proposed: number; version: number }[];
   /** Règlements enregistrés (plusieurs virements possibles pour l'acompte comme pour le solde), dans la devise de la proforma */
   payments?: ProformaPayment[];
   /** Proforma annulée : gardée (onglet « Annulées »), sortie de toutes les listes, rétablissable */
@@ -750,6 +752,8 @@ export interface Company {
   phone?: string;
   email?: string;
   website?: string;
+  /** Conditions générales d'achat (PDF) : ajoutées à la fin de chaque bon de commande */
+  cga?: StoredFile;
 }
 
 /** Entrée du journal d'activité */

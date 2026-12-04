@@ -4,7 +4,8 @@ import { DriveSettingsCard } from '../components/DriveDocs';
 import { LandedSettingsCard } from '../components/LandedCost';
 import { useState } from 'react';
 import { CompanyStamp } from '../components/ProformaVersions';
-import { Check, Lock, RotateCcw, Users } from 'lucide-react';
+import { Check, Download, Lock, RotateCcw, Upload, Users } from 'lucide-react';
+import { getBlob, newFileId, putBlob, saveBlob } from '../lib/files';
 import { useAuth, useStore } from '../data/store';
 import { MODULE_LABELS, PERM_LABELS, ROLE_DEFS, ROLES, type Module, type Perm } from '../data/permissions';
 import { VALIDATION_LABELS, VALIDATION_STEPS, type Role, type ValidationStep } from '../data/types';
@@ -305,9 +306,10 @@ function CompanyCard() {
   const edit = auth.can('proforma.sign');
   const saved = state.settings.company;
   const [c, setC] = useState(saved);
-  const dirty = JSON.stringify(c) !== JSON.stringify(saved);
-  const set = (k: keyof typeof c, v: string) => setC({ ...c, [k]: v });
-  const fields: { k: keyof typeof c; label: string; ph: string }[] = [
+  const dirty = JSON.stringify({ ...c, cga: undefined }) !== JSON.stringify({ ...saved, cga: undefined });
+  type Field = Exclude<keyof typeof c, 'cga'>;
+  const set = (k: Field, v: string) => setC({ ...c, [k]: v });
+  const fields: { k: Field; label: string; ph: string }[] = [
     { k: 'name', label: 'Raison sociale', ph: 'JONAS INTERNATIONAL' },
     { k: 'address', label: 'Adresse', ph: 'N° et rue' },
     { k: 'city', label: 'Code postal et ville', ph: '75000 Paris' },
@@ -362,6 +364,65 @@ function CompanyCard() {
           </button>
         </div>
       )}
+      <CgaBox edit={edit} />
+    </div>
+  );
+}
+
+/** Conditions générales d'achat (PDF) : ajoutées à la fin de chaque bon de commande (téléchargé ou envoyé) */
+function CgaBox({ edit }: { edit: boolean }) {
+  const { state, dispatch } = useStore();
+  const cga = state.settings.company.cga;
+  const [busy, setBusy] = useState(false);
+  const pick = async (f: File | undefined) => {
+    if (!f) return;
+    if (!/pdf/i.test(f.type) && !/\.pdf$/i.test(f.name)) return toast('Déposez vos CGA au format PDF');
+    setBusy(true);
+    try {
+      const fileId = newFileId('internal', 'cga', 0);
+      await putBlob(fileId, f);
+      dispatch({ type: 'setCompanyCga', file: { fileId, name: f.name, size: f.size, type: 'application/pdf' } });
+      toast(`CGA enregistrées : ${f.name} · jointes à chaque bon de commande`);
+    } catch {
+      toast('Envoi impossible : réessayez.');
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <div className="cga-box mt">
+      <div className="bold">Conditions générales d’achat (CGA)</div>
+      <p className="small muted" style={{ margin: '4px 0 8px' }}>
+        Votre PDF de CGA est ajouté à la fin de chaque bon de commande (téléchargé ou envoyé au fournisseur).
+      </p>
+      <div className="row wrap" style={{ gap: 8 }}>
+        {cga ? (
+          <button
+            type="button"
+            className="btn sm"
+            onClick={async () => {
+              const b = await getBlob(cga.fileId);
+              if (b) await saveBlob(b, cga.name);
+              else toast('Fichier introuvable');
+            }}
+          >
+            <Download size={13} /> {cga.name}
+          </button>
+        ) : (
+          <span className="small orange">Aucune CGA déposée</span>
+        )}
+        {edit && (
+          <label className={`btn sm ${cga ? '' : 'primary'}`} style={{ cursor: 'pointer' }} aria-disabled={busy}>
+            <Upload size={13} /> {cga ? 'Remplacer' : 'Déposer mes CGA (PDF)'}
+            <input type="file" hidden accept=".pdf,application/pdf" aria-label="Déposer les CGA" onChange={(e) => (pick(e.target.files?.[0]), (e.target.value = ''))} />
+          </label>
+        )}
+        {edit && cga && (
+          <button type="button" className="btn sm ghost" onClick={() => dispatch({ type: 'setCompanyCga', file: null })}>
+            Retirer
+          </button>
+        )}
+      </div>
     </div>
   );
 }

@@ -319,7 +319,23 @@ export async function purchaseOrderPdf(pf: Proforma, ctx: PdfContext): Promise<B
   );
   const signed = [...(pf.versions ?? [])].reverse().find((v) => v.signature)?.signature;
   const out = await purchaseOrderDoc(pf, ctx, { photos, signedBy: signed?.by, signedAt: signed?.date, balanceDays: pf.balanceDays ?? ctx.supplier.terms?.balanceDays });
-  return new Blob([out as BlobPart], { type: 'application/pdf' });
+  return new Blob([(await withCga(out, ctx.company)) as BlobPart], { type: 'application/pdf' });
+}
+
+/** Ajoute les conditions générales d'achat (PDF déposé dans Paramètres › Société) à la fin du document */
+async function withCga(doc: Uint8Array, company: Company): Promise<Uint8Array> {
+  if (!company.cga) return doc;
+  try {
+    const blob = await getBlob(company.cga.fileId);
+    if (!blob) return doc;
+    const out = await PDFDocument.load(doc);
+    const cga = await PDFDocument.load(new Uint8Array(await blob.arrayBuffer()), { ignoreEncryption: true });
+    for (const p of await out.copyPages(cga, cga.getPageIndices())) out.addPage(p);
+    return await out.save();
+  } catch {
+    // CGA illisibles (ou non accessibles, ex. portail fournisseur) : bon de commande seul
+    return doc;
+  }
 }
 
 /** Conditions d'achat JONAS pour une proforma : société, fournisseur, devise, acompte, solde, livraison */

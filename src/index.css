@@ -3118,3 +3118,5 @@ span.ct-pick { cursor: default; }
 .pays { margin-top: 6px; display: grid; gap: 4px; }
 .pays-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; font-size: 12.5px; }
 .pays-add .input { max-width: 170px; }
+.prv { border-left: 4px solid var(--orange, #e8890c); }
+.cga-box { border-top: 1px solid var(--line, #e5e7eb); padding-top: 12px; }

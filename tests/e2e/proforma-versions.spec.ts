@@ -179,6 +179,14 @@ test('proforma en Excel : lignes lues, puis signée et tamponnée en PDF', async
 
   await loginAs(page, 'Rudy Zerah');
   await go(page, 'proformas/PF-2026-0150');
+  // Prix de la proforma différents de la commande : validés avant la signature
+  const prv = page.getByRole('region', { name: 'Prix proposés par le fournisseur' });
+  await expect(prv).toBeVisible();
+  await prv
+    .getByRole('button', { name: /Tout valider|Valider le prix/ })
+    .first()
+    .click();
+  await expect(prv).toHaveCount(0);
   await page.locator('.page-head').getByRole('button', { name: 'Signer' }).click();
   await page.locator('#sg-etd').fill('2026-12-16');
   await page.getByRole('button', { name: 'Signer et tamponner' }).click();
