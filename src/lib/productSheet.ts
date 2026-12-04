@@ -35,6 +35,7 @@ const COLS = [
   { key: 'rayon', label: 'Rayon', aliases: ['rayon'] },
   { key: 'famille', label: 'Famille', aliases: ['famille', 'family'] },
   { key: 'sousFamille', label: 'Sous-famille', aliases: ['sous-famille', 'sous famille', 'sousfamille', 'sub-family', 'subfamily'] },
+  { key: 'sousSousFamille', label: 'Sous-sous-famille', aliases: ['sous-sous-famille', 'sous sous famille', 'soussousfamille', 'sub-sub-family'] },
   { key: 'collection', label: 'Collection', aliases: ['collection'] },
   { key: 'saison', label: 'Saison', aliases: ['saison', 'season', 'evenement', 'événement'] },
   { key: 'gamme', label: 'Gamme', aliases: ['gamme', 'segment', 'range'] },
@@ -80,6 +81,7 @@ export async function exportProducts(products: Product[], s: State, pa: (id: str
       rayon: p.rayon,
       famille: p.famille ?? '',
       sousFamille: p.sousFamille ?? '',
+      sousSousFamille: p.sousSousFamille ?? '',
       collection: p.collection,
       saison: p.saison ?? '',
       gamme: p.gamme ?? '',
@@ -167,7 +169,7 @@ export async function readProductSheet(file: Blob, s: State, pa: (id: string) =>
     }
     const patch: ProductPatch = {};
     const text = (
-      k: 'supplierRef' | 'name' | 'univers' | 'rayon' | 'famille' | 'sousFamille' | 'collection' | 'saison' | 'gamme' | 'gender' | 'material' | 'sizes',
+      k: 'supplierRef' | 'name' | 'univers' | 'rayon' | 'famille' | 'sousFamille' | 'sousSousFamille' | 'collection' | 'saison' | 'gamme' | 'gender' | 'material' | 'sizes',
       cur: string | undefined,
       upper = false,
     ) => {
@@ -182,6 +184,7 @@ export async function readProductSheet(file: Blob, s: State, pa: (id: string) =>
     text('rayon', p.rayon);
     text('famille', p.famille);
     text('sousFamille', p.sousFamille);
+    text('sousSousFamille', p.sousSousFamille);
     text('collection', p.collection);
     text('saison', p.saison);
     text('gamme', p.gamme);

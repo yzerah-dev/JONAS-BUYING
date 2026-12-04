@@ -58,8 +58,12 @@ export function AiResearchCard({ p }: { p: Product }) {
   const r = p.aiResearch;
   if (!r) return null;
   const cl = r.classification;
-  const same = !!cl && cl.rayon === p.rayon && cl.famille === (p.famille ?? '') && cl.sousFamille === (p.sousFamille ?? '');
-  const apply = cl && { type: 'updateProducts' as const, items: [{ productId: p.id, patch: { rayon: cl.rayon, famille: cl.famille, sousFamille: cl.sousFamille } }], source: 'fiche' as const };
+  const same = !!cl && cl.rayon === p.rayon && cl.famille === (p.famille ?? '') && cl.sousFamille === (p.sousFamille ?? '') && (cl.sousSousFamille ?? '') === (p.sousSousFamille ?? '');
+  const apply = cl && {
+    type: 'updateProducts' as const,
+    items: [{ productId: p.id, patch: { rayon: cl.rayon, famille: cl.famille, sousFamille: cl.sousFamille, sousSousFamille: cl.sousSousFamille ?? '' } }],
+    source: 'fiche' as const,
+  };
   const list = (title: string, items: string[]) =>
     items.length > 0 && (
       <>
@@ -106,7 +110,7 @@ export function AiResearchCard({ p }: { p: Product }) {
         <small>Classement proposé</small>
         {cl ? (
           <>
-            <b>{[cl.rayon, cl.famille, cl.sousFamille].filter(Boolean).join(' › ')}</b>
+            <b>{[cl.rayon, cl.famille, cl.sousFamille, cl.sousSousFamille].filter(Boolean).join(' › ')}</b>
             {same ? (
               <span className="xs green">déjà appliqué</span>
             ) : (
@@ -117,7 +121,7 @@ export function AiResearchCard({ p }: { p: Product }) {
                   className="btn sm primary"
                   onClick={() => {
                     dispatch(apply);
-                    toast(`${p.ref} classé : ${[cl.rayon, cl.famille, cl.sousFamille].filter(Boolean).join(' › ')}`);
+                    toast(`${p.ref} classé : ${[cl.rayon, cl.famille, cl.sousFamille, cl.sousSousFamille].filter(Boolean).join(' › ')}`);
                   }}
                 >
                   Appliquer ce classement

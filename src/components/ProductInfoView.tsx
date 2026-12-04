@@ -1,7 +1,7 @@
 import { useState, type ReactNode } from 'react';
 import { CONTAINER_CAPACITY } from '../data/types';
 import { Boxes, FlaskConical, IdCard, Tags } from 'lucide-react';
-import { brandOf, canEditProduct, currentUser, familleOptions, listValues, sousFamilleOptions, productPatchErrors, purchasePrice, useStore } from '../data/store';
+import { brandOf, canEditProduct, currentUser, familleOptions, listValues, sousFamilleOptions, sousSousFamilleOptions, productPatchErrors, purchasePrice, useStore } from '../data/store';
 import { DEV_STAGES, type Brand, type Currency, type Product, type ProductPatch } from '../data/types';
 import { dec, fdate, money, num } from '../lib/format';
 import { brandFor } from '../lib/productSheet';
@@ -179,8 +179,10 @@ export default function ProductInfoView({ product: p }: { product: Product }) {
   };
   const text = (k: 'name' | 'ref' | 'ean' | 'supplierRef' | 'nextAction' | 'devDeadline' | 'artworkDeadline', label: string) => (v: string) =>
     save(label, { [k]: k === 'ref' || k === 'supplierRef' ? v.toUpperCase() : k === 'ean' ? v.replace(/\s/g, '') : v });
-  const list = (k: 'univers' | 'rayon' | 'famille' | 'sousFamille' | 'collection' | 'saison' | 'gamme' | 'gender' | 'material' | 'sizes' | 'packType' | 'designer', label: string) => (v: string) =>
-    save(label, { [k]: v });
+  const list =
+    (k: 'univers' | 'rayon' | 'famille' | 'sousFamille' | 'sousSousFamille' | 'collection' | 'saison' | 'gamme' | 'gender' | 'material' | 'sizes' | 'packType' | 'designer', label: string) =>
+    (v: string) =>
+      save(label, { [k]: v });
   const number = (k: 'pcb' | 'weight' | 'cbmCarton' | 'targetQty', label: string) => (v: string) => {
     const n = toNum(v);
     if (!Number.isFinite(n)) {
@@ -251,6 +253,7 @@ export default function ProductInfoView({ product: p }: { product: Product }) {
               ['rayon', 'Rayon', p.rayon],
               ['famille', 'Famille', p.famille ?? ''],
               ['sousFamille', 'Sous-famille', p.sousFamille ?? ''],
+              ['sousSousFamille', 'Sous-sous-famille', p.sousSousFamille ?? ''],
               ['collection', 'Collection', p.collection],
               ['saison', 'Saison', p.saison ?? ''],
               ['gamme', 'Gamme', p.gamme ?? ''],
@@ -260,24 +263,47 @@ export default function ProductInfoView({ product: p }: { product: Product }) {
             ] as const
           ).map(([k, label, v]) => {
             // Nouveaux champs de classification : facultatifs (comptés « à compléter » seulement s'ils sont vides partout)
-            const optional = k === 'sizes' || k === 'univers' || k === 'famille' || k === 'sousFamille' || k === 'saison' || k === 'gamme';
+            const optional = k === 'sizes' || k === 'univers' || k === 'famille' || k === 'sousFamille' || k === 'sousSousFamille' || k === 'saison' || k === 'gamme';
             return ro ? (
               <Field key={k} label={label} value={v} big optional={optional} />
             ) : (
               <Edit
-                key={k === 'famille' ? `${k}-${p.rayon}` : k === 'sousFamille' ? `${k}-${p.rayon}-${p.famille ?? ''}` : k}
+                key={
+                  k === 'famille'
+                    ? `${k}-${p.rayon}`
+                    : k === 'sousFamille'
+                      ? `${k}-${p.rayon}-${p.famille ?? ''}`
+                      : k === 'sousSousFamille'
+                        ? `${k}-${p.rayon}-${p.famille ?? ''}-${p.sousFamille ?? ''}`
+                        : k
+                }
                 id={`pi-${k}`}
                 label={label}
                 kind="list"
                 value={v}
                 // Famille : celles du rayon ; sous-famille : celles de la famille
-                options={k === 'famille' ? familleOptions(state, p.rayon) : k === 'sousFamille' ? sousFamilleOptions(state, p.rayon, p.famille ?? '') : listValues(state, k)}
+                options={
+                  k === 'famille'
+                    ? familleOptions(state, p.rayon)
+                    : k === 'sousFamille'
+                      ? sousFamilleOptions(state, p.rayon, p.famille ?? '')
+                      : k === 'sousSousFamille'
+                        ? sousSousFamilleOptions(state, p.rayon, p.famille ?? '', p.sousFamille ?? '')
+                        : listValues(state, k)
+                }
                 onSave={
                   k === 'rayon'
-                    ? (val: string) => (familleOptions(state, val).includes(p.famille ?? '') ? save(label, { rayon: val }) : save(label, { rayon: val, famille: '', sousFamille: '' }))
+                    ? (val: string) =>
+                        familleOptions(state, val).includes(p.famille ?? '') ? save(label, { rayon: val }) : save(label, { rayon: val, famille: '', sousFamille: '', sousSousFamille: '' })
                     : k === 'famille'
-                      ? (val: string) => (sousFamilleOptions(state, p.rayon, val).includes(p.sousFamille ?? '') ? save(label, { famille: val }) : save(label, { famille: val, sousFamille: '' }))
-                      : list(k, label)
+                      ? (val: string) =>
+                          sousFamilleOptions(state, p.rayon, val).includes(p.sousFamille ?? '') ? save(label, { famille: val }) : save(label, { famille: val, sousFamille: '', sousSousFamille: '' })
+                      : k === 'sousFamille'
+                        ? (val: string) =>
+                            sousSousFamilleOptions(state, p.rayon, p.famille ?? '', val).includes(p.sousSousFamille ?? '')
+                              ? save(label, { sousFamille: val })
+                              : save(label, { sousFamille: val, sousSousFamille: '' })
+                        : list(k, label)
                 }
                 big
                 optional={optional}

@@ -19,6 +19,7 @@ const NO_FILTER = {
   rayon: 'all',
   famille: 'all',
   sousFamille: 'all',
+  sousSousFamille: 'all',
   saison: 'all',
   gamme: 'all',
   supplier: 'all',
@@ -37,8 +38,19 @@ export default function Products() {
   const [limit, setLimit] = useState(60);
   const [f, setF] = useState(NO_FILTER);
   const [sortBy, setSortBy] = useState<'ref' | 'pack'>('ref');
-  // Rayon › Famille › Sous-famille : changer un niveau remet les niveaux en dessous à « tous »
-  const pickF = (k: keyof typeof f) => (v: string) => setF({ ...f, [k]: v, ...(k === 'rayon' ? { famille: 'all', sousFamille: 'all' } : k === 'famille' ? { sousFamille: 'all' } : {}) });
+  // Rayon › Famille › Sous-famille › Sous-sous-famille : changer un niveau remet les niveaux en dessous à « tous »
+  const pickF = (k: keyof typeof f) => (v: string) =>
+    setF({
+      ...f,
+      [k]: v,
+      ...(k === 'rayon'
+        ? { famille: 'all', sousFamille: 'all', sousSousFamille: 'all' }
+        : k === 'famille'
+          ? { sousFamille: 'all', sousSousFamille: 'all' }
+          : k === 'sousFamille'
+            ? { sousSousFamille: 'all' }
+            : {}),
+    });
   // Sélection de produits pour une demande de prix groupée
   const canAsk = canQuote(currentUser(state));
   const [selected, setSelected] = useState<Set<string>>(new Set());
@@ -68,6 +80,7 @@ export default function Products() {
       .filter(({ p }) => f.rayon === 'all' || p.rayon === f.rayon)
       .filter(({ p }) => f.famille === 'all' || (p.famille ?? '') === f.famille)
       .filter(({ p }) => f.sousFamille === 'all' || (p.sousFamille ?? '') === f.sousFamille)
+      .filter(({ p }) => f.sousSousFamille === 'all' || (p.sousSousFamille ?? '') === f.sousSousFamille)
       .filter(({ p }) => f.saison === 'all' || (p.saison ?? '') === f.saison)
       .filter(({ p }) => f.gamme === 'all' || (p.gamme ?? '') === f.gamme)
       .filter(({ p }) => f.supplier === 'all' || p.supplierId === f.supplier)
@@ -163,6 +176,22 @@ export default function Products() {
                 options={values(
                   (p) => p.sousFamille,
                   (p) => (f.rayon === 'all' || p.rayon === f.rayon) && (p.famille ?? '') === f.famille,
+                )}
+              />
+            )}
+          {f.sousFamille !== 'all' &&
+            values(
+              (p) => p.sousSousFamille,
+              (p) => p.famille === f.famille && p.sousFamille === f.sousFamille,
+            ).length > 0 && (
+              <FilterChip
+                label="Sous-sous-famille"
+                allLabel="Toutes"
+                value={f.sousSousFamille}
+                onChange={pickF('sousSousFamille')}
+                options={values(
+                  (p) => p.sousSousFamille,
+                  (p) => (f.rayon === 'all' || p.rayon === f.rayon) && (p.famille ?? '') === f.famille && (p.sousFamille ?? '') === f.sousFamille,
                 )}
               />
             )}

@@ -1,6 +1,6 @@
 // « Recherche IA » d'un produit (douane et normes) par Claude, d'après sa photo et sa fiche.
 // Plateforme : fonction serveur /api/recherche-ia. Démo (claude.ai) : Claude de la page, d'après la fiche (sans photo).
-import { brandOf, byId, familleOptions, listValues, sousFamilleOptions, type State } from '../data/store';
+import { brandOf, byId, familleOptions, listValues, sousFamilleOptions, sousSousFamilleOptions, type State } from '../data/store';
 import type { AiResearch, Product } from '../data/types';
 import { remoteEnabled } from '../data/remote';
 import { smallPhoto } from './aiPhoto';
@@ -23,25 +23,33 @@ function sheet(s: State, p: Product) {
   };
 }
 
-/** Classements possibles « Rayon > Famille > Sous-famille » (arborescence des Paramètres + valeurs déjà utilisées) */
+/** Plafond de chemins envoyés à Claude (l'arborescence JONAS en 4 niveaux en compte environ 850) */
+export const MAX_CLASSES = 1500;
+/** Classements possibles « Rayon > Famille > Sous-famille > Sous-sous-famille » (arborescence des Paramètres d'abord, puis valeurs déjà utilisées) */
 export function classPaths(s: State): string[] {
   const out: string[] = [];
-  for (const r of [...new Set([...listValues(s, 'rayon'), ...Object.keys(s.settings.classTree ?? {})])].filter(Boolean))
+  for (const r of [...new Set([...Object.keys(s.settings.classTree ?? {}), ...listValues(s, 'rayon')])].filter(Boolean))
     for (const f of familleOptions(s, r).filter(Boolean)) {
       const sf = sousFamilleOptions(s, r, f).filter(Boolean);
       if (!sf.length) out.push(`${r} > ${f}`);
-      for (const x of sf) out.push(`${r} > ${f} > ${x}`);
+      for (const x of sf) {
+        const leaves = sousSousFamilleOptions(s, r, f, x).filter(Boolean);
+        if (!leaves.length) out.push(`${r} > ${f} > ${x}`);
+        for (const l of leaves) out.push(`${r} > ${f} > ${x} > ${l}`);
+      }
     }
-  return out.slice(0, 600);
+  return out.slice(0, MAX_CLASSES);
 }
 /** Classement proposé gardé seulement s'il existe dans l'arborescence */
 export function validClass(s: State, c: unknown): AiResearch['classification'] {
-  const o = c as { rayon?: unknown; famille?: unknown; sousFamille?: unknown } | null;
+  const o = c as { rayon?: unknown; famille?: unknown; sousFamille?: unknown; sousSousFamille?: unknown } | null;
   const r = String(o?.rayon ?? '').trim();
   const f = String(o?.famille ?? '').trim();
   const sf = String(o?.sousFamille ?? '').trim();
+  const l = String(o?.sousSousFamille ?? '').trim();
   if (!r || !f || !familleOptions(s, r).includes(f)) return undefined;
-  return { rayon: r, famille: f, sousFamille: sf && sousFamilleOptions(s, r, f).includes(sf) ? sf : '' };
+  const okSf = sf && sousFamilleOptions(s, r, f).includes(sf) ? sf : '';
+  return { rayon: r, famille: f, sousFamille: okSf, sousSousFamille: okSf && l && sousSousFamilleOptions(s, r, f, okSf).includes(l) ? l : '' };
 }
 
 /** Réponse de Claude remise en forme (nombres, listes) ; null si inexploitable */
@@ -85,7 +93,7 @@ export async function aiResearch(s: State, p: Product): Promise<{ body: Body; wi
     try {
       const v = await sample.json(
         `Tu es expert en douane (nomenclature combinée UE) et en conformité des produits non alimentaires importés de Chine en France (importateur : JONAS INTERNATIONAL). Fais la recherche pour ce produit d'après sa fiche (pas de photo ici : le signaler dans "dutyNote").
-Renvoie UNIQUEMENT un JSON : {"designationFr": "…", "designationEn": "…", "material": "…", "hs": "8 chiffres", "hsLabel": "…", "dutyFr": 0, "antidumping": 0, "dutyNote": "…", "norms": [{"name": "…", "why": "…"}], "markings": ["…"], "documents": ["…"], "warnings": ["…"], "classification": {"rayon": "…", "famille": "…", "sousFamille": "…"}}. En français.
+Renvoie UNIQUEMENT un JSON : {"designationFr": "…", "designationEn": "…", "material": "…", "hs": "8 chiffres", "hsLabel": "…", "dutyFr": 0, "antidumping": 0, "dutyNote": "…", "norms": [{"name": "…", "why": "…"}], "markings": ["…"], "documents": ["…"], "warnings": ["…"], "classification": {"rayon": "…", "famille": "…", "sousFamille": "…", "sousSousFamille": "…"}}. En français.
 "classification" : choisie UNIQUEMENT dans cette liste (libellés exacts, vide si rien ne convient) :
 ${classPaths(s).join('\n') || '(aucun)'}
 Fiche : ${JSON.stringify(product)}`,

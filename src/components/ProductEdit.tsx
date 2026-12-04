@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { Pencil, Save, X } from 'lucide-react';
-import { canEditProduct, currentUser, familleOptions, listValues, sousFamilleOptions, productPatchErrors, purchasePrice, useStore } from '../data/store';
+import { canEditProduct, currentUser, familleOptions, listValues, sousFamilleOptions, sousSousFamilleOptions, productPatchErrors, purchasePrice, useStore } from '../data/store';
 import { DEV_STAGES, type Brand, type Currency, type Product, type ProductPatch } from '../data/types';
 import { toast } from './ui-shared';
 import { brandFor } from '../lib/productSheet';
@@ -17,6 +17,7 @@ type Key =
   | 'rayon'
   | 'famille'
   | 'sousFamille'
+  | 'sousSousFamille'
   | 'collection'
   | 'saison'
   | 'gamme'
@@ -61,6 +62,7 @@ export default function ProductEdit({ product: p }: { product: Product }) {
       rayon: p.rayon,
       famille: p.famille ?? '',
       sousFamille: p.sousFamille ?? '',
+      sousSousFamille: p.sousSousFamille ?? '',
       collection: p.collection,
       saison: p.saison ?? '',
       gamme: p.gamme ?? '',
@@ -94,6 +96,7 @@ export default function ProductEdit({ product: p }: { product: Product }) {
         | 'rayon'
         | 'famille'
         | 'sousFamille'
+        | 'sousSousFamille'
         | 'collection'
         | 'saison'
         | 'gamme'
@@ -119,6 +122,7 @@ export default function ProductEdit({ product: p }: { product: Product }) {
     txt('rayon', f.rayon, p.rayon);
     txt('famille', f.famille, p.famille);
     txt('sousFamille', f.sousFamille, p.sousFamille);
+    txt('sousSousFamille', f.sousSousFamille, p.sousSousFamille);
     txt('collection', f.collection, p.collection);
     txt('saison', f.saison, p.saison);
     txt('gamme', f.gamme, p.gamme);
@@ -226,7 +230,7 @@ export default function ProductEdit({ product: p }: { product: Product }) {
                   onChange={(v) => {
                     // Autre rayon : la famille (et la sous-famille) qui n'en font pas partie sont retirées
                     const keep = familleOptions(state, v).includes(f.famille);
-                    setF({ ...f, rayon: v, famille: keep ? f.famille : '', sousFamille: keep ? f.sousFamille : '' });
+                    setF({ ...f, rayon: v, famille: keep ? f.famille : '', sousFamille: keep ? f.sousFamille : '', sousSousFamille: keep ? f.sousSousFamille : '' });
                   }}
                 />
               </label>
@@ -239,7 +243,10 @@ export default function ProductEdit({ product: p }: { product: Product }) {
                   options={familleOptions(state, f.rayon)}
                   empty={f.rayon ? '— À classer —' : '— Choisir d’abord le rayon —'}
                   allowNew={!!f.rayon}
-                  onChange={(v) => setF({ ...f, famille: v, sousFamille: sousFamilleOptions(state, f.rayon, v).includes(f.sousFamille) ? f.sousFamille : '' })}
+                  onChange={(v) => {
+                    const keep = sousFamilleOptions(state, f.rayon, v).includes(f.sousFamille);
+                    setF({ ...f, famille: v, sousFamille: keep ? f.sousFamille : '', sousSousFamille: keep ? f.sousSousFamille : '' });
+                  }}
                 />
               </label>
               <label htmlFor="pe-sousFamille">
@@ -251,7 +258,19 @@ export default function ProductEdit({ product: p }: { product: Product }) {
                   options={sousFamilleOptions(state, f.rayon, f.famille)}
                   empty={f.famille ? '— À classer —' : '— Choisir d’abord la famille —'}
                   allowNew={!!f.famille}
-                  onChange={set('sousFamille')}
+                  onChange={(v) => setF({ ...f, sousFamille: v, sousSousFamille: sousSousFamilleOptions(state, f.rayon, f.famille, v).includes(f.sousSousFamille) ? f.sousSousFamille : '' })}
+                />
+              </label>
+              <label htmlFor="pe-sousSousFamille">
+                Sous-sous-famille
+                <ListSelect
+                  key={`ssf-${f.rayon}-${f.famille}-${f.sousFamille}`}
+                  id="pe-sousSousFamille"
+                  value={f.sousSousFamille}
+                  options={sousSousFamilleOptions(state, f.rayon, f.famille, f.sousFamille)}
+                  empty={f.sousFamille ? '— À classer —' : '— Choisir d’abord la sous-famille —'}
+                  allowNew={!!f.sousFamille}
+                  onChange={set('sousSousFamille')}
                 />
               </label>
               {list('collection', 'Collection', listValues(state, 'collection'))}

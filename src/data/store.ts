@@ -290,10 +290,17 @@ export type Action =
   | { type: 'setList'; key: ListKey; values: string[] }
   | { type: 'setProductCustoms'; productId: string; customs: ProductCustoms }
   | { type: 'setLanded'; landed: LandedSettings }
-  | { type: 'addClassNode'; rayon: string; famille: string; sousFamille?: string }
-  | { type: 'removeClassNode'; rayon: string; famille: string; sousFamille?: string }
+  | { type: 'addClassNode'; rayon: string; famille: string; sousFamille?: string; sousSousFamille?: string }
+  | { type: 'removeClassNode'; rayon: string; famille: string; sousFamille?: string; sousSousFamille?: string }
   /** Arborescence importée d'Excel : remplace l'arborescence (les valeurs des fiches produit restent) */
-  | { type: 'importClassTree'; tree: ClassTree; codes: Record<string, string>; rayons: string[] }
+  | {
+      type: 'importClassTree';
+      tree: ClassTree;
+      codes: Record<string, string>;
+      rayons: string[];
+      leaves?: Record<string, string[]>;
+      /** rayons du précédent import, retirés de la liste s'ils ne servent plus */ dropRayons?: string[];
+    }
   | { type: 'setBrands'; brands: Brand[] }
   /** Espace marque : dépôt de fichiers (charte graphique, images produit, packs) et retrait */
   | { type: 'addBrandAssets'; brandId: string; kind: BrandAssetKind; files: Omit<BrandAsset, 'kind' | 'uploadedAt' | 'uploadedBy'>[] }
@@ -2698,6 +2705,7 @@ function applyAction(s: State, a: Action): State {
           if (v?.trim() && !cur.some((x) => x.toLowerCase() === v.trim().toLowerCase())) lists[k] = [...cur, v.trim()];
         }
       let classTree = s.settings.classTree;
+      let leaves = s.settings.classLeaves;
       const products = s.products.map((p) => {
         const patch = patches.get(p.id);
         if (!patch) return p;
@@ -2725,9 +2733,12 @@ function applyAction(s: State, a: Action): State {
         // Familles et sous-familles rattachées à leur rayon (arborescence de la fiche)
         if (next.rayon && next.famille && (patch.rayon !== undefined || patch.famille !== undefined || patch.sousFamille !== undefined))
           classTree = treeAdd(classTree, next.rayon, next.famille, next.sousFamille);
+        if (patch.sousSousFamille !== undefined) next.sousSousFamille = patch.sousSousFamille.trim() || undefined;
+        if (next.rayon && next.famille && next.sousFamille && next.sousSousFamille && patch.sousSousFamille !== undefined)
+          leaves = leafAdd(leaves, next.rayon, next.famille, next.sousFamille, next.sousSousFamille);
         return next;
       });
-      return { ...s, brands, settings: { ...s.settings, lists, ...(classTree ? { classTree } : {}) }, products };
+      return { ...s, brands, settings: { ...s.settings, lists, ...(classTree ? { classTree } : {}), ...(leaves ? { classLeaves: leaves } : {}) }, products };
     }
     case 'setProductCustoms':
       return mapP(s, a.productId, (p) => {
@@ -2740,15 +2751,27 @@ function applyAction(s: State, a: Action): State {
       });
     case 'setLanded':
       return { ...s, settings: { ...s.settings, landed: a.landed } };
-    case 'addClassNode':
-      return { ...s, settings: { ...s.settings, classTree: treeAdd(s.settings.classTree, a.rayon, a.famille, a.sousFamille) } };
+    case 'addClassNode': {
+      const classTree = treeAdd(s.settings.classTree, a.rayon, a.famille, a.sousFamille);
+      if (!a.sousFamille || !a.sousSousFamille) return { ...s, settings: { ...s.settings, classTree } };
+      return { ...s, settings: { ...s.settings, classTree, classLeaves: leafAdd(s.settings.classLeaves, a.rayon, a.famille, a.sousFamille, a.sousSousFamille) } };
+    }
     case 'importClassTree': {
       // Rayons du fichier en tête de liste, puis les autres rayons connus (toujours utilisables)
       const old = s.settings.lists?.rayon ?? DEFAULT_LISTS.rayon;
-      const rayon = [...a.rayons, ...old.filter((r) => !a.rayons.some((x) => x.toLowerCase() === r.toLowerCase()))];
-      return { ...s, settings: { ...s.settings, classTree: a.tree, classCodes: a.codes, lists: { ...(s.settings.lists ?? {}), rayon } } };
+      const same = (x: string, y: string) => x.toLowerCase() === y.toLowerCase();
+      // Rayons d'un précédent import remplacé : retirés s'ils ne sont plus dans le fichier ni utilisés par un produit
+      const dropped = (r: string) => (a.dropRayons ?? []).some((d) => same(d, r)) && !s.products.some((p) => same(p.rayon ?? '', r));
+      const rayon = [...a.rayons, ...old.filter((r) => !a.rayons.some((x) => same(x, r)) && !dropped(r))];
+      return { ...s, settings: { ...s.settings, classTree: a.tree, classCodes: a.codes, classLeaves: a.leaves ?? {}, lists: { ...(s.settings.lists ?? {}), rayon } } };
     }
     case 'removeClassNode': {
+      if (a.sousFamille && a.sousSousFamille) {
+        const k = classKey(a.rayon, a.famille, a.sousFamille);
+        const leaves = { ...(s.settings.classLeaves ?? {}) };
+        leaves[k] = (leaves[k] ?? []).filter((x) => x !== a.sousSousFamille);
+        return { ...s, settings: { ...s.settings, classLeaves: leaves } };
+      }
       const tree = structuredClone(s.settings.classTree ?? {});
       const fam = tree[a.rayon] ?? {};
       if (a.sousFamille) fam[a.famille] = (fam[a.famille] ?? []).filter((x) => x !== a.sousFamille);
@@ -3313,12 +3336,17 @@ function describe(s: State, a: Action): { target?: string; text: string } | null
     case 'setLanded':
       return { text: `Prix de revient : fret ${a.landed.container} ${a.landed.freight[a.landed.container]} ${a.landed.freightCurrency}, frais ${a.landed.fees} €, remplissage ${a.landed.fill} %` };
     case 'addClassNode':
+      if (a.sousSousFamille) return { text: `Sous-sous-famille « ${a.sousSousFamille} » ajoutée : ${a.rayon} › ${a.famille} › ${a.sousFamille}` };
       return { text: a.sousFamille ? `Sous-famille « ${a.sousFamille} » ajoutée : ${a.rayon} › ${a.famille}` : `Famille « ${a.famille} » ajoutée au rayon ${a.rayon}` };
     case 'importClassTree': {
       const fams = Object.values(a.tree).flatMap((r) => Object.values(r));
-      return { text: `Arborescence importée : ${a.rayons.length} rayons, ${fams.length} familles, ${fams.reduce((t, l) => t + l.length, 0)} sous-familles` };
+      const n4 = Object.values(a.leaves ?? {}).reduce((t, l) => t + l.length, 0);
+      return {
+        text: `Arborescence importée : ${a.rayons.length} rayons, ${fams.length} familles, ${fams.reduce((t, l) => t + l.length, 0)} sous-familles${n4 ? `, ${n4} sous-sous-familles` : ''}`,
+      };
     }
     case 'removeClassNode':
+      if (a.sousSousFamille) return { text: `Sous-sous-famille « ${a.sousSousFamille} » retirée : ${a.rayon} › ${a.famille} › ${a.sousFamille}` };
       return { text: a.sousFamille ? `Sous-famille « ${a.sousFamille} » retirée : ${a.rayon} › ${a.famille}` : `Famille « ${a.famille} » retirée du rayon ${a.rayon}` };
     case 'setMailVia':
       return { text: a.via === 'gmail' ? 'E-mails fournisseurs envoyés par Gmail' : 'E-mails fournisseurs envoyés par Resend' };
@@ -3552,6 +3580,15 @@ export const PRODUCT_FIELD: Record<ListKey, (p: Product) => string | undefined> 
   sizes: (p) => p.sizes,
   packType: (p) => p.pack.type,
 };
+/** Clé d'un nœud de l'arborescence : « RAYON › FAMILLE › SOUS-FAMILLE » */
+export const classKey = (...parts: string[]) => parts.join(' › ');
+/** Ajoute une sous-sous-famille (4e niveau) sous sa sous-famille */
+export function leafAdd(leaves: Record<string, string[]> | undefined, rayon: string, famille: string, sousFamille: string, leaf: string): Record<string, string[]> {
+  const k = classKey(rayon.trim(), famille.trim(), sousFamille.trim());
+  const v = leaf.trim();
+  if (!v || leaves?.[k]?.includes(v)) return leaves ?? {};
+  return { ...(leaves ?? {}), [k]: [...(leaves?.[k] ?? []), v] };
+}
 /** Ajoute une famille (et une sous-famille) sous son rayon dans l'arborescence */
 export function treeAdd(tree: ClassTree | undefined, rayon: string, famille: string, sousFamille?: string): ClassTree {
   const r = rayon.trim();
@@ -3577,6 +3614,15 @@ export function familleOptions(s: State, rayon: string): string[] {
 export function sousFamilleOptions(s: State, rayon: string, famille: string): string[] {
   if (!rayon || !famille) return [];
   return uniq([...(s.settings.classTree?.[rayon]?.[famille] ?? []), ...s.products.filter((p) => p.rayon === rayon && p.famille === famille).map((p) => p.sousFamille)]);
+}
+
+/** Sous-sous-familles proposées pour une sous-famille */
+export function sousSousFamilleOptions(s: State, rayon: string, famille: string, sousFamille: string): string[] {
+  if (!rayon || !famille || !sousFamille) return [];
+  return uniq([
+    ...(s.settings.classLeaves?.[classKey(rayon, famille, sousFamille)] ?? []),
+    ...s.products.filter((p) => p.rayon === rayon && p.famille === famille && p.sousFamille === sousFamille).map((p) => p.sousSousFamille),
+  ]);
 }
 
 /** Valeurs d'une liste de la fiche : celles des Paramètres (sinon par défaut), plus celles déjà utilisées */
@@ -3657,6 +3703,7 @@ export const PATCH_LABELS: Record<keyof ProductPatch, string> = {
   rayon: 'Rayon',
   famille: 'Famille',
   sousFamille: 'Sous-famille',
+  sousSousFamille: 'Sous-sous-famille',
   collection: 'Collection',
   saison: 'Saison',
   gamme: 'Gamme',

@@ -165,6 +165,7 @@ export interface ProductPatch {
   rayon?: string;
   famille?: string;
   sousFamille?: string;
+  sousSousFamille?: string;
   collection?: string;
   saison?: string;
   gamme?: string;
@@ -203,6 +204,8 @@ export interface Product {
   univers?: string;
   famille?: string;
   sousFamille?: string;
+  /** 4e niveau de l'arborescence */
+  sousSousFamille?: string;
   saison?: string;
   gamme?: string;
   collection: string;
@@ -469,7 +472,7 @@ export interface AiResearch {
   documents: string[];
   warnings: string[];
   /** Classement proposé, choisi dans l'arborescence Rayon › Famille › Sous-famille des Paramètres */
-  classification?: { rayon: string; famille: string; sousFamille: string };
+  classification?: { rayon: string; famille: string; sousFamille: string; sousSousFamille?: string };
 }
 
 /** Contrôle du visuel de pack par rapport aux règles d'étiquetage */
@@ -764,6 +767,8 @@ export interface Settings {
   classTree?: ClassTree;
   /** Codes de l'arborescence (TCI) : « RAYON », « RAYON › FAMILLE », « RAYON › FAMILLE › SOUS-FAMILLE » → code */
   classCodes?: Record<string, string>;
+  /** 4e niveau : « RAYON › FAMILLE › SOUS-FAMILLE » → sous-sous-familles */
+  classLeaves?: Record<string, string[]>;
   /** Envoi des e-mails fournisseurs : Gmail (boîte de la personne qui agit) ou Resend (serveur) */
   mailVia?: 'gmail' | 'resend';
   /** Google Drive : identifiant client OAuth (public) pour « Rechercher les docs existants » */
