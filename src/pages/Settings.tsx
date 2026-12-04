@@ -313,6 +313,9 @@ function CompanyCard() {
     { k: 'city', label: 'Code postal et ville', ph: '75000 Paris' },
     { k: 'vat', label: 'N° de TVA intracommunautaire', ph: 'FR00 000000000' },
     { k: 'gs1Prefix', label: 'Préfixe GS1 des codes-barres EAN JONAS', ph: '370157' },
+    { k: 'phone', label: 'Téléphone (bons de commande)', ph: '+33 1 00 00 00 00' },
+    { k: 'email', label: 'E-mail (bons de commande)', ph: 'contact@…' },
+    { k: 'website', label: 'Site web (bons de commande)', ph: 'www.…' },
   ];
   return (
     <div className="card pad mb">
@@ -341,7 +344,16 @@ function CompanyCard() {
             onClick={() => {
               dispatch({
                 type: 'setCompany',
-                company: { name: c.name.trim(), address: c.address.trim(), city: c.city.trim(), vat: c.vat.trim().toUpperCase(), gs1Prefix: (c.gs1Prefix ?? '').replace(/\D/g, '') || undefined },
+                company: {
+                  name: c.name.trim(),
+                  address: c.address.trim(),
+                  city: c.city.trim(),
+                  vat: c.vat.trim().toUpperCase(),
+                  gs1Prefix: (c.gs1Prefix ?? '').replace(/\D/g, '') || undefined,
+                  phone: c.phone?.trim() || undefined,
+                  email: c.email?.trim() || undefined,
+                  website: c.website?.trim() || undefined,
+                },
               });
               toast('Tampon de la société enregistré');
             }}

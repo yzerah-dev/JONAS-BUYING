@@ -3086,3 +3086,29 @@ span.ct-pick { cursor: default; }
 .ccard-name-in { padding: 4px 8px; font-size: 13px; }
 .ccard-dates { display: flex; justify-content: space-between; gap: 6px; flex-wrap: wrap; color: var(--muted, #5f6d68); border-top: 1px dashed var(--line, #e3e9e6); padding-top: 4px; }
 .np-read { display: grid; gap: 6px; padding: 10px 12px; border-radius: 12px; background: var(--green-softer, #f1f8f5); border: 1px solid var(--line, #e3e9e6); }
+
+/* Corps de commande modifiable (onglet Produits) */
+.ole-num {
+  width: 84px;
+  padding: 4px 6px;
+  border: 1px solid var(--line, #dfe3ea);
+  border-radius: 6px;
+  background: var(--card, #fff);
+  color: inherit;
+  font: inherit;
+  text-align: right;
+}
+.ole-num:hover { border-color: var(--green, #14866d); }
+.ole-num:focus { outline: 2px solid var(--green, #14866d); outline-offset: 0; }
+.ole-wrap { display: inline-flex; align-items: center; gap: 4px; }
+.ole-wrap small { color: var(--muted, #6b7280); font-size: 11px; }
+.ole-sel {
+  max-width: 140px;
+  padding: 4px 6px;
+  border: 1px solid var(--line, #dfe3ea);
+  border-radius: 6px;
+  background: var(--card, #fff);
+  color: inherit;
+  font: inherit;
+  font-size: 12px;
+}

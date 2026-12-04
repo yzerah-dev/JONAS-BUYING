@@ -57,15 +57,16 @@ import {
   useStore,
   UNASSIGNED,
   type State,
-  brandOf,
   canCancelLines,
   canEditProduct,
   currentUser,
+  signedVersion,
 } from '../data/store';
 import type { Container, Product, Proforma, ProformaStatus } from '../data/types';
-import { BrandLogo, ProductPic, ContainerStatusPill, PackPill, Pill, ProductThumb, ProformaStatusPill, Progress, Ring, Seg, SupplierLogo, Tabs } from '../components/ui';
+import { ProductPic, ContainerStatusPill, PackPill, Pill, ProductThumb, ProformaStatusPill, Progress, Ring, Seg, SupplierLogo, Tabs } from '../components/ui';
 import { designerColor, toast } from '../components/ui-shared';
 import AssignDesigner from '../components/AssignDesigner';
+import { BrandCell, DesignerCell, PriceCell, QtyCell } from '../components/OrderLineEdit';
 import AddProformaLines from '../components/AddProformaLines';
 import ContainerLogistics from '../components/ContainerLogistics';
 import { LineDuplicateButton } from '../components/DuplicateProduct';
@@ -404,11 +405,20 @@ function ProductsTab({ pf, state, mode }: { pf: Proforma; state: State; mode: 'g
         <CancelledLines pf={pf} />
       </>
     );
+  // Équipe achats : pourquoi prix et quantités ne sont plus modifiables
+  const frozen = !cancellable && !pf.cancelled && (canAssign || canDup) && (
+    <div className="small muted mb">
+      {signedVersion(pf)
+        ? 'Proforma signée : prix et quantités figés (le document signé fait foi). Marque et designer restent modifiables.'
+        : 'Marchandise bookée ou partie : prix et quantités figés.'}
+    </div>
+  );
   if (mode === 'liste')
     return (
       <>
         {bar}
         {bulk}
+        {frozen}
         <div className="card tbl-wrap">
           <table className="tbl">
             <thead>
@@ -452,17 +462,21 @@ function ProductsTab({ pf, state, mode }: { pf: Proforma; state: State; mode: 'g
                       </div>
                     </td>
                     <td>
-                      <BrandLogo brand={brandOf(state.brands, p.brandId)} size={10} />
+                      <BrandCell p={p} />
                     </td>
-                    <td className="num">{money(l.price, cur)}</td>
+                    <td className="num">
+                      <PriceCell pf={pf} p={p} price={l.price} editable={cancellable} />
+                    </td>
                     <td className="num">{p.pcb}</td>
-                    <td className="num">{num(l.qty)}</td>
+                    <td className="num">
+                      <QtyCell pf={pf} p={p} qty={l.qty} editable={cancellable} />
+                    </td>
                     <td className="num">{dec(p.cbmCarton, 3)}</td>
                     <td className="num bold">{dec(lineCbm(p, l.qty), 2)} m³</td>
                     <td className="num">{money(l.qty * l.price, cur)}</td>
                     <td>{fdate(p.pack.artworkDeadline)}</td>
                     <td>
-                      <Who p={p} />
+                      <DesignerCell p={p} fallback={<Who p={p} />} />
                     </td>
                     <td>
                       <PackPill product={p} />

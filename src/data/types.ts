@@ -732,6 +732,10 @@ export interface Company {
   vat: string;
   /** Préfixe entreprise GS1 des codes-barres EAN-13 JONAS */
   gs1Prefix?: string;
+  /** Coordonnées portées sur les bons de commande */
+  phone?: string;
+  email?: string;
+  website?: string;
 }
 
 /** Entrée du journal d'activité */

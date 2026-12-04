@@ -2,14 +2,7 @@ import { UserPlus } from 'lucide-react';
 import { UNASSIGNED, useAuth, useStore } from '../data/store';
 import { initials } from '../lib/format';
 import { designerColor, toast } from './ui-shared';
-
-/** Designers proposés : l'équipe design active, plus ceux déjà présents sur des packs */
-function useDesigners() {
-  const { state } = useStore();
-  return [...new Set([...state.users.filter((u) => u.role === 'designer' && u.active && u.designerName).map((u) => u.designerName!), ...state.products.map((p) => p.pack.designer)])]
-    .filter((d) => d && d !== UNASSIGNED)
-    .sort();
-}
+import { useDesigners } from '../lib/designers';
 
 /** « Affecter à : [ABIR] [ALEX PANDA] [ROLAND] [À attribuer] » : un clic affecte tous les produits sélectionnés */
 export default function AssignDesigner({ ids, onDone, dark }: { ids: string[]; onDone?: () => void; dark?: boolean }) {

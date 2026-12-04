@@ -303,149 +303,22 @@ async function productJpeg(p: Product | undefined): Promise<Uint8Array | null> {
   }
 }
 
-const hexRgb = (hex: string) => {
-  const m = /^#?([0-9a-f]{6})$/i.exec(hex ?? '');
-  if (!m) return rgb(0.94, 0.95, 0.97);
-  const n = parseInt(m[1], 16);
-  return rgb(((n >> 16) & 255) / 255, ((n >> 8) & 255) / 255, (n & 255) / 255);
-};
-
 /**
  * Bon de commande JONAS : une ligne par produit avec sa photo, réf. et EAN JONAS, désignation, colisage (PCB),
  * nombre de cartons, CBM, quantité, prix et montant ; totaux pièces / cartons / CBM / montant. Plusieurs pages si besoin.
  */
 export async function purchaseOrderPdf(pf: Proforma, ctx: PdfContext): Promise<Blob> {
-  const pdf = await PDFDocument.create();
-  const font = await pdf.embedFont(StandardFonts.Helvetica);
-  const bold = await pdf.embedFont(StandardFonts.HelveticaBold);
-  const c = ctx.company;
-  const cur = pf.currency ?? 'EUR';
-  const n2 = (v: number) => v.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
-  const n0 = (v: number) => Math.round(v).toLocaleString('en-US');
-  let page = pdf.addPage([595, 842]);
-  const txt = (t: string, x: number, y: number, size = 9, f: PDFFont = font, color = INK) => page.drawText(safe(t), { x, y, size, font: f, color });
-  /** Texte aligné à droite sur x */
-  const rtxt = (t: string, x: number, y: number, size = 8.5, f: PDFFont = font, color = INK) => txt(t, x - f.widthOfTextAtSize(safe(t), size), y, size, f, color);
-
-  // Colonnes : photo | réf. + EAN | désignation | PCB | cartons | CBM | qté | PU | montant (bords droits des chiffres)
-  const X = { photo: 40, ref: 86, name: 162, pcb: 322, ctn: 360, cbm: 402, qty: 448, pu: 490, amount: 556 };
-  const ROW = 46;
-  const head = (y: number) => {
-    page.drawRectangle({ x: 36, y: y - 6, width: 523, height: 20, color: rgb(0.93, 0.95, 0.99) });
-    txt('Photo', X.photo, y, 7.5, bold);
-    txt('Réf. JONAS / EAN', X.ref, y, 7.5, bold);
-    txt('Désignation / Description', X.name, y, 7.5, bold);
-    rtxt('PCB', X.pcb, y, 7.5, bold);
-    rtxt('Ctn', X.ctn, y, 7.5, bold);
-    rtxt('CBM', X.cbm, y, 7.5, bold);
-    rtxt('Qté / Qty', X.qty, y, 7.5, bold);
-    rtxt(`PU (${cur})`, X.pu, y, 7.5, bold);
-    rtxt('Montant', X.amount, y, 7.5, bold);
-    return y - 14;
-  };
-  const footer = () => txt(`${pf.poNumber} · ${pf.id} · page ${pdf.getPageCount()}`, 40, 24, 7.5, font, GREY);
-
-  txt(c.name || 'JONAS INTERNATIONAL', 40, 790, 16, bold, BLUE);
-  txt([c.address, c.city].filter(Boolean).join(' · '), 40, 774, 9, font, GREY);
-  if (c.vat) txt(`TVA / VAT : ${c.vat}`, 40, 762, 9, font, GREY);
-  txt('BON DE COMMANDE / PURCHASE ORDER', 300, 790, 13, bold);
-  txt(`No. ${pf.poNumber}  ·  ${pf.id}`, 300, 774, 10, bold);
-  txt(`Date : ${fr(pf.order?.at.slice(0, 10) ?? pf.date)}`, 300, 760, 9);
-  txt(`Fournisseur / Supplier : ${ctx.supplier.name}`, 40, 735, 10, bold);
-  txt(`${ctx.supplier.city}, ${ctx.supplier.country} · ${ctx.supplier.contact.name} · ${ctx.supplier.contact.email}`, 40, 721, 9, font, GREY);
-  txt(`Expédition demandée / Requested shipment : ${fr(pf.etd)} (S${d2(isoWeek(pf.etd))}) · FOB ${ctx.supplier.port} → Le Havre`, 40, 703, 9);
-  let y = head(675);
-
-  const newPageIfNeeded = (need: number) => {
-    if (y - need >= 60) return;
-    footer();
-    page = pdf.addPage([595, 842]);
-    txt(`BON DE COMMANDE / PURCHASE ORDER · ${pf.poNumber} · ${pf.id} (suite / continued)`, 40, 800, 10, bold);
-    y = head(775);
-  };
-
-  // Photos : préparées en parallèle
-  const prods = pf.lines.map((l) => ctx.products.find((x) => x.id === l.productId));
-  const jpegs = await Promise.all(prods.map((p) => productJpeg(p)));
-  let total = 0;
-  let pcs = 0;
-  let ctns = 0;
-  let cbm = 0;
-  for (const [i, l] of pf.lines.entries()) {
-    newPageIfNeeded(ROW);
-    const p = prods[i];
-    const top = y + 8;
-    const amount = l.qty * l.price;
-    const pcb = p?.pcb || 0;
-    const cartons = pcb ? l.qty / pcb : 0;
-    const vol = p ? cartons * (p.cbmCarton || 0) : 0;
-    total += amount;
-    pcs += l.qty;
-    ctns += cartons;
-    cbm += vol;
-    // Photo (ou pastille de couleur du produit)
-    const box = 38;
-    const jpg = jpegs[i];
-    let drawn = false;
-    if (jpg) {
-      try {
-        const img = await pdf.embedJpg(jpg);
-        const k = Math.min(box / img.width, box / img.height);
-        const w = img.width * k;
-        const h = img.height * k;
-        page.drawImage(img, { x: X.photo + (box - w) / 2, y: top - box + (box - h) / 2, width: w, height: h });
-        drawn = true;
-      } catch {
-        drawn = false;
-      }
-    }
-    if (!drawn) {
-      page.drawRectangle({ x: X.photo, y: top - box, width: box, height: box, color: hexRgb(p?.tint ?? ''), borderColor: rgb(0.85, 0.85, 0.88), borderWidth: 0.5 });
-      txt('photo', X.photo + 8, top - box / 2 - 3, 6.5, font, GREY);
-    }
-    const mid = top - 14;
-    txt(p?.ref ?? l.productId, X.ref, mid, 8.5, bold);
-    txt(p?.ean ?? '', X.ref, mid - 12, 7.5, font, GREY);
-    const name = p?.name ?? '';
-    txt(name.slice(0, 30), X.name, mid, 8.5);
-    if (name.length > 30) txt(name.slice(30, 60), X.name, mid - 11, 8.5);
-    if (p?.supplierRef) txt(`Réf. fournisseur : ${p.supplierRef}`.slice(0, 36), X.name, mid - (name.length > 30 ? 22 : 12), 7, font, GREY);
-    rtxt(pcb ? String(pcb) : '-', X.pcb, mid);
-    rtxt(cartons ? (Number.isInteger(cartons) ? n0(cartons) : cartons.toFixed(1)) : '-', X.ctn, mid);
-    rtxt(vol ? vol.toFixed(2) : '-', X.cbm, mid);
-    rtxt(l.qty.toLocaleString('en-US'), X.qty, mid);
-    rtxt(l.price.toFixed(2), X.pu, mid);
-    rtxt(n2(amount), X.amount, mid);
-    if (p?.cbmCarton) txt(`${p.cbmCarton.toFixed(3)} m3/ctn`, X.cbm - 38, mid - 12, 6.5, font, GREY);
-    page.drawLine({ start: { x: 36, y: top - ROW + 4 }, end: { x: 559, y: top - ROW + 4 }, thickness: 0.4, color: rgb(0.85, 0.85, 0.88) });
-    y -= ROW;
-  }
-  for (const l of pf.cancelledLines ?? []) {
-    newPageIfNeeded(20);
-    const p = ctx.products.find((x) => x.id === l.productId);
-    txt(p?.ref ?? l.productId, X.ref, y, 8.5, font, GREY);
-    txt((p?.name ?? '').slice(0, 30), X.name, y, 8.5, font, GREY);
-    rtxt(l.qty.toLocaleString('en-US'), X.qty, y, 8.5, font, GREY);
-    strikeCancelled(page, y, X.ref, X.qty + 2, bold);
-    y -= 20;
-  }
-
-  // Totaux
-  newPageIfNeeded(80);
-  y -= 4;
-  page.drawRectangle({ x: 36, y: y - 8, width: 523, height: 22, color: rgb(0.93, 0.95, 0.99) });
-  txt('TOTAL', X.name, y, 9.5, bold);
-  rtxt(n0(ctns), X.ctn, y, 9, bold);
-  rtxt(cbm.toFixed(2), X.cbm, y, 9, bold);
-  rtxt(pcs.toLocaleString('en-US'), X.qty, y, 9, bold);
-  rtxt(`${n2(total)} ${cur}`, X.amount, y, 9, bold);
-  y -= 22;
-  txt(`Volume total / Total volume : ${cbm.toFixed(2)} m3 · ${n0(ctns)} cartons / cartons · ${pcs.toLocaleString('en-US')} pcs`, 40, y, 9, bold);
-  y -= 18;
-  txt(`Paiement / Payment : ${pf.depositPct} % d’acompte / deposit · solde / balance ${fr(pf.balanceDue)}`, 40, y, 9);
-  txt('Merci de déposer votre proforma correspondante sur le portail JONAS. / Please upload your matching proforma on the JONAS portal.', 40, y - 16, 8.5, font, GREY);
-  footer();
-  const out = await pdf.save();
+  const { purchaseOrderDoc } = await import('./purchaseOrder');
+  const prods = [...new Set([...pf.lines, ...(pf.cancelledLines ?? [])].map((l) => l.productId))];
+  const photos = new Map<string, Uint8Array>();
+  await Promise.all(
+    prods.map(async (id) => {
+      const jpg = await productJpeg(ctx.products.find((x) => x.id === id));
+      if (jpg) photos.set(id, jpg);
+    }),
+  );
+  const signed = [...(pf.versions ?? [])].reverse().find((v) => v.signature)?.signature;
+  const out = await purchaseOrderDoc(pf, ctx, { photos, signedBy: signed?.by, signedAt: signed?.date, balanceDays: pf.balanceDays ?? ctx.supplier.terms?.balanceDays });
   return new Blob([out as BlobPart], { type: 'application/pdf' });
 }
 

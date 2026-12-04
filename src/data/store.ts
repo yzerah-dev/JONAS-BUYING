@@ -77,7 +77,16 @@ export const DEFAULT_SETTINGS: Settings = {
   defaultCapacity: 40,
   capacity: {},
   fx: { EUR: 1, USD: 0.93, CNY: 0.128 },
-  company: { name: 'JONAS INTERNATIONAL', address: "189 rue d'Aubervilliers", city: '75018 Paris', vat: 'FR50842235913', gs1Prefix: DEFAULT_GS1 },
+  company: {
+    name: 'JONAS INTERNATIONAL',
+    address: "189 rue d'Aubervilliers",
+    city: '75018 Paris',
+    vat: 'FR50842235913',
+    gs1Prefix: DEFAULT_GS1,
+    phone: '+33 1 48 34 33 90',
+    email: 'contact@jonas-france.com',
+    website: 'www.jonasfrance.com',
+  },
 };
 
 /** Version de l'adresse société par défaut : une hausse réapplique l'adresse par défaut aux navigateurs existants */
@@ -89,6 +98,9 @@ const withDefaults = (def: Company, saved?: Partial<Company>): Company => ({
   city: saved?.city || def.city,
   vat: saved?.vat || def.vat,
   gs1Prefix: saved?.gs1Prefix || def.gs1Prefix,
+  phone: saved?.phone || def.phone,
+  email: saved?.email || def.email,
+  website: saved?.website || def.website,
 });
 
 export const STORAGE_KEY = 'jonas-buying-state-v19';
@@ -189,6 +201,8 @@ export type Action =
   /** Proforma pas encore signée : ajout de produits (existants du fournisseur ou nouveaux) */
   | { type: 'addProformaLines'; id: string; lines: ImportLine[] }
   | { type: 'restoreLine'; id: string; productId: string }
+  /** Corps de la commande : prix d'achat et / ou quantité d'une ligne (avant la signature JONAS) */
+  | { type: 'setProformaLine'; id: string; productId: string; qty?: number; price?: number }
   | { type: 'deleteProforma'; id: string }
   | { type: 'requestSplit'; id: string; lines: { productId: string; qtyNow: number }[]; etdLater: ISODate; reason: string }
   | { type: 'acceptSplit'; id: string }
@@ -691,6 +705,13 @@ export function isAllowed(s: State, a: Action): boolean {
       // Le dernier produit ne s'annule pas seul : on annule alors la proforma
       const pf = s.proformas.find((x) => x.id === a.id);
       return !!pf && canCancelLines(u, pf) && pf.lines.length > 1 && pf.lines.some((l) => l.productId === a.productId);
+    }
+    case 'setProformaLine': {
+      const pf = s.proformas.find((x) => x.id === a.id);
+      if (a.qty === undefined && a.price === undefined) return false;
+      if (a.qty !== undefined && !(Number.isFinite(a.qty) && a.qty > 0)) return false;
+      if (a.price !== undefined && !(Number.isFinite(a.price) && a.price >= 0)) return false;
+      return !!pf && canCancelLines(u, pf) && pf.lines.some((l) => l.productId === a.productId);
     }
     case 'addProformaLines': {
       const pf = s.proformas.find((x) => x.id === a.id);
@@ -1682,6 +1703,33 @@ function applyAction(s: State, a: Action): State {
           history: [...pf.history, hist(me, `Produit ${ref} annulé (${line.qty} pcs)${reason ? ` : ${reason}` : ''}`)],
         };
       });
+    }
+    case 'setProformaLine': {
+      const prod = s.products.find((p) => p.id === a.productId);
+      const ref = prod?.ref ?? a.productId;
+      const pf0 = s.proformas.find((x) => x.id === a.id)!;
+      const line0 = pf0.lines.find((l) => l.productId === a.productId)!;
+      // Quantité commandée : arrondie au colis supérieur
+      const qty = a.qty === undefined ? line0.qty : roundToCarton(a.qty, prod?.pcb);
+      const price = a.price === undefined ? line0.price : Math.round(a.price * 10000) / 10000;
+      if (qty === line0.qty && price === line0.price) return s;
+      // Quantité baissée : les conteneurs prévisionnels ne gardent pas plus que la commande (retrait sur les derniers)
+      let left = qty;
+      const containers = s.containers.map((c) => {
+        const al = c.allocations.find((x) => x.proformaId === a.id && x.productId === a.productId);
+        if (!al) return c;
+        const keep = Math.min(al.qty, left);
+        left -= keep;
+        if (keep === al.qty) return c;
+        const allocations = keep > 0 ? c.allocations.map((x) => (x === al ? { ...x, qty: keep } : x)) : c.allocations.filter((x) => x !== al);
+        return { ...c, allocations, planValidated: false };
+      });
+      const what = [qty !== line0.qty ? `qté ${line0.qty} → ${qty} pcs` : '', price !== line0.price ? `PA ${line0.price} → ${price} ${pf0.currency ?? ''}`.trim() : ''].filter(Boolean).join(', ');
+      return mapPF({ ...s, containers }, a.id, (pf) => ({
+        ...pf,
+        lines: pf.lines.map((l) => (l.productId === a.productId ? { ...l, qty, price } : l)),
+        history: [...pf.history, hist(me, `Produit ${ref} modifié : ${what}`)],
+      }));
     }
     case 'addProformaLines': {
       const pf0 = s.proformas.find((x) => x.id === a.id)!;
@@ -2739,6 +2787,8 @@ function describe(s: State, a: Action): { target?: string; text: string } | null
       return { target: a.id, text: `Produit ${ref(a.productId)} annulé sur la proforma${a.reason?.trim() ? ` : ${a.reason.trim()}` : ''}` };
     case 'restoreLine':
       return { target: a.id, text: `Produit ${ref(a.productId)} rétabli sur la proforma` };
+    case 'setProformaLine':
+      return { target: a.id, text: `Produit ${ref(a.productId)} modifié sur la commande${a.qty !== undefined ? ` · qté ${a.qty}` : ''}${a.price !== undefined ? ` · PA ${a.price}` : ''}` };
     case 'deleteProforma':
       return { target: a.id, text: 'Proforma supprimée définitivement' };
     case 'cancelOrder':

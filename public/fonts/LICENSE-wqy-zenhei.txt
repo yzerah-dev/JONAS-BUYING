@@ -1,0 +1,5 @@
+wqy-zenhei-sc.ttf : sous-ensemble (caractères chinois courants GB2312 + latin) de WenQuanYi Zen Hei,
+utilisé pour écrire le chinois dans les bons de commande PDF.
+WenQuanYi Zen Hei — Copyright (c) 2005-2010 The WenQuanYi Project Board of Trustees, Qianqian Fang.
+Licence : GNU GPL v2 avec exception de police (font embedding exception) — http://wenq.org/
+L'exception autorise l'intégration de la police dans des documents (PDF) sans que ces documents relèvent de la GPL.

@@ -52,5 +52,7 @@ test('bon de commande : photo du produit, PCB, cartons, CBM et totaux', async ({
   const text = pageStreams(bytes);
   // Image incrustée et colonnes / totaux CBM
   expect(raw).toContain('/Subtype /Image');
-  for (const s of ['CBM', 'PCB', 'Ctn', 'CP-B110', 'Volume total / Total volume : 68.50 m3']) expect(text, s).toContain(hex(s));
+  for (const s of ['PURCHASE ORDER', 'PCS/CTN', 'COLIS', 'CP-B110', 'Volume / ', '68,50 m', 'RESTE ', 'CONDITIONS']) expect(text, s).toContain(hex(s));
+  // Libellés chinois : police CJK incorporée
+  expect(text).toContain('/FONTFILE2');
 });
