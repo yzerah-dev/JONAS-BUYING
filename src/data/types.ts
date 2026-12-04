@@ -173,6 +173,8 @@ export interface ProductPatch {
   collection?: string;
   saison?: string;
   gamme?: string;
+  /** Codification : type de réappro X3 (enseigne Scenter), ex. D0, DW, DP… */
+  reappro?: string;
   gender?: string;
   material?: string;
   sizes?: string;
@@ -214,6 +216,8 @@ export interface Product {
   sousSousFamille?: string;
   saison?: string;
   gamme?: string;
+  /** Codification : type de réappro X3 (enseigne Scenter), ex. D0, DW, DP… */
+  reappro?: string;
   collection: string;
   gender: string;
   material: string;
@@ -944,3 +948,23 @@ export interface LandedSettings {
   /** Conteneur de référence pour le calcul */
   container: '40HC' | '40' | '20';
 }
+
+/** Codification des types de réappro X3 (enseigne 3 · Scenter) et correspondance type rav */
+export const REAPPRO_TYPES: { code: string; name: string; rav: string }[] = [
+  { code: 'D0', name: 'Discount par défaut', rav: '0' },
+  { code: 'DW', name: '20/80 FDR', rav: 'W' },
+  { code: 'DP', name: '80/20 FDR', rav: 'P' },
+  { code: 'DO', name: 'PUB', rav: 'O' },
+  { code: 'D4', name: 'DESTOCKAGE', rav: '4' },
+  { code: 'D5', name: 'EN SUPPRESSION', rav: '5' },
+  { code: 'DF', name: 'FIN DE VIE', rav: 'F' },
+  { code: 'D3', name: 'FDR LOCAL', rav: '3' },
+  { code: 'DM', name: 'MAXI 0.5', rav: 'M' },
+  { code: 'DX', name: 'MAXI 1', rav: '0' },
+  { code: 'DY', name: 'MAXI 1.5', rav: '0' },
+  { code: 'DZ', name: 'MAXI 2', rav: '0' },
+];
+export const reapproLabel = (code?: string) => {
+  const t = REAPPRO_TYPES.find((x) => x.code === code);
+  return t ? `${t.code} — ${t.name} · rav ${t.rav}` : (code ?? '');
+};

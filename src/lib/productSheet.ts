@@ -40,6 +40,7 @@ const COLS = [
   { key: 'collection', label: 'Collection', aliases: ['collection'] },
   { key: 'saison', label: 'Saison', aliases: ['saison', 'season', 'evenement', 'événement'] },
   { key: 'gamme', label: 'Gamme', aliases: ['gamme', 'segment', 'range'] },
+  { key: 'reappro', label: 'Codification (type réappro X3)', aliases: ['codification', 'type reappro', 'type reappro x3', 'type réappro x3', 'reappro'] },
   { key: 'gender', label: 'Genre', aliases: ['genre'] },
   { key: 'material', label: 'Matière', aliases: ['matiere', 'material'] },
   { key: 'sizes', label: 'Tailles', aliases: ['tailles', 'taille', 'sizes'] },
@@ -87,6 +88,7 @@ export async function exportProducts(products: Product[], s: State, pa: (id: str
       collection: p.collection,
       saison: p.saison ?? '',
       gamme: p.gamme ?? '',
+      reappro: p.reappro ?? '',
       gender: p.gender,
       material: p.material,
       sizes: p.sizes ?? '',
@@ -171,7 +173,7 @@ export async function readProductSheet(file: Blob, s: State, pa: (id: string) =>
     }
     const patch: ProductPatch = {};
     const text = (
-      k: 'supplierRef' | 'oldRef' | 'name' | 'univers' | 'rayon' | 'famille' | 'sousFamille' | 'sousSousFamille' | 'collection' | 'saison' | 'gamme' | 'gender' | 'material' | 'sizes',
+      k: 'supplierRef' | 'oldRef' | 'name' | 'univers' | 'rayon' | 'famille' | 'sousFamille' | 'sousSousFamille' | 'collection' | 'saison' | 'gamme' | 'reappro' | 'gender' | 'material' | 'sizes',
       cur: string | undefined,
       upper = false,
     ) => {
@@ -191,6 +193,7 @@ export async function readProductSheet(file: Blob, s: State, pa: (id: string) =>
     text('collection', p.collection);
     text('saison', p.saison);
     text('gamme', p.gamme);
+    text('reappro', p.reappro, true);
     text('gender', p.gender);
     text('material', p.material);
     text('sizes', p.sizes);

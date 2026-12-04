@@ -1,5 +1,5 @@
 import { useState, type ReactNode, type CSSProperties } from 'react';
-import { CONTAINER_CAPACITY } from '../data/types';
+import { CONTAINER_CAPACITY, REAPPRO_TYPES, reapproLabel } from '../data/types';
 import { Boxes, FlaskConical, IdCard, Tags } from 'lucide-react';
 import {
   brandOf,
@@ -326,6 +326,24 @@ export default function ProductInfoView({ product: p }: { product: Product }) {
               />
             );
           })}
+          {ro ? (
+            <Field label="Codification (type réappro X3)" value={p.reappro ? reapproLabel(p.reappro) : ''} big optional wide />
+          ) : (
+            <Edit
+              id="pi-reappro"
+              label="Codification (type réappro X3)"
+              kind="list"
+              value={p.reappro ?? ''}
+              options={REAPPRO_TYPES.map((t) => t.code)}
+              labels={Object.fromEntries(REAPPRO_TYPES.map((t) => [t.code, reapproLabel(t.code)]))}
+              allowNew={false}
+              onSave={(v: string) => save('Codification', { reappro: v })}
+              big
+              optional
+              wide
+              hint="Enseigne 3 · Scenter — correspondance type rav entre parenthèses"
+            />
+          )}
         </Block>
 
         <Block title="Achat & conditionnement" icon={<Boxes size={20} />}>

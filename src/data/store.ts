@@ -53,7 +53,7 @@ import type {
 } from './types';
 import { ROLE_DEFS, can, canSee, canValidateStep, isForwarder, isSupplier, type Module, type Perm } from './permissions';
 import { addCur, type CurSum } from '../lib/curr';
-import { CONTAINER_CAPACITY, DEV_STAGES, VALIDATION_LABELS, VALIDATION_STEPS } from './types';
+import { CONTAINER_CAPACITY, DEV_STAGES, REAPPRO_TYPES, VALIDATION_LABELS, VALIDATION_STEPS } from './types';
 import { TODAY, addDays, diffDays, parse, weekStart } from '../lib/format';
 
 export interface State {
@@ -2863,6 +2863,7 @@ function applyAction(s: State, a: Action): State {
             ...(artworkDeadline !== undefined ? { artworkDeadline } : {}),
           };
         if (patch.sizes !== undefined) next.sizes = patch.sizes.trim() || undefined;
+        if (patch.reappro !== undefined) next.reappro = patch.reappro.trim().toUpperCase() || undefined;
         // Familles et sous-familles rattachées à leur rayon (arborescence de la fiche)
         if (next.rayon && next.famille && (patch.rayon !== undefined || patch.famille !== undefined || patch.sousFamille !== undefined))
           classTree = treeAdd(classTree, next.rayon, next.famille, next.sousFamille);
@@ -3864,6 +3865,7 @@ export const PATCH_LABELS: Record<keyof ProductPatch, string> = {
   sousSousFamille: 'Sous-sous-famille',
   collection: 'Collection',
   saison: 'Saison',
+  reappro: 'Codification (type réappro X3)',
   gamme: 'Gamme',
   gender: 'Genre',
   material: 'Matière',
@@ -3915,6 +3917,8 @@ export function productPatchErrors(s: State, items: { productId: string; patch: 
     if (patch.ean !== undefined && patch.ean !== '' && !(/^\d{13}$/.test(patch.ean) && eanCheck(patch.ean.slice(0, 12)) === patch.ean[12]))
       errs.push(`${tag} : EAN ${patch.ean} invalide (13 chiffres, clé de contrôle)`);
     if (patch.supplierId !== undefined && !s.suppliers.some((x) => x.id === patch.supplierId)) errs.push(`${tag} : fournisseur inconnu`);
+    if (patch.reappro && !REAPPRO_TYPES.some((x) => x.code === patch.reappro!.trim().toUpperCase()))
+      errs.push(`${tag} : codification ${patch.reappro} inconnue (D0, DW, DP, DO, D4, D5, DF, D3, DM, DX, DY, DZ)`);
     if (patch.brandId !== undefined && !brands.has(patch.brandId)) errs.push(`${tag} : marque inconnue`);
     if (patch.pcb !== undefined && !(Number.isInteger(patch.pcb) && patch.pcb > 0)) errs.push(`${tag} : PCB invalide`);
     if (patch.cbmCarton !== undefined && !(patch.cbmCarton > 0)) errs.push(`${tag} : CBM carton invalide`);

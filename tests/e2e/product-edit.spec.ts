@@ -292,3 +292,15 @@ test('« Informations produit » : modification directe des champs, enregistrés
   await expect(page.locator('.pi-view input, .pi-view select')).toHaveCount(0);
   await expect(page.getByRole('region', { name: 'Classement' })).toContainText('Plage');
 });
+
+test('Classement : codification (type réappro X3) choisie dans la liste', async ({ page }) => {
+  await resetApp(page);
+  await loginAs(page, 'David');
+  await go(page, 'produits/CP-T001');
+  const sel = page.locator('#pi-reappro');
+  await expect(sel.locator('option')).toContainText(['—', 'D0 — Discount par défaut · rav 0', 'DW — 20/80 FDR · rav W', 'DZ — MAXI 2 · rav 0']);
+  await sel.selectOption('DW');
+  await expect(toast(page)).toContainText('Codification enregistré');
+  await page.reload();
+  await expect(page.locator('#pi-reappro')).toHaveValue('DW');
+});
