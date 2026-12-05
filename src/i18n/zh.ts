@@ -670,6 +670,13 @@ export const zh: Record<Key, string> = {
   'sr.title': '包装与刀模',
   'sr.diecut': '刀模图',
   'sr.pack': 'JONAS 包装',
+  'disp.title': '陈列架',
+  'disp.diecut': '陈列架刀模图',
+  'disp.pack': 'JONAS 陈列架',
+  'disp.validate': '确认陈列架',
+  'disp.validateToast': '陈列架已确认',
+  'disp.info': '{type} · {n} 个陈列架 · 每个 {pcs} 件',
+  'disp.toValidate': '待确认陈列架',
   'sr.docs': '质量文件',
   'sr.dc.requested': '待发送 · JONAS 已索取',
   'sr.dc.none': '待上传',
@@ -884,6 +891,12 @@ export const zh: Record<Key, string> = {
 
 /** Valeurs issues des données (français) traduites en chinois */
 export const DATA_ZH: Record<string, string> = {
+  'Présentoir de sol': '落地陈列架',
+  'Présentoir de comptoir': '柜台陈列架',
+  'Box display (PDV)': '展示盒 (PDQ)',
+  'Palette display': '托盘陈列',
+  'Demi-palette display': '半托盘陈列',
+  'Stop-rayon / PLV': '货架插卡 / POP',
   Acompte: '定金',
   Solde: '尾款',
   'Réassort à planifier': '待安排补货',

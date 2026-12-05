@@ -122,8 +122,8 @@ export function ValidationDot({ state }: { state: 'done' | 'pending' | 'todo' })
   return <span className={`vdot ${state}`}>{state === 'done' ? <Check size={20} strokeWidth={3} /> : state === 'pending' ? <Clock size={20} /> : <Circle size={20} />}</span>;
 }
 
-export function ValidationCircuit({ product, compact }: { product: Product; compact?: boolean }) {
-  const v = product.pack.validations;
+export function ValidationCircuit({ product, compact, target }: { product: Product; compact?: boolean; target?: 'pack' | 'display' }) {
+  const v = (target === 'display' && product.display ? product.display : product.pack).validations;
   const { t, fmt } = useT();
   if (compact)
     return (

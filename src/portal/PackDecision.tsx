@@ -1,27 +1,27 @@
 import { useState } from 'react';
 import { Check, X } from 'lucide-react';
-import { packDone } from '../data/store';
-import type { Product } from '../data/types';
+import { trackDone, trackOf } from '../data/store';
+import type { PackTarget, Product } from '../data/types';
 import { toast } from '../components/ui-shared';
 import { useT } from '../i18n';
 import { awaitsSupplier, usePortal } from './usePortal';
 
 /** Valider le pack, ou le refuser en écrivant la modification demandée (obligatoire) */
-export default function PackDecision({ product: p }: { product: Product }) {
+export default function PackDecision({ product: p, target = 'pack' }: { product: Product; target?: PackTarget }) {
   const { dispatch } = usePortal();
   const { t } = useT();
   const [refusing, setRefusing] = useState(false);
   const [reason, setReason] = useState('');
-  if (!awaitsSupplier(p)) return null;
+  if (!awaitsSupplier(p, target)) return null;
   if (refusing) {
-    const id = `rej-${p.id.replace(/\W/g, '')}`;
+    const id = `rej-${target}-${p.id.replace(/\W/g, '')}`;
     return (
       <form
         className="pk-refuse"
         onSubmit={(e) => {
           e.preventDefault();
           if (!reason.trim()) return;
-          dispatch({ type: 'rejectPack', productId: p.id, reason: reason.trim() });
+          dispatch({ type: 'rejectPack', productId: p.id, reason: reason.trim(), target });
           toast(t('packs.rejectToast'));
           setRefusing(false);
           setReason('');
@@ -50,20 +50,20 @@ export default function PackDecision({ product: p }: { product: Product }) {
       <button
         className="btn sm primary"
         onClick={() => {
-          dispatch({ type: 'validatePack', productId: p.id });
-          toast(t('packs.validateToast'));
+          dispatch({ type: 'validatePack', productId: p.id, target });
+          toast(t(target === 'display' ? 'disp.validateToast' : 'packs.validateToast'));
         }}
       >
-        <Check size={13} /> {t('packs.validate')}
+        <Check size={13} /> {t(target === 'display' ? 'disp.validate' : 'packs.validate')}
       </button>
     </div>
   );
 }
 
 /** Dernier refus du pack (motif écrit), s'il y en a un */
-export function LastPackRejection({ product: p }: { product: Product }) {
+export function LastPackRejection({ product: p, target = 'pack' }: { product: Product; target?: PackTarget }) {
   const { t } = useT();
-  const r = p.pack.rejection;
-  if (!r || packDone(p)) return null;
+  const r = trackOf(p, target).rejection;
+  if (!r || trackDone(p, target)) return null;
   return <div className="pk-lastrej small">{t('packs.lastReject', { by: r.step || r.by, reason: r.reason })}</div>;
 }

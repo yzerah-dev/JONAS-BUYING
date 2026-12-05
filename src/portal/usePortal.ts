@@ -1,8 +1,14 @@
-import type { Product } from '../data/types';
-import { bookingStage, currentUser, pendingVersion, signedVersion, packDone, useStore } from '../data/store';
+import type { PackTarget, Product } from '../data/types';
+import { bookingStage, currentUser, pendingVersion, signedVersion, trackDone, trackOf, useStore } from '../data/store';
 
-/** Le pack attend la validation de ce fournisseur */
-export const awaitsSupplier = (p: Product) => p.pack.sentToSupplier && p.pack.validations.fournisseur.state === 'pending' && !packDone(p);
+/** Le pack (ou le display) attend la validation de ce fournisseur */
+export const awaitsSupplier = (p: Product, t: PackTarget = 'pack') => {
+  if (t === 'display' && !p.display) return false;
+  const tr = trackOf(p, t);
+  return tr.sentToSupplier && tr.validations.fournisseur.state === 'pending' && !trackDone(p, t);
+};
+/** Pack ou display à valider par ce fournisseur */
+export const awaitsAny = (p: Product) => awaitsSupplier(p) || awaitsSupplier(p, 'display');
 
 /** Données visibles par le fournisseur connecté — et uniquement celles-ci. */
 export function usePortal() {
@@ -14,8 +20,8 @@ export function usePortal() {
   const proformas = state.proformas.filter((p) => p.supplierId === sid);
   const containers = state.containers.filter((c) => c.supplierId === sid);
 
-  const packsToValidate = products.filter(awaitsSupplier);
-  const dieCutsRequested = products.filter((p) => p.pack.dieCut === 'requested');
+  const packsToValidate = products.filter(awaitsAny);
+  const dieCutsRequested = products.filter((p) => p.pack.dieCut === 'requested' || p.display?.dieCut === 'requested');
   const plansRequested = containers.filter((c) => c.planRequested && !c.planValidated && ['a_booker', 'booking_demande', 'booke'].includes(c.status));
   /** Demandes de booking de JONAS à prendre en compte (plan, marchandise prête, boîtes demandées au transitaire) */
   const bookingsToDo = proformas.filter((p) => bookingStage(p) === 'fournisseur');

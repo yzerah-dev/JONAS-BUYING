@@ -10,7 +10,8 @@ import PhotoImport from '../components/PhotoImport';
 import { money } from '../lib/format';
 import { productSize } from '../lib/productSize';
 import { useT } from '../i18n';
-import { awaitsSupplier, usePortal } from './usePortal';
+import { awaitsAny, awaitsSupplier, usePortal } from './usePortal';
+import SupplierDisplay from './SupplierDisplay';
 import SupplierPackRounds from './SupplierPackRounds';
 import PackDecision, { LastPackRejection } from './PackDecision';
 import ProductChat from '../components/ProductChat';
@@ -43,7 +44,7 @@ export function PortalProducts() {
   const lists: Record<Tab, typeof products> = {
     all: products,
     order: products.filter((p) => onOrder.has(p.id)),
-    pack: products.filter(awaitsSupplier),
+    pack: products.filter(awaitsAny),
     dev: products.filter((p) => !p.developed),
   };
   const needle = q.trim().toLowerCase();
@@ -100,7 +101,7 @@ export function PortalProducts() {
               <div className="row">
                 <BrandLogo brand={brandOf(state.brands, p.brandId)} size={10} />
                 <div className="grow" />
-                {awaitsSupplier(p) ? <Pill color="orange">{t('flow.you')}</Pill> : <PackPill product={p} />}
+                {awaitsAny(p) ? <Pill color="orange">{t('flow.you')}</Pill> : <PackPill product={p} />}
               </div>
               <div>
                 <span className="ref-tag">{p.ref}</span> <span className="bold pcard-name">{p.name}</span>
@@ -200,7 +201,7 @@ export function PortalProducts() {
                   <td className="num">{p.pcb}</td>
                   <td className="num">{fmt.dec(p.cbmCarton, 3)}</td>
                   <td className="small">{p.ean}</td>
-                  <td>{awaitsSupplier(p) ? <Pill color="orange">{t('flow.you')}</Pill> : <PackPill product={p} />}</td>
+                  <td>{awaitsAny(p) ? <Pill color="orange">{t('flow.you')}</Pill> : <PackPill product={p} />}</td>
                 </tr>
               ))}
             </tbody>
@@ -287,6 +288,11 @@ export function PortalProductDetail() {
               </div>
             </div>
           </section>
+          {p.display && (
+            <section className="card pad">
+              <SupplierDisplay product={p} />
+            </section>
+          )}
         </div>
       </div>
       <AssortmentCard key={p.id} p={p} readOnly />

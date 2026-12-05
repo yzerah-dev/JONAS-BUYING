@@ -1,5 +1,5 @@
-import { Check, Clock, Package, RotateCcw, Scissors } from 'lucide-react';
-import { PACK_TRACK_LABELS, packTrack, type PackTrack } from '../data/store';
+import { Check, Clock, MonitorSmartphone, Package, RotateCcw, Scissors } from 'lucide-react';
+import { PACK_TRACK_LABELS, packTrack, trackStatus, type PackTrack } from '../data/store';
 import type { Product } from '../data/types';
 
 /** Rond + libellé d'un statut du pack */
@@ -43,6 +43,21 @@ export default function PackTrackDots({ p }: { p: Product }) {
     <span className="trk-list" aria-label={`Suivi pack : ${[dieCutMissing ? 'Die cut manquant' : '', TRACK_LOOK[status].label].filter(Boolean).join(', ')}`}>
       <TrackBadge k={status} />
       {dieCutMissing && <TrackBadge k="diecut" />}
+      {p.display && <DisplayBadge p={p} />}
+    </span>
+  );
+}
+
+/** Le produit a aussi un display : son statut à côté de celui du pack */
+function DisplayBadge({ p }: { p: Product }) {
+  const { status } = trackStatus(p, 'display');
+  const l = TRACK_LOOK[status];
+  return (
+    <span className={`trk ${l.cls}`} data-k="display">
+      <span className="trk-round">
+        <MonitorSmartphone size={18} strokeWidth={2.4} />
+      </span>
+      <span className="trk-label">Display : {l.label.replace(/^Pack /, '').toLowerCase()}</span>
     </span>
   );
 }

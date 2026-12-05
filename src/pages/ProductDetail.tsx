@@ -64,6 +64,7 @@ import DuplicateProduct from '../components/DuplicateProduct';
 import { DriveDocsButton } from '../components/DriveDocs';
 import ProductDocs from '../components/ProductDocs';
 import PpwrTab from '../components/PpwrTab';
+import DisplayPane from '../components/DisplayPane';
 import { unreadCount } from '../lib/chat';
 import { TODAY, dec, fdate, fshort, money, num, weekLabel } from '../lib/format';
 import { cur0, curSumLabel, sumCur } from '../lib/curr';
@@ -248,6 +249,9 @@ export default function ProductDetail() {
       {tab === 'design' && (
         <>
           <DesignCard p={p} full />
+          <div className="card pad mt" aria-label="Display">
+            <DisplayPane p={p} />
+          </div>
           <div className="card pad mt">
             <LabelAdviceCard p={p} />
           </div>

@@ -44,6 +44,7 @@ import { proformaDocPdf } from '../lib/proformaPdf';
 import { saveBlob } from '../lib/files';
 import PortalFlow from './PortalFlow';
 export { PortalProducts, PortalProductDetail } from './PortalProduct';
+import SupplierDisplay from './SupplierDisplay';
 import PackDecision, { LastPackRejection } from './PackDecision';
 import { money } from '../lib/format';
 import { fxOf } from '../data/store';
@@ -620,6 +621,7 @@ export function PortalPacks() {
                   <PackDecision product={p} />
                 </div>
               </div>
+              <SupplierDisplay product={p} compact />
             </div>
           );
         })}

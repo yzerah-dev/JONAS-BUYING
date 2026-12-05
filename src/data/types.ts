@@ -132,6 +132,27 @@ export interface Pack {
   existing?: { at: string; by: string; prev: { validations: Record<ValidationStep, Validation>; developed: boolean; devStage: number; nextAction: string } };
 }
 
+/** Circuit suivi : le pack, ou le display (présentoir) quand le produit en a un */
+export type PackTarget = 'pack' | 'display';
+
+/**
+ * Display (présentoir, PLV) à réaliser en plus du pack : même circuit que le pack
+ * (die cut, fichier fini en versions, validations Direction → Moinard → fournisseur).
+ * Même designer et même date de rendu que le pack. Le produit n'est terminé que quand le pack ET le display sont validés.
+ */
+export interface Display extends Pick<Pack, 'validations' | 'dieCut' | 'artworkVersions' | 'sentToSupplier' | 'files' | 'rejection' | 'startedAt' | 'resentAt'> {
+  /** Type de display (présentoir de sol, de comptoir, box…) */
+  type: string;
+  /** Nombre de displays et de pièces par display */
+  qty?: number;
+  pcsPerDisplay?: number;
+  note?: string;
+  at: string;
+  by: string;
+}
+
+export const DISPLAY_TYPES = ['Présentoir de sol', 'Présentoir de comptoir', 'Box display (PDV)', 'Palette display', 'Demi-palette display', 'Stop-rayon / PLV', 'Autre'] as const;
+
 /**
  * Rubriques de l'espace pack :
  * brief (photos d'inspiration), diecut, oldpack (ancien pack), pack (versions du designer),
@@ -293,6 +314,8 @@ export interface Product {
   /** Poussé en urgence par l'acheteur (onglet PUSH URGENT) */
   urgent?: boolean;
   pack: Pack;
+  /** Display à réaliser en plus du pack */
+  display?: Display;
   stock: Record<string, number>; // par site
 }
 

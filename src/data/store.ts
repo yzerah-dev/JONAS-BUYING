@@ -41,6 +41,9 @@ import type {
   Forwarder,
   JournalEntry,
   PackFile,
+  PackTarget,
+  Pack,
+  Display,
   PackFileKind,
   Quotation,
   QuoteRound,
@@ -226,16 +229,18 @@ export type Action =
   /** Règlement partiel ou total (plusieurs virements possibles) */
   | { type: 'addPayment'; id: string; kind: 'deposit' | 'balance'; amount: number; date: ISODate }
   | { type: 'removePayment'; id: string; paymentId: string }
-  | { type: 'validatePack'; productId: string }
+  | { type: 'validatePack'; productId: string; /** Circuit visé : le pack (par défaut) ou le display */ target?: PackTarget }
   /** Étape Moinard (partie légale) validée par le contrôle IA du pack ou forcée */
   | { type: 'validateLegal'; productId: string; via: 'ia' | 'force' }
-  | { type: 'rejectPack'; productId: string; /** Demande de modification écrite */ reason?: string }
-  | { type: 'requestDieCut'; productId: string }
-  | { type: 'receiveDieCut'; productId: string }
+  | { type: 'rejectPack'; productId: string; /** Demande de modification écrite */ reason?: string; target?: PackTarget }
+  | { type: 'requestDieCut'; productId: string; target?: PackTarget }
+  | { type: 'receiveDieCut'; productId: string; target?: PackTarget }
   | { type: 'uploadArtwork'; productId: string }
-  | { type: 'forwardPack'; productId: string }
+  | { type: 'forwardPack'; productId: string; target?: PackTarget }
   /** Renvoie le pack au fournisseur (nouvel e-mail), tant qu'il ne l'a pas validé */
-  | { type: 'resendPack'; productId: string }
+  | { type: 'resendPack'; productId: string; target?: PackTarget }
+  /** Display à réaliser en plus du pack (null : plus de display) */
+  | { type: 'setDisplay'; productId: string; display: { type: string; qty?: number; pcsPerDisplay?: number; note?: string } | null }
   | { type: 'allocate'; containerId: string; proformaId: string; productId: string; qty: number }
   | { type: 'deallocate'; containerId: string; proformaId: string; productId: string }
   | { type: 'deleteContainer'; containerId: string }
@@ -332,8 +337,8 @@ export type Action =
   | { type: 'planPack'; productId: string; date: ISODate | null }
   | { type: 'setPackBrief'; productId: string; brief: string }
   | { type: 'requestNewPack'; productId: string; reason: string }
-  | { type: 'addPackFiles'; productId: string; kind: PackFileKind; files: Omit<PackFile, 'kind' | 'version' | 'uploadedAt' | 'uploadedBy'>[]; fromDrive?: boolean }
-  | { type: 'removePackFile'; productId: string; fileId: string }
+  | { type: 'addPackFiles'; productId: string; kind: PackFileKind; files: Omit<PackFile, 'kind' | 'version' | 'uploadedAt' | 'uploadedBy'>[]; fromDrive?: boolean; target?: PackTarget }
+  | { type: 'removePackFile'; productId: string; fileId: string; target?: PackTarget }
   | { type: 'setCapacity'; designer: string; capacity: number | null }
   | { type: 'setDefaultCapacity'; capacity: number }
   | { type: 'setCompany'; company: Company }
@@ -638,6 +643,8 @@ export function isAllowed(s: State, a: Action): boolean {
   const u = currentUser(s);
   // Compte désactivé : plus aucune action (y compris fournisseurs et transitaires)
   if (a.type !== 'reset' && a.type !== 'login' && !u.active) return false;
+  // Circuit du display : seulement si le produit en a un
+  if ('target' in a && a.target === 'display' && 'productId' in a && !s.products.find((x) => x.id === a.productId)?.display) return false;
   switch (a.type) {
     case 'reset':
     case 'login':
@@ -645,13 +652,15 @@ export function isAllowed(s: State, a: Action): boolean {
     case 'validatePack': {
       const p = s.products.find((x) => x.id === a.productId);
       if (!p) return false;
-      const step = VALIDATION_STEPS.find((st) => p.pack.validations[st].state !== 'done');
+      const tr = trackOf(p, a.target);
+      const step = VALIDATION_STEPS.find((st) => tr.validations[st].state !== 'done');
       if (!step || !canValidateStep(u, step)) return false;
-      return step !== 'fournisseur' || u.role === 'pilote' || (p.supplierId === u.supplierId && p.pack.sentToSupplier);
+      return step !== 'fournisseur' || u.role === 'pilote' || (p.supplierId === u.supplierId && tr.sentToSupplier);
     }
     case 'resendPack': {
       const p = s.products.find((x) => x.id === a.productId);
-      if (!p || isSupplier(u) || isForwarder(u) || !p.pack.sentToSupplier || p.pack.validations.fournisseur.state === 'done') return false;
+      const tr = p && trackOf(p, a.target);
+      if (!p || !tr || isSupplier(u) || isForwarder(u) || !tr.sentToSupplier || tr.validations.fournisseur.state === 'done') return false;
       return u.role === 'pilote' || can(u, 'pack.design') || can(u, 'pack.reject');
     }
     case 'validateLegal': {
@@ -662,7 +671,8 @@ export function isAllowed(s: State, a: Action): boolean {
     case 'rejectPack': {
       const p = s.products.find((x) => x.id === a.productId);
       if (!p) return false;
-      if (isSupplier(u)) return p.supplierId === u.supplierId && p.pack.validations.fournisseur.state === 'pending' && p.pack.sentToSupplier;
+      const tr = trackOf(p, a.target);
+      if (isSupplier(u)) return p.supplierId === u.supplierId && tr.validations.fournisseur.state === 'pending' && tr.sentToSupplier;
       return can(u, 'pack.reject');
     }
     case 'setProductPhoto':
@@ -730,6 +740,8 @@ export function isAllowed(s: State, a: Action): boolean {
       );
     case 'addPackFiles':
       // Pack existant retrouvé dans Google Drive : importable aussi par l'équipe qui gère les fiches (Direction, acheteurs)
+      // Display : die cut, fichier fini (versions) et dossier créa seulement
+      if (a.target === 'display' && !['diecut', 'pack', 'crea'].includes(a.kind)) return false;
       return canPackFiles(s, u, a.productId, a.kind) || (!!a.fromDrive && a.kind === 'pack' && canDriveImport(s, u, a.productId));
     case 'addBrandAssets':
       return canBrandAssets(u) && s.brands.some((b) => b.id === a.brandId) && a.files.length > 0;
@@ -741,12 +753,20 @@ export function isAllowed(s: State, a: Action): boolean {
       return canBrandAssets(u) && !!s.brands.find((b) => b.id === a.brandId)?.assets?.some((x) => x.fileId === a.fileId);
     case 'removePackFile': {
       const p = s.products.find((x) => x.id === a.productId);
-      const f = p?.pack.files?.find((x) => x.id === a.fileId);
+      const f = p && trackOf(p, a.target).files?.find((x) => x.id === a.fileId);
       // Pack validé par tout le monde : pack, die cut et documents ne se suppriment plus
-      return !!p && !!f && canPackFiles(s, u, a.productId, f.kind) && !packFileLocked(p, f.kind);
+      return !!p && !!f && canPackFiles(s, u, a.productId, f.kind) && !packFileLocked(p, f.kind, a.target);
     }
     case 'requestNewPack':
       return !!a.reason.trim() && canRequestNewPack(u) && s.products.some((x) => x.id === a.productId);
+    case 'setDisplay': {
+      const p = s.products.find((x) => x.id === a.productId);
+      if (!p || !(canEditProduct(u) || can(u, 'pack.assign'))) return false;
+      // Un display déjà travaillé (fichiers ou validations) ne se retire que par la Direction ou le Pilote
+      if (a.display === null && p.display && ((p.display.files ?? []).length || VALIDATION_STEPS.some((st) => p.display!.validations[st].state === 'done')))
+        return can(u, 'proforma.sign') || u.role === 'pilote';
+      return a.display === null || (!!a.display.type.trim() && [a.display.qty, a.display.pcsPerDisplay].every((n) => n === undefined || (n >= 0 && n < 1e7)));
+    }
     case 'setPackBrief':
       return canEditProduct(u) && s.products.some((x) => x.id === a.productId);
     case 'startPack':
@@ -2345,14 +2365,15 @@ function applyAction(s: State, a: Action): State {
     }
     case 'validatePack':
       return mapP(s, a.productId, (p) => {
-        const v = { ...p.pack.validations };
+        const tr = trackOf(p, a.target);
+        const v = { ...tr.validations };
         const idx = VALIDATION_STEPS.findIndex((st) => v[st].state !== 'done');
         if (idx < 0) return p;
         v[VALIDATION_STEPS[idx]] = { state: 'done', date: TODAY };
         if (idx + 1 < VALIDATION_STEPS.length) v[VALIDATION_STEPS[idx + 1]] = { state: 'pending' };
-        // Validé par Moinard (avant-dernière étape) : le pack part tout seul chez le fournisseur
+        // Validé par Moinard (avant-dernière étape) : le pack (ou le display) part tout seul chez le fournisseur
         const toSupplier = VALIDATION_STEPS[idx + 1] === 'fournisseur' || idx === VALIDATION_STEPS.length - 1;
-        return { ...p, pack: { ...p.pack, validations: v, sentToSupplier: toSupplier ? true : p.pack.sentToSupplier } };
+        return putTrack(p, a.target, { validations: v, sentToSupplier: toSupplier ? true : tr.sentToSupplier });
       });
     case 'validateLegal':
       return mapP(s, a.productId, (p) => ({
@@ -2365,17 +2386,36 @@ function applyAction(s: State, a: Action): State {
       }));
     case 'rejectPack':
       return mapP(s, a.productId, (p) => {
-        const v = { ...p.pack.validations };
+        const tr = trackOf(p, a.target);
+        const v = { ...tr.validations };
         const step = VALIDATION_STEPS.find((st) => v[st].state !== 'done');
         VALIDATION_STEPS.forEach((st, i) => (v[st] = i === 0 ? { state: 'pending' } : { state: 'todo' }));
-        const version = Math.max(p.pack.artworkVersions, ...(p.pack.files ?? []).filter((f) => f.kind === 'pack').map((f) => f.version ?? 0));
-        const rejection = a.reason?.trim() ? { at: nowStamp(), by: me, step: step ? VALIDATION_LABELS[step] : '', reason: a.reason.trim(), version } : p.pack.rejection;
-        return { ...p, pack: { ...p.pack, validations: v, rejection } };
+        const version = Math.max(tr.artworkVersions, ...(tr.files ?? []).filter((f) => f.kind === 'pack').map((f) => f.version ?? 0));
+        const rejection = a.reason?.trim() ? { at: nowStamp(), by: me, step: step ? VALIDATION_LABELS[step] : '', reason: a.reason.trim(), version } : tr.rejection;
+        return putTrack(p, a.target, { validations: v, rejection });
       });
     case 'requestDieCut':
-      return mapP(s, a.productId, (p) => ({ ...p, pack: { ...p.pack, dieCut: 'requested' } }));
+      return mapP(s, a.productId, (p) => putTrack(p, a.target, { dieCut: 'requested' }));
     case 'receiveDieCut':
-      return mapP(s, a.productId, (p) => ({ ...p, pack: { ...p.pack, dieCut: 'received' } }));
+      return mapP(s, a.productId, (p) => putTrack(p, a.target, { dieCut: 'received' }));
+    case 'setDisplay':
+      return mapP(s, a.productId, (p) => {
+        if (!a.display) return { ...p, display: undefined };
+        const info = { type: a.display.type.trim(), qty: a.display.qty, pcsPerDisplay: a.display.pcsPerDisplay, note: a.display.note?.trim() || undefined };
+        if (p.display) return { ...p, display: { ...p.display, ...info } };
+        return {
+          ...p,
+          display: {
+            ...info,
+            validations: { direction: { state: 'todo' }, moinard: { state: 'todo' }, fournisseur: { state: 'todo' } },
+            dieCut: 'none',
+            artworkVersions: 0,
+            sentToSupplier: false,
+            at: nowStamp(),
+            by: me,
+          },
+        };
+      });
     case 'uploadArtwork':
       return mapP(s, a.productId, (p) => {
         const v = { ...p.pack.validations };
@@ -2383,9 +2423,9 @@ function applyAction(s: State, a: Action): State {
         return { ...p, pack: { ...p.pack, artworkVersions: p.pack.artworkVersions + 1, validations: v, startedAt: p.pack.startedAt ?? nowStamp() } };
       });
     case 'forwardPack':
-      return mapP(s, a.productId, (p) => ({ ...p, pack: { ...p.pack, sentToSupplier: true } }));
+      return mapP(s, a.productId, (p) => putTrack(p, a.target, { sentToSupplier: true }));
     case 'resendPack':
-      return mapP(s, a.productId, (p) => ({ ...p, pack: { ...p.pack, resentAt: new Date().toISOString() } }));
+      return mapP(s, a.productId, (p) => putTrack(p, a.target, { resentAt: new Date().toISOString() }));
     case 'allocate': {
       const next = mapC(s, a.containerId, (c) => {
         const existing = c.allocations.find((x) => x.proformaId === a.proformaId && x.productId === a.productId);
@@ -3063,6 +3103,32 @@ function applyAction(s: State, a: Action): State {
       return { ...s, products: s.products.map((p) => (add.has(p.id) ? withPhotos(p, [...allPhotos(p), ...add.get(p.id)!]) : p)) };
     }
     case 'addPackFiles':
+      if (a.target === 'display')
+        return mapP(s, a.productId, (p) => {
+          const d = p.display!;
+          const files = d.files ?? [];
+          const stamp = nowStamp();
+          let version = Math.max(d.artworkVersions, ...files.filter((f) => f.kind === 'pack').map((f) => f.version ?? 0));
+          const added: PackFile[] = a.files.map((f) => ({ ...f, kind: a.kind, version: a.kind === 'pack' ? ++version : undefined, uploadedAt: stamp, uploadedBy: me }));
+          const next = {
+            ...d,
+            files: [...files, ...added],
+            startedAt: a.kind === 'pack' || a.kind === 'crea' ? (d.startedAt ?? stamp) : d.startedAt,
+            dieCut: a.kind === 'diecut' ? ('received' as const) : d.dieCut,
+          };
+          // Nouvelle version du display : le circuit (re)part de la Direction
+          if (a.kind === 'pack')
+            return {
+              ...p,
+              display: {
+                ...next,
+                validations: { direction: { state: 'pending' }, moinard: { state: 'todo' }, fournisseur: { state: 'todo' } },
+                sentToSupplier: false,
+                artworkVersions: Math.max(d.artworkVersions, version),
+              },
+            };
+          return { ...p, display: next };
+        });
       return mapP(s, a.productId, (p) => {
         const files = p.pack.files ?? [];
         const stamp = nowStamp();
@@ -3106,7 +3172,7 @@ function applyAction(s: State, a: Action): State {
     case 'setPackBrief':
       return mapP(s, a.productId, (p) => ({ ...p, pack: { ...p.pack, brief: a.brief.trim() || undefined } }));
     case 'removePackFile':
-      return mapP(s, a.productId, (p) => ({ ...p, pack: { ...p.pack, files: (p.pack.files ?? []).filter((f) => f.id !== a.fileId) } }));
+      return mapP(s, a.productId, (p) => putTrack(p, a.target, { files: (trackOf(p, a.target).files ?? []).filter((f) => f.id !== a.fileId) }));
     case 'reassignPack':
       return mapP(s, a.productId, (p) => {
         let deadline = p.pack.artworkDeadline;
@@ -3346,22 +3412,31 @@ function describe(s: State, a: Action): { target?: string; text: string } | null
     case 'validatePack': {
       const p = s.products.find((x) => x.id === a.productId);
       const st = p && VALIDATION_STEPS.find((v) => p.pack.validations[v].state !== 'done');
-      return { target: ref(a.productId), text: `Pack validé${st ? ` (étape ${VALIDATION_LABELS[st]})` : ''}` };
+      const st2 = p && a.target === 'display' && p.display ? VALIDATION_STEPS.find((v) => p.display!.validations[v].state !== 'done') : st;
+      return { target: ref(a.productId), text: `${a.target === 'display' ? 'Display' : 'Pack'} validé${st2 ? ` (étape ${VALIDATION_LABELS[st2]})` : ''}` };
     }
     case 'validateLegal':
       return { target: ref(a.productId), text: a.via === 'ia' ? 'Partie légale validée par le contrôle IA du pack (à la place de Moinard)' : 'Validation légale forcée (sans Moinard)' };
     case 'rejectPack':
-      return { target: ref(a.productId), text: `Pack refusé, retour au designer${a.reason?.trim() ? ` — modifications demandées : ${a.reason.trim()}` : ''}` };
+      return {
+        target: ref(a.productId),
+        text: `${a.target === 'display' ? 'Display' : 'Pack'} refusé, retour au designer${a.reason?.trim() ? ` — modifications demandées : ${a.reason.trim()}` : ''}`,
+      };
     case 'requestDieCut':
-      return { target: ref(a.productId), text: 'Die cut demandé' };
+      return { target: ref(a.productId), text: a.target === 'display' ? 'Die cut du display demandé' : 'Die cut demandé' };
     case 'receiveDieCut':
-      return { target: ref(a.productId), text: 'Die cut reçu' };
+      return { target: ref(a.productId), text: a.target === 'display' ? 'Die cut du display reçu' : 'Die cut reçu' };
     case 'uploadArtwork':
       return { target: ref(a.productId), text: 'Nouvelle version d’artwork' };
     case 'forwardPack':
-      return { target: ref(a.productId), text: 'Pack transmis au fournisseur' };
+      return { target: ref(a.productId), text: a.target === 'display' ? 'Display transmis au fournisseur' : 'Pack transmis au fournisseur' };
     case 'resendPack':
-      return { target: ref(a.productId), text: 'Pack renvoyé au fournisseur' };
+      return { target: ref(a.productId), text: a.target === 'display' ? 'Display renvoyé au fournisseur' : 'Pack renvoyé au fournisseur' };
+    case 'setDisplay':
+      return {
+        target: ref(a.productId),
+        text: a.display ? `Display : ${a.display.type}${a.display.qty ? ` × ${a.display.qty}` : ''}${a.display.pcsPerDisplay ? ` (${a.display.pcsPerDisplay} pcs/display)` : ''}` : 'Display retiré',
+      };
     case 'allocate':
       return { target: ctn(a.containerId), text: `${a.qty} pcs ${ref(a.productId)} affectées (${a.proformaId})` };
     case 'deallocate':
@@ -3497,6 +3572,11 @@ function describe(s: State, a: Action): { target?: string; text: string } | null
       return { target: ref(a.productId), text: a.date ? `Début prévu le ${a.date}` : 'Début prévu retiré' };
     case 'addPackFiles': {
       const where: Record<PackFileKind, string> = { brief: 'au brief marketing', diecut: 'au die cut', oldpack: 'à l’ancien pack', pack: '', crea: 'au dossier pack', quality: 'aux fiches qualité' };
+      if (a.target === 'display')
+        return {
+          target: ref(a.productId),
+          text: a.kind === 'pack' ? `Display uploadé (${a.files[0]?.name ?? ''})` : `${a.files.length} fichier(s) ajouté(s) ${a.kind === 'diecut' ? 'au die cut du display' : 'au dossier display'}`,
+        };
       return { target: ref(a.productId), text: a.kind === 'pack' ? `Pack uploadé (${a.files[0]?.name ?? ''})` : `${a.files.length} fichier(s) ajouté(s) ${where[a.kind]}` };
     }
     case 'setPackBrief':
@@ -3865,23 +3945,39 @@ export function canPackFiles(s: State, u: User, productId: string, kind: PackFil
 }
 
 /** Pack validé par tout le circuit : pack, die cut et documents verrouillés (plus de suppression) */
-export const packFileLocked = (p: Product, kind: PackFileKind) => packDone(p) && (kind === 'pack' || kind === 'diecut' || kind === 'quality');
+export const packFileLocked = (p: Product, kind: PackFileKind, t: PackTarget = 'pack') => trackDone(p, t) && (kind === 'pack' || kind === 'diecut' || kind === 'quality');
 /** Demande de nouveau pack : Direction et acheteurs (et le Pilote) */
 export const canRequestNewPack = (u: User) => u.active && ['direction', 'acheteur', 'pilote'].includes(u.role);
 
 /** Suivi du pack (page Développement) : die cut manquant, et où en est le pack */
 export type PackTrack = 'a_faire' | 'attente' | 'a_refaire' | 'valide';
 export const PACK_TRACK_LABELS: Record<PackTrack, string> = { a_faire: 'Pack à faire', attente: 'Pack en attente de validation', a_refaire: 'Pack à refaire', valide: 'Pack validé' };
-export function packTrack(p: Product): { dieCutMissing: boolean; status: PackTrack } {
-  const files = p.pack.files ?? [];
-  const dieCutMissing = !files.some((f) => f.kind === 'diecut') && p.pack.dieCut !== 'received';
-  const lastPack = Math.max(p.pack.artworkVersions, ...files.filter((f) => f.kind === 'pack').map((f) => f.version ?? 0));
-  const hasPack = files.some((f) => f.kind === 'pack') || (!p.pack.newRequest && p.pack.artworkVersions > 0);
+/** Suivi d'un circuit (pack ou display) */
+export function trackStatus(p: Product, t: PackTarget = 'pack'): { dieCutMissing: boolean; status: PackTrack } {
+  const tr = trackOf(p, t);
+  const files = tr.files ?? [];
+  const dieCutMissing = !files.some((f) => f.kind === 'diecut') && tr.dieCut !== 'received';
+  const lastPack = Math.max(tr.artworkVersions, ...files.filter((f) => f.kind === 'pack').map((f) => f.version ?? 0));
+  const hasPack = files.some((f) => f.kind === 'pack') || (!(t === 'pack' && p.pack.newRequest) && tr.artworkVersions > 0);
   let status: PackTrack = 'a_faire';
-  if (packDone(p)) status = 'valide';
-  else if (p.pack.rejection && p.pack.rejection.version >= lastPack) status = 'a_refaire';
-  else if (hasPack && VALIDATION_STEPS.some((st) => p.pack.validations[st].state !== 'todo')) status = 'attente';
+  if (trackDone(p, t)) status = 'valide';
+  else if (tr.rejection && tr.rejection.version >= lastPack) status = 'a_refaire';
+  else if (hasPack && VALIDATION_STEPS.some((st) => tr.validations[st].state !== 'todo')) status = 'attente';
   return { dieCutMissing, status };
+}
+/** Suivi du produit : pack et display réunis (le plus en retard l'emporte) */
+export function packTrack(p: Product): { dieCutMissing: boolean; status: PackTrack } {
+  const pk = trackStatus(p, 'pack');
+  if (!p.display) return pk;
+  const ds = trackStatus(p, 'display');
+  const status: PackTrack = [pk.status, ds.status].includes('a_refaire')
+    ? 'a_refaire'
+    : pk.status === 'valide' && ds.status === 'valide'
+      ? 'valide'
+      : [pk.status, ds.status].includes('attente')
+        ? 'attente'
+        : 'a_faire';
+  return { dieCutMissing: pk.dieCutMissing || ds.dieCutMissing, status };
 }
 
 /** Filtre « Suivi pack » : tous, die cut manquant, ou un statut du pack */
@@ -4057,12 +4153,29 @@ export function newSupplierId(s: State, name: string) {
 }
 
 /** Un pack est terminé uniquement après les quatre validations. */
+/** Circuit pack (par défaut) ou display d'un produit */
+export const trackOf = (p: Product, t: PackTarget = 'pack'): Pack | Display => (t === 'display' && p.display ? p.display : p.pack);
+/** Modifie le circuit visé (pack ou display) */
+function putTrack(p: Product, t: PackTarget | undefined, patch: Partial<Pack & Display>): Product {
+  if (t === 'display') return p.display ? { ...p, display: { ...p.display, ...patch } } : p;
+  return { ...p, pack: { ...p.pack, ...patch } };
+}
+/** Pack (ou display) validé par tout le circuit */
+export const trackDone = (p: Product, t: PackTarget = 'pack') => {
+  const tr = trackOf(p, t);
+  return VALIDATION_STEPS.every((st) => tr.validations[st].state === 'done');
+};
+/** Le produit a un display, pas encore validé */
+export const displayPending = (p: Product) => !!p.display && !trackDone(p, 'display');
+
+/** État du pack… et du display : le produit n'est terminé que quand les deux sont validés */
 export function packState(p: Product): PackState {
-  const done = VALIDATION_STEPS.filter((s) => p.pack.validations[s].state === 'done').length;
-  if (done === VALIDATION_STEPS.length) return 'ok';
-  // « En cours » seulement quand le designer a commencé (bouton Commencer) ou déposé un pack
-  const started = !!p.pack.startedAt || p.pack.artworkVersions > 0 || (p.pack.files ?? []).some((f) => f.kind === 'pack' || f.kind === 'crea');
-  return done > 0 || started ? 'en_cours' : 'a_faire';
+  const tracks: (Pack | Display)[] = p.display ? [p.pack, p.display] : [p.pack];
+  if (tracks.every((tr) => VALIDATION_STEPS.every((st) => tr.validations[st].state === 'done'))) return 'ok';
+  const done = tracks.some((tr) => VALIDATION_STEPS.some((st) => tr.validations[st].state === 'done'));
+  // « En cours » seulement quand le designer a commencé (bouton Commencer) ou déposé un pack / un display
+  const started = tracks.some((tr) => !!tr.startedAt || tr.artworkVersions > 0 || (tr.files ?? []).some((f) => f.kind === 'pack' || f.kind === 'crea'));
+  return done || started ? 'en_cours' : 'a_faire';
 }
 export function packDone(p: Product) {
   return packState(p) === 'ok';

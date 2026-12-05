@@ -11,6 +11,7 @@ import {
   ChevronDown,
   ChevronLeft,
   ChevronRight,
+  MonitorSmartphone,
   ExternalLink,
   ChevronUp,
   Download,
@@ -30,6 +31,7 @@ import {
   X,
 } from 'lucide-react';
 import PackFiles from '../components/PackFiles';
+import DisplayPane from '../components/DisplayPane';
 import FilterChip from '../components/FilterChip';
 import AssignDesigner from '../components/AssignDesigner';
 import LabelAdviceCard from '../components/LabelAdviceCard';
@@ -37,7 +39,7 @@ import ProductChat from '../components/ProductChat';
 import { unreadCount } from '../lib/chat';
 import { pressable } from '../lib/a11y';
 import DesignationsCard from '../components/DesignationsCard';
-import { brandOf, byId, capacityOf, matchTrack, packDone, packLate, packTrack, TRACK_CHIPS, TRACK_ORDER, useAuth, useStore, type State, type TrackFilter } from '../data/store';
+import { trackDone, brandOf, byId, capacityOf, matchTrack, packDone, packLate, packTrack, TRACK_CHIPS, TRACK_ORDER, useAuth, useStore, type State, type TrackFilter } from '../data/store';
 import PackTrackDots, { TrackRound } from '../components/PackTrack';
 import type { Product } from '../data/types';
 import { VALIDATION_LABELS, VALIDATION_STEPS } from '../data/types';
@@ -853,7 +855,14 @@ function PackCard({
       <div className="pk-card-body">
         <b>{p.ref}</b>
         <span className="pk-card-name">{p.name}</span>
-        <small className="muted">{byId(state.suppliers, p.supplierId).shortName}</small>
+        <small className="muted">
+          {byId(state.suppliers, p.supplierId).shortName}
+          {p.display && (
+            <span className={`pk-disp ${trackDone(p, 'display') ? 'ok' : ''}`} title={`Display : ${p.display.type}`}>
+              <MonitorSmartphone size={11} /> Display
+            </span>
+          )}
+        </small>
         <div className="pk-card-foot">
           <Pill color={late ? 'red' : tone}>{late ? 'En retard' : label}</Pill>
           <span className={late ? 'red bold' : 'muted'}>{fshort(p.pack.artworkDeadline)}</span>
@@ -1074,7 +1083,7 @@ function PackPlanning({ p }: { p: Product }) {
 function PackPanel({ p, wide }: { p: Product; wide?: boolean }) {
   const { state, dispatch } = useStore();
   const auth = useAuth();
-  const [sub, setSub] = useState<'pack' | 'diecut' | 'brief' | 'fichiers' | 'etiquetage' | 'discussion'>('fichiers');
+  const [sub, setSub] = useState<'pack' | 'diecut' | 'brief' | 'fichiers' | 'display' | 'etiquetage' | 'discussion'>('fichiers');
   const sup = byId(state.suppliers, p.supplierId);
   const pf = proformaOf(state, p);
   const done = packDone(p);
@@ -1104,6 +1113,11 @@ function PackPanel({ p, wide }: { p: Product; wide?: boolean }) {
       </h3>
       <div className="row mt small">
         Type de pack <Pill color="violet">{p.pack.type}</Pill>
+        {p.display && (
+          <Pill color="violet" icon={<MonitorSmartphone size={12} />}>
+            + Display {p.display.type.toLowerCase()}
+          </Pill>
+        )}
       </div>
       <div className="row mt small wrap">
         Collection <Pill color="grey">{p.collection}</Pill>
@@ -1149,6 +1163,7 @@ function PackPanel({ p, wide }: { p: Product; wide?: boolean }) {
           { id: 'diecut', label: 'Die cut', icon: <Scissors size={14} /> },
           { id: 'brief', label: 'Brief', icon: <FileText size={14} /> },
           { id: 'fichiers', label: `Fichiers (${(p.pack.files ?? []).length})`, icon: <Layers size={14} /> },
+          { id: 'display', label: p.display ? `Display${trackDone(p, 'display') ? ' ✓' : ''}` : '+ Display', icon: <MonitorSmartphone size={14} /> },
           { id: 'etiquetage', label: p.labelAdvice ? 'Étiquetage ✓' : 'Étiquetage', icon: <Tag size={14} /> },
           { id: 'discussion', label: `Discussion${unreadCount(p, 'jonas') ? ` (${unreadCount(p, 'jonas')})` : ''}`, icon: <MessageCircle size={14} /> },
         ]}
@@ -1196,6 +1211,7 @@ function PackPanel({ p, wide }: { p: Product; wide?: boolean }) {
         </div>
       )}
       {sub === 'fichiers' && <PackFiles p={p} />}
+      {sub === 'display' && <DisplayPane p={p} />}
       {sub === 'etiquetage' && <LabelAdviceCard p={p} />}
       {sub === 'discussion' && <ProductChat p={p} />}
     </>
