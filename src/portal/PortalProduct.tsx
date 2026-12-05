@@ -12,6 +12,7 @@ import { productSize } from '../lib/productSize';
 import { useT } from '../i18n';
 import { awaitsAny, awaitsSupplier, usePortal } from './usePortal';
 import SupplierDisplay from './SupplierDisplay';
+import SupplierCompliance from './SupplierCompliance';
 import SupplierPackRounds from './SupplierPackRounds';
 import PackDecision, { LastPackRejection } from './PackDecision';
 import ProductChat from '../components/ProductChat';
@@ -294,6 +295,9 @@ export function PortalProductDetail() {
             </section>
           )}
         </div>
+      </div>
+      <div className="mt">
+        <SupplierCompliance product={p} />
       </div>
       <AssortmentCard key={p.id} p={p} readOnly />
       <section className="card pad mt" aria-label={t('pp.orders')}>

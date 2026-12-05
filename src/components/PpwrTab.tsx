@@ -60,7 +60,7 @@ const STATUS: Record<PpwrStatus, { label: string; cls: string; icon: ReactNode }
 };
 
 /** Champ numérique enregistré en le quittant (ou Entrée) */
-function NumIn({
+export function NumIn({
   value,
   onSave,
   label,
@@ -100,7 +100,7 @@ function NumIn({
 }
 
 /** Conforme / non conforme / à vérifier */
-function Answer({ value, onChange, label, disabled }: { value?: PpwrAnswer; onChange: (v: PpwrAnswer) => void; label: string; disabled?: boolean }) {
+export function Answer({ value, onChange, label, disabled }: { value?: PpwrAnswer; onChange: (v: PpwrAnswer) => void; label: string; disabled?: boolean }) {
   return (
     <div className="ppwr-seg" role="radiogroup" aria-label={label}>
       {(
@@ -126,7 +126,7 @@ function Answer({ value, onChange, label, disabled }: { value?: PpwrAnswer; onCh
   );
 }
 
-function Section({ title, icon, children, sub, action }: { title: string; icon: ReactNode; children: ReactNode; sub?: string; action?: ReactNode }) {
+export function Section({ title, icon, children, sub, action }: { title: string; icon: ReactNode; children: ReactNode; sub?: string; action?: ReactNode }) {
   return (
     <section className="card ppwr-card" aria-label={title}>
       <header className="ppwr-card-h">

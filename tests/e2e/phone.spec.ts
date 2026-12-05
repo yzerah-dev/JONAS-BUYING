@@ -24,7 +24,18 @@ const ROUTES = [
   'parametres',
 ];
 
-const PORTAL_ROUTES = ['portail', 'portail/quotations', 'portail/offres', 'portail/produits', 'portail/proformas?pf=PF-2026-0143', 'portail/packs?vue=tous', 'portail/chargement', 'portail/conteneurs', 'portail/finance'];
+const PORTAL_ROUTES = [
+  'portail',
+  'portail/quotations',
+  'portail/offres',
+  'portail/produits',
+  'portail/proformas?pf=PF-2026-0143',
+  'portail/packs?vue=tous',
+  'portail/conformite',
+  'portail/chargement',
+  'portail/conteneurs',
+  'portail/finance',
+];
 
 test.describe('Téléphone : pas de défilement horizontal', () => {
   for (const route of ROUTES) {

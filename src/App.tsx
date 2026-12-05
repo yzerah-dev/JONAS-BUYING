@@ -34,6 +34,7 @@ const PortalProducts = portal('PortalProducts');
 const PortalProductDetail = portal('PortalProductDetail');
 const PortalProformas = portal('PortalProformas');
 const PortalPacks = portal('PortalPacks');
+const PortalConformite = portal('PortalConformite');
 const PortalLoading = portal('PortalLoading');
 const PortalBooking = portal('PortalBooking');
 const ForwarderLayout = lazy(() => import('./forwarder/ForwarderLayout'));
@@ -79,6 +80,7 @@ export default function App() {
             <Route path="quotations" element={page(<PortalOffers mode="rfq" />)} />
             <Route path="offres" element={page(<PortalOffers mode="offres" />)} />
             <Route path="packs" element={page(<PortalPacks />)} />
+            <Route path="conformite" element={page(<PortalConformite />)} />
             <Route path="booking" element={page(<PortalBooking />)} />
             <Route path="chargement" element={page(<PortalLoading />)} />
             <Route path="conteneurs" element={page(<PortalContainers />)} />

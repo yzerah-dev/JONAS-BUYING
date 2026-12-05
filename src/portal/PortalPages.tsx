@@ -45,6 +45,7 @@ import { saveBlob } from '../lib/files';
 import PortalFlow from './PortalFlow';
 export { PortalProducts, PortalProductDetail } from './PortalProduct';
 import SupplierDisplay from './SupplierDisplay';
+import { PortalCompliance as ComplianceList } from './SupplierCompliance';
 import PackDecision, { LastPackRejection } from './PackDecision';
 import { money } from '../lib/format';
 import { fxOf } from '../data/store';
@@ -1044,4 +1045,9 @@ function BookingAck({ pf }: { pf: Proforma }) {
       </div>
     </form>
   );
+}
+
+export function PortalConformite() {
+  const { products } = usePortal();
+  return <ComplianceList products={products} />;
 }

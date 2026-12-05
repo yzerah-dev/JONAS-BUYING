@@ -1,6 +1,6 @@
 import { useEffect, useRef } from 'react';
 import { Navigate, NavLink, Outlet } from 'react-router-dom';
-import { Bell, Boxes, CalendarCheck, Container as Ctn, Euro, FileQuestion, FileText, Home, Package, Tag, Truck } from 'lucide-react';
+import { Bell, Boxes, CalendarCheck, Container as Ctn, Euro, FileQuestion, FileText, Home, Package, ShieldCheck, Tag, Truck } from 'lucide-react';
 import { isSupplier } from '../data/permissions';
 import { useTableLabels } from '../components/useTableLabels';
 import { Toaster } from '../components/ui';
@@ -24,7 +24,7 @@ export default function PortalLayout() {
 }
 
 function PortalShell() {
-  const { state, user, supplier, packsToValidate, dieCutsRequested, bookingsToDo, bookingsToAccept, proformasToUpload, splitsToAccept, docsMissing, products } = usePortal();
+  const { state, user, supplier, packsToValidate, dieCutsRequested, bookingsToDo, bookingsToAccept, proformasToUpload, splitsToAccept, docsMissing, complianceToDo, products } = usePortal();
   const { t, td, lang } = useT();
   const mainRef = useRef<HTMLElement>(null);
   useTableLabels(mainRef);
@@ -42,7 +42,15 @@ function PortalShell() {
   const quotesToAnswer = myQuotes.filter((q) => q.origin === 'rfq' && (q.status === 'demande' || q.status === 'negociation')).length;
   const offersToAnswer = myQuotes.filter((q) => q.origin !== 'rfq' && q.status === 'negociation').length;
   const todo =
-    quotesToAnswer + packsToValidate.length + dieCutsRequested.length + bookingsToDo.length + bookingsToAccept.length + proformasToUpload.length + splitsToAccept.length + docsMissing.length;
+    quotesToAnswer +
+    packsToValidate.length +
+    dieCutsRequested.length +
+    bookingsToDo.length +
+    bookingsToAccept.length +
+    proformasToUpload.length +
+    splitsToAccept.length +
+    docsMissing.length +
+    complianceToDo.length;
 
   const NAV = [
     { to: '/portail', label: t('nav.home'), icon: Home, end: true },
@@ -51,6 +59,7 @@ function PortalShell() {
     { to: '/portail/quotations', label: t('nav.rfq'), icon: FileQuestion, badge: quotesToAnswer },
     { to: '/portail/offres', label: t('nav.myOffers'), icon: Tag, badge: offersToAnswer },
     { to: '/portail/packs', label: t('nav.packs'), icon: Package, badge: packsToValidate.length + dieCutsRequested.length },
+    { to: '/portail/conformite', label: t('nav.compliance'), icon: ShieldCheck, badge: complianceToDo.length },
     { to: '/portail/booking', label: t('nav.booking'), icon: CalendarCheck, badge: bookingsToDo.length + bookingsToAccept.length },
     { to: '/portail/chargement', label: t('nav.loading'), icon: Truck },
     { to: '/portail/conteneurs', label: t('nav.containers'), icon: Ctn, badge: docsMissing.length },

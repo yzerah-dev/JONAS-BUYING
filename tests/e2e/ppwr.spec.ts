@@ -7,7 +7,7 @@ test('PPWR : rôle, composants, substances, check-list par échéance, documents
   await resetApp(page);
   await loginAs(page, 'David');
   await go(page, 'produits/CP-T001');
-  await tab(page, 'PPWR').click();
+  await tab(page, 'Conformité').click();
   const checklist = page.getByRole('region', { name: 'Check-list de conformité' });
   const row = (label: string | RegExp) => checklist.locator('.ppwr-row').filter({ hasText: label });
 
@@ -77,7 +77,7 @@ test('PPWR : rôle, composants, substances, check-list par échéance, documents
 
   // Persistance
   await page.reload();
-  await tab(page, 'PPWR').click();
+  await tab(page, 'Conformité').click();
   await expect(page.getByLabel('Recyclé 1')).toHaveValue('12');
   await expect(page.getByLabel('Identifiant unique (UID) emballages')).toHaveValue('FR123456_01ABCD');
   await expect(row('Déclaration UE de conformité')).toContainText('Conforme');
@@ -89,7 +89,7 @@ test('PPWR : rôle, composants, substances, check-list par échéance, documents
   // Designer : lecture seule
   await loginAs(page, 'ABIR');
   await go(page, 'produits/CP-T001');
-  await tab(page, 'PPWR').click();
+  await tab(page, 'Conformité').click();
   await expect(page.getByLabel('Recyclé 1')).toBeDisabled();
   await expect(page.getByRole('button', { name: 'Film plastique' })).toHaveCount(0);
 });

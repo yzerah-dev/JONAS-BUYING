@@ -19,7 +19,7 @@ import {
   History,
   Info,
   LayoutGrid,
-  Recycle,
+  ShieldCheck,
   Palette,
   ShoppingCart,
   Tag,
@@ -63,13 +63,13 @@ import { RfqDialog } from '../components/QuoteDialogs';
 import DuplicateProduct from '../components/DuplicateProduct';
 import { DriveDocsButton } from '../components/DriveDocs';
 import ProductDocs from '../components/ProductDocs';
-import PpwrTab from '../components/PpwrTab';
+import ComplianceTab from '../components/ComplianceTab';
 import DisplayPane from '../components/DisplayPane';
 import { unreadCount } from '../lib/chat';
 import { TODAY, dec, fdate, fshort, money, num, weekLabel } from '../lib/format';
 import { cur0, curSumLabel, sumCur } from '../lib/curr';
 
-type Tab = 'info' | 'ppwr' | 'overview' | 'design' | 'marketing' | 'discussion' | 'dev' | 'commandes' | 'production' | 'logistique' | 'stock' | 'docs';
+type Tab = 'info' | 'conformite' | 'overview' | 'design' | 'marketing' | 'discussion' | 'dev' | 'commandes' | 'production' | 'logistique' | 'stock' | 'docs';
 
 export default function ProductDetail() {
   const { id } = useParams();
@@ -200,7 +200,7 @@ export default function ProductDetail() {
         onChange={setTab}
         tabs={[
           { id: 'info', label: 'Informations produit', icon: <Info size={16} /> },
-          { id: 'ppwr', label: 'PPWR', icon: <Recycle size={16} /> },
+          { id: 'conformite', label: 'Conformité', icon: <ShieldCheck size={16} /> },
           { id: 'overview', label: 'Vue d’ensemble', icon: <LayoutGrid size={16} /> },
           { id: 'design', label: 'Design & Pack', icon: <Palette size={16} /> },
           { id: 'marketing', label: 'Marketing', icon: <Megaphone size={16} /> },
@@ -225,7 +225,7 @@ export default function ProductDetail() {
           <AssortmentCard key={p.id} p={p} />
         </>
       )}
-      {tab === 'ppwr' && <PpwrTab key={p.id} p={p} />}
+      {tab === 'conformite' && <ComplianceTab key={p.id} p={p} />}
       {tab === 'overview' && (
         <div className="split3">
           <div className="col gap-lg">

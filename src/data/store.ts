@@ -3,6 +3,7 @@ import * as seed from './seed';
 import { FOB_SALE } from './types';
 import type { PriceGridData, PriceParams } from '../lib/priceGrid';
 import type { PpwrCompany, PpwrData, PpwrDoc } from '../lib/ppwr';
+import { REQUEST_ITEMS, applyAnswer, reqItem, type Area, type ComplianceData } from '../lib/compliance';
 import type {
   AiResearch,
   StoredFile,
@@ -306,6 +307,22 @@ export type Action =
   | { type: 'addPpwrDocs'; productId: string; docs: Omit<PpwrDoc, 'uploadedAt' | 'uploadedBy'>[] }
   | { type: 'removePpwrDoc'; productId: string; docId: string }
   | { type: 'setPpwrCompany'; company: PpwrCompany }
+  /** Conformité : DUE-C, FDS, RDUE (remplacent les blocs donnés) */
+  | { type: 'setCompliance'; productId: string; data: Partial<Pick<ComplianceData, 'doc' | 'fds' | 'eudr' | 'autofill'>>; label: string }
+  | { type: 'addComplianceDocs'; productId: string; docs: (Omit<PpwrDoc, 'uploadedAt' | 'uploadedBy'> & { area: Area })[] }
+  | { type: 'removeComplianceDoc'; productId: string; docId: string }
+  /** Demande au fournisseur des informations et documents manquants (portail, onglet Conformité) */
+  | { type: 'requestCompliance'; productId: string; items: string[]; note?: string }
+  | { type: 'closeComplianceRequest'; productId: string }
+  /** Réponse du fournisseur à un élément demandé : valeurs, composants, fichiers */
+  | {
+      type: 'answerCompliance';
+      productId: string;
+      key: string;
+      values?: Record<string, string>;
+      rows?: { name: string; material: string; weightG?: number; recycledPct?: number }[];
+      files?: { id: string; name: string; size: number; type: string }[];
+    }
   | { type: 'importPriceGrids'; items: { productId: string; data: PriceGridData }[]; source: string }
   | { type: 'setLanded'; landed: LandedSettings }
   | { type: 'addClassNode'; rayon: string; famille: string; sousFamille?: string; sousSousFamille?: string }
@@ -716,6 +733,22 @@ export function isAllowed(s: State, a: Action): boolean {
       return canPpwr(u) && !!s.products.find((p) => p.id === a.productId)?.ppwr?.docs?.some((d) => d.id === a.docId);
     case 'setPpwrCompany':
       return canPpwr(u) && (can(u, 'proforma.sign') || canEditProduct(u));
+    case 'setCompliance':
+    case 'addComplianceDocs':
+      return canPpwr(u) && s.products.some((p) => p.id === a.productId) && (a.type === 'setCompliance' || a.docs.length > 0);
+    case 'removeComplianceDoc':
+      return canPpwr(u) && !!s.products.find((p) => p.id === a.productId)?.compliance?.docs?.some((d) => d.id === a.docId);
+    case 'requestCompliance':
+      return canPpwr(u) && s.products.some((p) => p.id === a.productId) && a.items.length > 0 && a.items.every((k) => !!reqItem(k));
+    case 'closeComplianceRequest':
+      return canPpwr(u) && !!s.products.find((p) => p.id === a.productId)?.compliance?.request;
+    case 'answerCompliance': {
+      const p = s.products.find((x) => x.id === a.productId);
+      const r = p?.compliance?.request;
+      if (!p || !r || r.closedAt || !r.items.includes(a.key)) return false;
+      if (!(isSupplier(u) ? p.supplierId === u.supplierId : canPpwr(u))) return false;
+      return !!(a.files?.length || a.rows?.length || Object.values(a.values ?? {}).some((v) => v.trim()));
+    }
     case 'setPriceParams':
       // Coefs des grilles tarifaires : Direction, Finance, Pilote
       return (can(u, 'proforma.sign') || can(u, 'finance.pay')) && Object.values(a.params).every((v) => v === undefined || (typeof v === 'number' && v >= 0 && v < 100));
@@ -2967,6 +3000,40 @@ function applyAction(s: State, a: Action): State {
       }));
     case 'removePpwrDoc':
       return mapP(s, a.productId, (p) => ({ ...p, ppwr: { ...p.ppwr, docs: (p.ppwr?.docs ?? []).filter((d) => d.id !== a.docId) } }));
+    case 'setCompliance':
+      return mapP(s, a.productId, (p) => ({ ...p, compliance: { ...p.compliance, ...a.data } }));
+    case 'addComplianceDocs':
+      return mapP(s, a.productId, (p) => ({
+        ...p,
+        compliance: { ...p.compliance, docs: [...(p.compliance?.docs ?? []), ...a.docs.map((d) => ({ ...d, uploadedAt: nowStamp(), uploadedBy: me }))] },
+      }));
+    case 'removeComplianceDoc':
+      return mapP(s, a.productId, (p) => ({ ...p, compliance: { ...p.compliance, docs: (p.compliance?.docs ?? []).filter((d) => d.id !== a.docId) } }));
+    case 'requestCompliance':
+      return mapP(s, a.productId, (p) => {
+        const prev = p.compliance?.request;
+        // Une demande encore ouverte est complétée (réponses gardées) ; sinon nouvelle demande
+        const keep = prev && !prev.closedAt ? prev : undefined;
+        const items = [...new Set([...(keep?.items ?? []), ...a.items])].sort((x, y) => REQUEST_ITEMS.findIndex((i) => i.key === x) - REQUEST_ITEMS.findIndex((i) => i.key === y));
+        return { ...p, compliance: { ...p.compliance, request: { at: nowStamp(), by: me, items, note: a.note?.trim() || keep?.note, answers: keep?.answers } } };
+      });
+    case 'closeComplianceRequest':
+      return mapP(s, a.productId, (p) => ({ ...p, compliance: { ...p.compliance, request: p.compliance?.request && { ...p.compliance.request, closedAt: nowStamp() } } }));
+    case 'answerCompliance':
+      return mapP(s, a.productId, (p) => {
+        const def = reqItem(a.key)!;
+        const r = p.compliance!.request!;
+        const ans = { values: a.values, rows: a.rows, files: a.files?.map((f) => f.id), at: nowStamp(), by: me };
+        const docs = (a.files ?? []).map((f) => ({ ...f, docType: def.docType ?? 'Autre', uploadedAt: nowStamp(), uploadedBy: me }));
+        let ppwr: PpwrData = p.ppwr ?? {};
+        let compliance: ComplianceData = { ...p.compliance, request: { ...r, answers: { ...r.answers, [a.key]: ans } } };
+        if (docs.length) {
+          if (def.area === 'ppwr') ppwr = { ...ppwr, docs: [...(ppwr.docs ?? []), ...docs] };
+          else compliance = { ...compliance, docs: [...(compliance.docs ?? []), ...docs.map((d) => ({ ...d, area: def.area }))] };
+        }
+        const applied = applyAnswer(a.key, ans, ppwr, compliance);
+        return { ...p, ppwr: applied.ppwr, compliance: applied.compliance };
+      });
     case 'setPpwrCompany':
       return {
         ...s,
@@ -3608,6 +3675,21 @@ function describe(s: State, a: Action): { target?: string; text: string } | null
       return { target: ref(a.productId), text: `PPWR : document retiré (${s.products.find((p) => p.id === a.productId)?.ppwr?.docs?.find((d) => d.id === a.docId)?.name ?? a.docId})` };
     case 'setPpwrCompany':
       return { text: 'PPWR : données producteur (UID, éco-organisme) modifiées' };
+    case 'setCompliance':
+      return { target: ref(a.productId), text: `Conformité : ${a.label}` };
+    case 'addComplianceDocs':
+      return { target: ref(a.productId), text: `Conformité : ${a.docs.map((d) => `${d.docType} (${d.name})`).join(', ')} ajouté(s)` };
+    case 'removeComplianceDoc':
+      return { target: ref(a.productId), text: `Conformité : document retiré (${s.products.find((p) => p.id === a.productId)?.compliance?.docs?.find((d) => d.id === a.docId)?.name ?? a.docId})` };
+    case 'requestCompliance':
+      return { target: ref(a.productId), text: `Conformité : demandé au fournisseur — ${a.items.map((k) => reqItem(k)?.label.fr ?? k).join(', ')}` };
+    case 'closeComplianceRequest':
+      return { target: ref(a.productId), text: 'Conformité : demande au fournisseur close' };
+    case 'answerCompliance':
+      return {
+        target: ref(a.productId),
+        text: `Conformité : réponse du fournisseur — ${reqItem(a.key)?.label.fr ?? a.key}${a.files?.length ? ` (${a.files.length} fichier(s))` : ''}`,
+      };
     case 'setPriceGrid':
       return { target: ref(a.productId), text: `Grille tarifaire modifiée${a.data.pvp ? ` · PVP ${a.data.pvp} € TTC` : ''}${a.data.pr ? ` · PR ${a.data.pr} €` : ''}` };
     case 'setPriceParams':

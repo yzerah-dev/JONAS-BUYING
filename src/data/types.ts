@@ -1,5 +1,6 @@
 import type { PriceGridData, PriceParams } from '../lib/priceGrid';
 import type { PpwrCompany, PpwrData } from '../lib/ppwr';
+import type { ComplianceData } from '../lib/compliance';
 // Modèle de données JONAS BUYING.
 // Principe : une information saisie une fois est réutilisée partout (références par id).
 
@@ -301,6 +302,8 @@ export interface Product {
   priceGrid?: PriceGridData;
   /** Conformité PPWR de l'emballage (règlement UE 2025/40) */
   ppwr?: PpwrData;
+  /** Conformité : déclaration UE (DUE-C), FDS, RDUE, demande au fournisseur */
+  compliance?: ComplianceData;
   /** Désignation traduite pour les packs (DE ES IT PL PT RO ET AR), créée automatiquement par Claude, modifiable */
   designations?: ProductDesignations;
   /** Discussion JONAS ↔ fournisseur sur ce produit (comme une conversation WhatsApp) */

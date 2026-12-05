@@ -15,7 +15,7 @@ export interface DocItem {
 }
 
 const KIND: Record<string, string> = { brief: 'Brief marketing', diecut: 'Die cut', oldpack: 'Ancien pack', pack: 'Pack', crea: 'Dossier pack', quality: 'Fiches qualité' };
-const ORDER = ['Proformas', 'Pack', 'Die cut', 'Ancien pack', 'Dossier pack', 'Brief marketing', 'Fiches qualité', 'PPWR', 'Discussion fournisseur'];
+const ORDER = ['Proformas', 'Pack', 'Die cut', 'Ancien pack', 'Dossier pack', 'Brief marketing', 'Fiches qualité', 'PPWR', 'Conformité', 'Discussion fournisseur'];
 
 /** Toutes les pièces jointes d'un produit : proformas, pack, die cut, fiches qualité, PPWR, discussion fournisseur */
 export function productDocs(p: Product, proformas: Proforma[], ctx: Parameters<typeof versionPdf>[2]): DocItem[] {
@@ -50,6 +50,8 @@ export function productDocs(p: Product, proformas: Proforma[], ctx: Parameters<t
   }
   for (const d of p.ppwr?.docs ?? [])
     out.push({ key: d.id, group: 'PPWR', name: d.name, sub: [d.docType, d.uploadedBy].join(' · '), type: d.type, size: d.size, at: d.uploadedAt, load: fromStore(d.id) });
+  for (const d of p.compliance?.docs ?? [])
+    out.push({ key: d.id, group: 'Conformité', name: d.name, sub: [d.docType, d.uploadedBy].join(' · '), type: d.type, size: d.size, at: d.uploadedAt, load: fromStore(d.id) });
   for (const m of p.chat ?? [])
     for (const f of [...(m.file ? [m.file] : []), ...(m.files ?? [])])
       out.push({ key: `${m.id}-${f.fileId}`, group: 'Discussion fournisseur', name: f.name, sub: m.by, type: f.type, size: f.size, at: m.at, load: fromStore(f.fileId) });

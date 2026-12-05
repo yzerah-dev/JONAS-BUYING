@@ -1,5 +1,6 @@
 import type { PackTarget, Product } from '../data/types';
 import { bookingStage, currentUser, pendingVersion, signedVersion, trackDone, trackOf, useStore } from '../data/store';
+import { complianceTodo } from '../lib/compliance';
 
 /** Le pack (ou le display) attend la validation de ce fournisseur */
 export const awaitsSupplier = (p: Product, t: PackTarget = 'pack') => {
@@ -35,6 +36,8 @@ export function usePortal() {
   /** Expéditions partielles demandées par JONAS, à accepter */
   const splitsToAccept = proformas.filter((p) => p.splitRequest?.side === 'jonas');
   const REQUIRED_DOCS = ['BL.pdf', 'Invoice.pdf', 'Packing List.xlsx'];
+  /** Demandes de conformité (PPWR, DUE-C, FDS, RDUE) avec des éléments encore à fournir */
+  const complianceToDo = products.filter((p) => complianceTodo(p).length > 0);
   const docsMissing = containers.filter((c) => ['booke', 'en_transit'].includes(c.status) && REQUIRED_DOCS.some((d) => !c.documents.includes(d)));
 
   return {
@@ -55,6 +58,7 @@ export function usePortal() {
     proformasToUpload,
     splitsToAccept,
     docsMissing,
+    complianceToDo,
     REQUIRED_DOCS,
   };
 }
