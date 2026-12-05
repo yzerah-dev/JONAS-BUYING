@@ -2,6 +2,7 @@
 // tableau avec photo et code-barres EAN-13, conditions et totaux, signatures ; libellés français + chinois.
 import { PDFDocument, StandardFonts, rgb, type PDFFont, type PDFPage, type RGB } from 'pdf-lib';
 import type { Company, Proforma, Product, Supplier } from '../data/types';
+import { drawCompanyStamp, pdfSafe, signaturePath, SIGN_INK } from './pdfStamp';
 
 export interface PoContext {
   supplier: Supplier;
@@ -160,7 +161,11 @@ const CUR: Record<string, { label: string; sym: string }> = {
  * Bon de commande fournisseur : `pf` = la commande (proforma JONAS), `opts.signedBy` / `signedAt` = signature JONAS
  * quand la commande est confirmée ; `photos` = photo JPEG par produit (facultatif).
  */
-export async function purchaseOrderDoc(pf: Proforma, ctx: PoContext, opts: { photos?: Map<string, Uint8Array>; signedBy?: string; signedAt?: string; balanceDays?: number } = {}): Promise<Uint8Array> {
+export async function purchaseOrderDoc(
+  pf: Proforma,
+  ctx: PoContext,
+  opts: { photos?: Map<string, Uint8Array>; signedBy?: string; signedAt?: string; signedRole?: string; balanceDays?: number } = {},
+): Promise<Uint8Array> {
   const pdf = await PDFDocument.create();
   const fonts: Fonts = {
     regular: await pdf.embedFont(StandardFonts.Helvetica),
@@ -422,20 +427,30 @@ export async function purchaseOrderDoc(pf: Proforma, ctx: PoContext, opts: { pho
   }
   y -= Math.max(condH, 21 * trows.length) + 14;
 
-  // Signatures
+  // Signatures : signé par JONAS → tampon de la société + paraphe, comme sur la proforma signée
   const sw = (W - 2 * M - 16) / 2;
+  const SH = opts.signedBy ? 112 : 80;
+  if (y - SH < BOTTOM) {
+    page = newPage();
+    y = H - 98;
+  }
   const sigs: [string, string, string][] = [
     ['POUR L’ACHETEUR · BUYER · 买方', opts.signedBy ?? '', opts.signedAt ? `Date : ${fr(opts.signedAt)}` : 'Date : ____ / ____ / ________'],
     ['POUR LE FOURNISSEUR · SUPPLIER · 供应商（签字盖章）', sup.name, 'Date : ____ / ____ / ________'],
   ];
   sigs.forEach(([head, who, d], i) => {
     const sx = M + i * (sw + 16);
-    page.drawRectangle({ x: sx, y: y - 80, width: sw, height: 80, borderColor: LINE, borderWidth: 0.6, color: WHITE });
+    page.drawRectangle({ x: sx, y: y - SH, width: sw, height: SH, borderColor: LINE, borderWidth: 0.6, color: WHITE });
     page.drawRectangle({ x: sx, y: y - 15, width: sw, height: 15, color: SOFT });
     txt(page, fonts, head, sx + 6, y - 10.5, 6.6, { font: fonts.bold, color: INK });
-    if (i === 0 && opts.signedBy) txt(page, fonts, opts.signedBy, sx + 12, y - 48, 15, { font: fonts.italic, color: NAVY });
-    txt(page, fonts, who, sx + 6, y - 73, 7, { color: GREY });
-    txt(page, fonts, d, sx + sw - 6, y - 73, 7, { color: GREY, align: 'right' });
+    if (i === 0 && opts.signedBy) {
+      drawCompanyStamp(page, c, sx + 10, y - 82, fonts.regular, fonts.bold, pdfSafe, 0.62);
+      page.drawSvgPath(signaturePath(opts.signedBy), { x: sx + sw - 104, y: y - 40, borderColor: SIGN_INK, borderWidth: 1.2, scale: 0.62 });
+      if (opts.signedAt) txt(page, fonts, `Bon pour accord, le ${fr(opts.signedAt)}`, sx + sw - 8, y - 76, 7.4, { font: fonts.bold, color: INK, align: 'right' });
+    }
+    const sub = i === 0 && opts.signedBy && opts.signedRole ? `${who} · ${opts.signedRole}` : who;
+    txt(page, fonts, sub, sx + 6, y - SH + 7, 7, { color: GREY });
+    txt(page, fonts, d, sx + sw - 6, y - SH + 7, 7, { color: GREY, align: 'right' });
   });
 
   // Pied de page numéroté

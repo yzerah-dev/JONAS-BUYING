@@ -22,6 +22,8 @@ function isoWeek(iso: string) {
   return 1 + Math.round(((d.getTime() - first.getTime()) / 86400000 - 3 + ((first.getUTCDay() + 6) % 7)) / 7);
 }
 /** Les polices standard ne couvrent que WinAnsi : on remplace le reste */
+import { drawCompanyStamp, signaturePath } from './pdfStamp';
+
 const safe = (s: string) =>
   s
     .replace(/[→]/g, '->')
@@ -163,21 +165,6 @@ async function asPdf(bytes: Uint8Array, type: string, name = ''): Promise<PDFDoc
   return pdf;
 }
 
-/** Paraphe manuscrit stylisé, propre à chaque signataire */
-function signaturePath(name: string) {
-  let seed = [...name].reduce((h, c) => (h * 31 + c.charCodeAt(0)) >>> 0, 7);
-  const rnd = () => ((seed = (seed * 1103515245 + 12345) >>> 0) % 1000) / 1000;
-  let d = 'M 0 10';
-  let x = 0;
-  for (let i = 0; i < 7; i++) {
-    const w = 10 + rnd() * 9;
-    d += ` C ${x + w * 0.3} ${-6 - rnd() * 12} ${x + w * 0.7} ${22 + rnd() * 6} ${x + w} ${6 + rnd() * 8}`;
-    x += w;
-  }
-  d += ` M ${x * 0.15} 18 L ${x * 0.95} 12`;
-  return d;
-}
-
 /**
  * Tampon de la société (encre bleue, double cadre, légèrement incliné) + « Bon pour accord » daté,
  * signature et signataire, date d'expédition demandée. En bas à droite de la dernière page.
@@ -191,29 +178,8 @@ function drawSignature(page: PDFPage, doc: ProformaDoc, prev: ProformaDoc | unde
   page.drawRectangle({ x: x0 - 6, y: y0 - 6, width: W + 12, height: prev ? 182 : 166, color: rgb(1, 1, 1), opacity: 0.94 });
   if (prev?.signature) page.drawText(safe(`Annule et remplace la proforma v${prev.version} signée le ${fr(prev.signature.date)}`), { x: x0, y: y0 + 166, size: 8.5, font: bold, color: RED });
 
-  // Tampon : cadre double, texte centré, rotation de -4° autour du coin bas gauche
-  const lines: { t: string; size: number; f: PDFFont }[] = [
-    { t: company.name || 'JONAS INTERNATIONAL', size: 14, f: bold },
-    ...(company.address ? [{ t: company.address, size: 8.5, f: font }] : []),
-    ...(company.city ? [{ t: company.city, size: 8.5, f: font }] : []),
-    ...(company.vat ? [{ t: `N° TVA intracom. : ${company.vat}`, size: 8, f: bold }] : []),
-  ];
-  const sw = Math.max(150, ...lines.map((l) => l.f.widthOfTextAtSize(safe(l.t), l.size) + 26));
-  const sh = 18 + lines.reduce((s, l) => s + l.size + 5, 0);
-  const sx = x0;
-  const sy = y0 + 84;
-  const a = (-4 * Math.PI) / 180;
-  const at = (dx: number, dy: number) => ({ x: sx + dx * Math.cos(a) - dy * Math.sin(a), y: sy + dx * Math.sin(a) + dy * Math.cos(a) });
-  const rot = degrees(-4);
-  page.drawRectangle({ ...at(0, 0), width: sw, height: sh, borderColor: BLUE, borderWidth: 2.2, rotate: rot, borderOpacity: 0.88 });
-  page.drawRectangle({ ...at(4, 4), width: sw - 8, height: sh - 8, borderColor: BLUE, borderWidth: 0.8, rotate: rot, borderOpacity: 0.88 });
-  let dy = sh - 12;
-  for (const l of lines) {
-    dy -= l.size;
-    const tw = l.f.widthOfTextAtSize(safe(l.t), l.size);
-    page.drawText(safe(l.t), { ...at((sw - tw) / 2, dy), size: l.size, font: l.f, color: BLUE, rotate: rot, opacity: 0.9 });
-    dy -= 5;
-  }
+  // Tampon de la société
+  drawCompanyStamp(page, company, x0, y0 + 84, font, bold, safe);
 
   // Bon pour accord, date, signature et signataire
   page.drawText(safe(`Bon pour accord, le ${fr(sig.date)}`), { x: x0, y: y0 + 40, size: 9, font: bold, color: INK });
@@ -320,7 +286,7 @@ export async function purchaseOrderPdf(pf: Proforma, ctx: PdfContext): Promise<B
     }),
   );
   const signed = [...(pf.versions ?? [])].reverse().find((v) => v.signature)?.signature;
-  const out = await purchaseOrderDoc(pf, ctx, { photos, signedBy: signed?.by, signedAt: signed?.date, balanceDays: pf.balanceDays ?? ctx.supplier.terms?.balanceDays });
+  const out = await purchaseOrderDoc(pf, ctx, { photos, signedBy: signed?.by, signedAt: signed?.date, signedRole: signed?.role, balanceDays: pf.balanceDays ?? ctx.supplier.terms?.balanceDays });
   return new Blob([(await withCga(out, ctx.company)) as BlobPart], { type: 'application/pdf' });
 }
 
