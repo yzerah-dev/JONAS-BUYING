@@ -34,9 +34,9 @@ test('fiche produit : grille tarifaire repliable, calculée depuis le PR et le P
   await expect(card.getByRole('button', { name: 'Revenir au prix calculé conteneur' })).toBeVisible();
   await card.getByRole('button', { name: 'Enregistrer la grille' }).click();
   await expect(toast(page)).toContainText('Grille tarifaire enregistrée');
-  // En-tête : PV HT avec sa marge, PVP TTC
-  await expect(page.locator('.kpi', { hasText: 'PV HT' })).toContainText('0,66');
-  await expect(page.locator('.kpi', { hasText: 'PV HT' })).toContainText('marge 63,4 %');
+  // En-tête : PV HT = prix de la grille 1MGSA avec sa marge, PVP TTC
+  await expect(page.locator('.kpi', { hasText: 'PV HT' })).toContainText('0,58');
+  await expect(page.locator('.kpi', { hasText: 'PV HT' })).toContainText('1MGSA · marge');
   await expect(page.locator('.kpi', { hasText: 'PVP TTC' })).toContainText('0,99');
   // Repliée : le résumé reste visible
   await toggle.click();

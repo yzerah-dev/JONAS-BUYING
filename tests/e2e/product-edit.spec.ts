@@ -298,7 +298,7 @@ test('Classement : codification (type réappro X3) choisie dans la liste', async
   await loginAs(page, 'David');
   await go(page, 'produits/CP-T001');
   const sel = page.locator('#pi-reappro');
-  await expect(sel.locator('option')).toContainText(['—', 'D0 — Discount par défaut · rav 0', 'DW — 20/80 FDR · rav W', 'DZ — MAXI 2 · rav 0']);
+  await expect(sel.locator('option')).toContainText(['—', 'D0 — Discount par défaut · rav 0', 'DW — 20/80 FDR · rav W', 'DZ — MAXI 2 · rav 0', 'CROSS — CROSS MARKET']);
   await sel.selectOption('DW');
   await expect(toast(page)).toContainText('Codification enregistré');
   await page.reload();

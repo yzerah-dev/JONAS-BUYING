@@ -987,8 +987,9 @@ export const REAPPRO_TYPES: { code: string; name: string; rav: string }[] = [
   { code: 'DX', name: 'MAXI 1', rav: '0' },
   { code: 'DY', name: 'MAXI 1.5', rav: '0' },
   { code: 'DZ', name: 'MAXI 2', rav: '0' },
+  { code: 'CROSS', name: 'CROSS MARKET', rav: '' },
 ];
 export const reapproLabel = (code?: string) => {
   const t = REAPPRO_TYPES.find((x) => x.code === code);
-  return t ? `${t.code} — ${t.name} · rav ${t.rav}` : (code ?? '');
+  return t ? `${t.code} — ${t.name}${t.rav ? ` · rav ${t.rav}` : ''}` : (code ?? '');
 };

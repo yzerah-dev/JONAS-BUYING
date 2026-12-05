@@ -174,7 +174,12 @@ export default function ProductDetail() {
           <Stat l="Prix de revient" v={money(landedCost(state, p).total, 'EUR')} />
           {canPriceGrid(u) && (
             <>
-              <Stat l="PV HT" v={pg.pvPro !== undefined ? money(pg.pvPro, 'EUR') : '—'} sub={pg.pvPro && pg.pr ? `marge ${dec((1 - pg.pr / pg.pvPro) * 100, 1)} %` : undefined} tone="kpi-pv" />
+              <Stat
+                l="PV HT"
+                v={pg.grid['1MGSA'] !== undefined ? money(pg.grid['1MGSA'], 'EUR') : '—'}
+                sub={pg.grid['1MGSA'] && pg.pr ? `1MGSA · marge ${dec((1 - pg.pr / pg.grid['1MGSA']) * 100, 1)} %` : '1MGSA'}
+                tone="kpi-pv"
+              />
               <Stat l="PVP TTC" v={pg.pvp !== undefined ? money(pg.pvp, 'EUR') : '—'} sub={pg.pvpStatus} tone="kpi-pvp" />
             </>
           )}

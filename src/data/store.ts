@@ -3982,7 +3982,7 @@ export function productPatchErrors(s: State, items: { productId: string; patch: 
       errs.push(`${tag} : EAN ${patch.ean} invalide (13 chiffres, clé de contrôle)`);
     if (patch.supplierId !== undefined && !s.suppliers.some((x) => x.id === patch.supplierId)) errs.push(`${tag} : fournisseur inconnu`);
     if (patch.reappro && !REAPPRO_TYPES.some((x) => x.code === patch.reappro!.trim().toUpperCase()))
-      errs.push(`${tag} : codification ${patch.reappro} inconnue (D0, DW, DP, DO, D4, D5, DF, D3, DM, DX, DY, DZ)`);
+      errs.push(`${tag} : codification ${patch.reappro} inconnue (${REAPPRO_TYPES.map((x) => x.code).join(', ')})`);
     if (patch.brandId !== undefined && !brands.has(patch.brandId)) errs.push(`${tag} : marque inconnue`);
     if (patch.pcb !== undefined && !(Number.isInteger(patch.pcb) && patch.pcb > 0)) errs.push(`${tag} : PCB invalide`);
     if (patch.cbmCarton !== undefined && !(patch.cbmCarton > 0)) errs.push(`${tag} : CBM carton invalide`);
