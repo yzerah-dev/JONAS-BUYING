@@ -185,6 +185,10 @@ test('Développement = une seule page : ancienne adresse redirigée, PUSH URGENT
   const ref = (await page.locator('.pk-row.active b').first().innerText()).trim();
   await page.getByRole('button', { name: 'Push urgent', exact: true }).last().click();
   await expect(toast(page)).toContainText(`${ref} poussé en urgent`);
+  // Le détail s'ouvre en grand : on le ferme pour revenir à la liste
+  await expect(page.getByRole('dialog', { name: `Pack ${ref}` })).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(page.getByRole('dialog', { name: `Pack ${ref}` })).toHaveCount(0);
   await page.locator('.pk-chip', { hasText: 'PUSH URGENT' }).click();
   await expect(page.locator('.pk-row', { hasText: ref })).toHaveCount(1);
   // Marquer développé depuis le panneau

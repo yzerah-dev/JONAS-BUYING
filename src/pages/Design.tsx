@@ -1,5 +1,5 @@
 import { getBlob, saveBlob, zipBlobs } from '../lib/files';
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import {
   AlertTriangle,
@@ -9,6 +9,9 @@ import {
   Users,
   Check,
   ChevronDown,
+  ChevronLeft,
+  ChevronRight,
+  ExternalLink,
   ChevronUp,
   Download,
   FileText,
@@ -362,7 +365,8 @@ function DesignPage() {
         </div>
       )}
 
-      <div className="split">
+      {sel && <PackSheet p={sel} list={list} onPick={setSelId} onClose={() => setSelId(null)} />}
+      <div className="split pk-split">
         <div className="col" style={{ gap: 12 }}>
           {/* Vue et designers */}
           <div className="pk-views" role="tablist" aria-label="Vue">
@@ -652,7 +656,6 @@ function DesignPage() {
                           }}
                           onOpen={() => {
                             setSelId(p.id);
-                            revealPanel();
                           }}
                         />
                       ))}
@@ -694,7 +697,6 @@ function DesignPage() {
                         onCheck={() => toggle(p.id)}
                         onOpen={() => {
                           setSelId(p.id);
-                          revealPanel();
                         }}
                       />
                     ))}
@@ -707,16 +709,6 @@ function DesignPage() {
               </button>
             )}
           </div>
-        </div>
-        <div className="sticky-panel">
-          {sel ? (
-            <>
-              <PackPanel p={sel} />
-              <DesignationsCard key={sel.id} p={sel} />
-            </>
-          ) : (
-            <div className="card empty">Sélectionnez un pack pour voir son détail, ses fichiers et son circuit de validation.</div>
-          )}
         </div>
       </div>
     </div>
@@ -1079,7 +1071,7 @@ function PackPlanning({ p }: { p: Product }) {
   );
 }
 
-function PackPanel({ p }: { p: Product }) {
+function PackPanel({ p, wide }: { p: Product; wide?: boolean }) {
   const { state, dispatch } = useStore();
   const auth = useAuth();
   const [sub, setSub] = useState<'pack' | 'diecut' | 'brief' | 'fichiers' | 'etiquetage' | 'discussion'>('fichiers');
@@ -1088,8 +1080,8 @@ function PackPanel({ p }: { p: Product }) {
   const done = packDone(p);
   const pendingStep = VALIDATION_STEPS.find((s) => p.pack.validations[s].state !== 'done');
 
-  return (
-    <div className="card pad">
+  const head = (
+    <>
       <div className="row" style={{ alignItems: 'flex-start' }}>
         <div className="thumb pk-panel-pic" style={{ width: 190, height: 150, background: p.tint, fontSize: 80 }}>
           <ProductPic product={p} />
@@ -1145,6 +1137,10 @@ function PackPanel({ p }: { p: Product }) {
           <AlertTriangle size={13} /> Date limite artwork dépassée ({fdate(p.pack.artworkDeadline)})
         </div>
       )}
+    </>
+  );
+  const panes = (
+    <>
       <Tabs
         value={sub}
         onChange={setSub}
@@ -1202,7 +1198,10 @@ function PackPanel({ p }: { p: Product }) {
       {sub === 'fichiers' && <PackFiles p={p} />}
       {sub === 'etiquetage' && <LabelAdviceCard p={p} />}
       {sub === 'discussion' && <ProductChat p={p} />}
-
+    </>
+  );
+  const actions = (
+    <>
       <div className="pk-startbox mt">
         <div className="bold small">Démarrage du pack</div>
         {p.pack.startedAt ? (
@@ -1328,12 +1327,85 @@ function PackPanel({ p }: { p: Product }) {
       <div className="xs muted mt row" style={{ gap: 6 }}>
         <History size={12} /> Un pack n’est compté terminé qu’après les quatre validations.
       </div>
+    </>
+  );
+  return wide ? (
+    <div className="pk-sheet-body">
+      <div className="pk-sheet-l">
+        <div className="card pad">
+          {head}
+          {actions}
+        </div>
+        <DesignationsCard key={p.id} p={p} />
+      </div>
+      <div className="pk-sheet-r card pad">{panes}</div>
+    </div>
+  ) : (
+    <div className="card pad">
+      {head}
+      {panes}
+      {actions}
     </div>
   );
 }
 
-/** Sur téléphone, le panneau de détail est sous la liste : on le fait défiler à l'écran. */
-function revealPanel() {
-  if (window.innerWidth > 1100) return;
-  requestAnimationFrame(() => document.querySelector('.sticky-panel')?.scrollIntoView({ behavior: 'smooth', block: 'start' }));
+/** Détail d'un pack en grand : photo, infos, planning, circuit et fichiers sur deux colonnes ; ‹ › pour passer au pack voisin */
+function PackSheet({ p, list, onPick, onClose }: { p: Product; list: Product[]; onPick: (id: string) => void; onClose: () => void }) {
+  const i = list.findIndex((x) => x.id === p.id);
+  const go = (d: number) => list.length > 1 && i >= 0 && onPick(list[(i + d + list.length) % list.length].id);
+  const nav = useRef({ go, onClose });
+  useEffect(() => {
+    nav.current = { go, onClose };
+  });
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      // Une visionneuse ouverte par-dessus se ferme d'abord ; pas de navigation pendant une saisie
+      if (document.querySelector('.pdfv')) return;
+      const t = e.target as HTMLElement;
+      if (e.key === 'Escape') nav.current.onClose();
+      else if (!t.closest('input, textarea, select, [contenteditable]') && (e.key === 'ArrowLeft' || e.key === 'ArrowRight')) nav.current.go(e.key === 'ArrowLeft' ? -1 : 1);
+    };
+    window.addEventListener('keydown', onKey);
+    const prev = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    return () => {
+      window.removeEventListener('keydown', onKey);
+      document.body.style.overflow = prev;
+    };
+  }, []);
+  return (
+    <div className="palette-back pk-sheet-back" onMouseDown={onClose}>
+      <div className="pk-sheet" role="dialog" aria-label={`Pack ${p.ref}`} onMouseDown={(e) => e.stopPropagation()}>
+        <header className="pk-sheet-h">
+          <div className="pk-sheet-t">
+            <b>{p.ref}</b>
+            <span>{p.name}</span>
+          </div>
+          <span className="grow" />
+          {i >= 0 && list.length > 1 && (
+            <span className="pk-sheet-nav">
+              <button type="button" className="icon-btn" aria-label="Pack précédent" onClick={() => go(-1)}>
+                <ChevronLeft size={20} />
+              </button>
+              <small className="muted">
+                {i + 1} / {list.length}
+              </small>
+              <button type="button" className="icon-btn" aria-label="Pack suivant" onClick={() => go(1)}>
+                <ChevronRight size={20} />
+              </button>
+            </span>
+          )}
+          <Link to={`/produits/${p.id}`} className="btn sm">
+            <ExternalLink size={14} /> Fiche produit complète
+          </Link>
+          <button type="button" className="icon-btn" aria-label="Fermer" onClick={onClose}>
+            <X size={22} />
+          </button>
+        </header>
+        <div className="pk-sheet-scroll">
+          <PackPanel key={p.id} p={p} wide />
+        </div>
+      </div>
+    </div>
+  );
 }

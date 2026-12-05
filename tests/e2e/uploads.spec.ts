@@ -110,6 +110,7 @@ test('upload du pack (versions) et du dossier créa, téléchargements et persis
   await expect(page.locator('.pf-file-thumb')).toHaveCount(2);
 
   // Une autre designer : lecture seule (téléchargement possible)
+  await page.keyboard.press('Escape');
   await loginAs(page, 'ALEX PANDA');
   await go(page, 'design');
   await (await planCell(page, 'ABIR', 'S48')).click();
