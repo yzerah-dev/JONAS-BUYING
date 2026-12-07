@@ -533,8 +533,20 @@ export interface AiResearch {
   markings: string[];
   documents: string[];
   warnings: string[];
+  /** Vérification dans l'ERP : la référence (ou l'EAN, la réf. fournisseur) existe-t-elle déjà ? */
+  erp?: ErpCheck;
   /** Classement proposé, choisi dans l'arborescence Rayon › Famille › Sous-famille des Paramètres */
   classification?: { rayon: string; famille: string; sousFamille: string; sousSousFamille?: string };
+}
+
+/** Résultat d'une recherche de la référence dans l'ERP Jonas France */
+export interface ErpCheck {
+  at: string;
+  /** Date d'arrêté du stock ERP */
+  asOf?: string;
+  /** Codes cherchés (réf. JONAS, EAN, réf. fournisseur, ancienne réf.) */
+  asked: string[];
+  found: { reference: string; designation: string; ean: string; rayon: string; stockReel: number; stockDispo: number; photo?: string }[];
 }
 
 /** Contrôle du visuel de pack par rapport aux règles d'étiquetage */

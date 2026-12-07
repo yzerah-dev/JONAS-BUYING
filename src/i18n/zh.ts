@@ -297,6 +297,7 @@ export const zh: Record<Key, string> = {
   'pv.download': '下载',
   'pv.view': '查看',
   'pv.upload': '上传形式发票',
+  'pv.uploadNew': '上传新的形式发票',
   'pv.replace': '替换文件',
   'pv.revise': '申请修改',
   'pv.reviseReason': '修改原因',

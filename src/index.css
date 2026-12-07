@@ -16222,3 +16222,17 @@ select option {
     grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
   }
 }
+
+/* Recherche IA : référence dans l'ERP */
+.air-erp {
+  display: flex;
+  gap: 8px;
+  align-items: flex-start;
+  padding: 8px 10px;
+  border-radius: 10px;
+  margin: 6px 0 8px;
+  background: var(--green-softer);
+}
+.air-erp.new {
+  background: var(--orange-soft);
+}

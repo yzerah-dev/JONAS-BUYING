@@ -1029,7 +1029,8 @@ export function isAllowed(s: State, a: Action): boolean {
     case 'uploadProforma': {
       // Le fournisseur dépose sa proforma ; une fois signée, une nouvelle version = demande de modification (motif obligatoire)
       const pf = s.proformas.find((x) => x.id === a.id);
-      if (!pf || !(isSupplier(u) ? pf.supplierId === u.supplierId : u.role === 'pilote')) return false;
+      // JONAS (acheteurs, Direction, pilote) peut aussi déposer la proforma reçue du fournisseur (e-mail, WeChat…)
+      if (!pf || !(isSupplier(u) ? pf.supplierId === u.supplierId : u.role === 'pilote' || (!isForwarder(u) && (can(u, 'proforma.edit') || can(u, 'proforma.sign'))))) return false;
       if (['en_transit', 'arrive'].includes(pf.status) || (pf.split && pf.split.part > 1)) return false;
       if (a.lines && !importLinesOk(s, pf.supplierId, a.lines)) return false;
       return !signedVersion(pf) || !!a.reason?.trim();
@@ -2240,7 +2241,12 @@ function applyAction(s: State, a: Action): State {
           versions: [...versions.map((v) => (v.status === 'a_signer' ? { ...v, status: 'remplacee' as const } : v)), doc],
           history: [
             ...pf.history,
-            hist(me, signed ? `Demande de modification : proforma v${n} déposée (${doc.reason})` : `Proforma v${n} déposée par le fournisseur (${a.name})`),
+            hist(
+              me,
+              signed
+                ? `Demande de modification : proforma v${n} déposée (${doc.reason})`
+                : `Proforma v${n} déposée ${isSupplier(currentUser(s)) ? 'par le fournisseur' : 'par JONAS (reçue du fournisseur)'} (${a.name})`,
+            ),
             ...(mat?.created.length ? [hist(me, `${mat.created.length} produit(s) créé(s) depuis la proforma : ${mat.created.map((p) => p.ref).join(', ')}`)] : []),
           ],
           // Première version : les lignes lues remplacent celles de la proforma ; une modification les applique à la signature

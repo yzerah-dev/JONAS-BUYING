@@ -10,7 +10,10 @@ async function mockDrive(page: Page) {
   await page.route('https://www.googleapis.com/drive/v3/files**', async (r) => {
     const url = new URL(r.request().url());
     expect(r.request().headers()['authorization']).toBe('Bearer tok-test');
-    if (url.searchParams.get('alt') === 'media') return r.fulfill({ contentType: 'application/pdf', body: '%PDF-1.4 test' });
+    if (url.searchParams.get('alt') === 'media')
+      return url.pathname.endsWith('/f5')
+        ? r.fulfill({ contentType: 'image/jpeg', body: Buffer.from([0xff, 0xd8, 0xff, 0xd9]) })
+        : r.fulfill({ contentType: 'application/pdf', body: '%PDF-1.4 test' });
     const q = url.searchParams.get('q') ?? '';
     queries.push(q);
     const files = q.includes("name contains 'CP-T001'")
@@ -18,6 +21,9 @@ async function mockDrive(page: Page) {
           { id: 'f1', name: 'CP-T001 die cut.pdf', mimeType: 'application/pdf', size: '1200', modifiedTime: '2025-03-01T10:00:00Z', webViewLink: 'https://drive.google.com/f1' },
           { id: 'f2', name: 'CP-T001 pack V3.ai', mimeType: 'application/postscript', size: '5400', modifiedTime: '2025-02-01T10:00:00Z' },
           { id: 'f3', name: 'CP-T001 brief', mimeType: 'application/vnd.google-apps.document' },
+          { id: 'f5', name: 'CP-T001.jpg', mimeType: 'image/jpeg', size: '2400' },
+          { id: 'f6', name: 'CP-T001 MSDS 2026.pdf', mimeType: 'application/pdf', size: '800' },
+          { id: 'f7', name: 'CP-T001 SGS test report EN71.pdf', mimeType: 'application/pdf', size: '800' },
           { id: 'd1', name: 'CP-T001 archives', mimeType: 'application/vnd.google-apps.folder' },
         ]
       : q.includes("'d1' in parents")
@@ -52,22 +58,38 @@ test('Rechercher docs existants : fichiers Drive trouvés par réf., die cut / a
   await expect(dlg.getByLabel('Type de CP-T001 die cut.pdf')).toHaveValue('diecut');
   await expect(dlg.getByLabel('Type de CP-T001 pack V3.ai')).toHaveValue('oldpack');
   await expect(dlg.getByLabel('Type de dieline old.pdf')).toHaveValue('diecut');
-  // Types proposés : Pack, Die cut, Ancien pack ; ce fichier est importé comme pack
-  await expect(dlg.getByLabel('Type de CP-T001 pack V3.ai').locator('option')).toHaveText(['Pack', 'Die cut', 'Ancien pack']);
+  await expect(dlg.getByLabel('Type de CP-T001.jpg')).toHaveValue('photo');
+  await expect(dlg.getByLabel('Type de CP-T001 MSDS 2026.pdf')).toHaveValue('fds');
+  await expect(dlg.getByLabel('Type de CP-T001 SGS test report EN71.pdf')).toHaveValue('test');
+  // Types proposés ; ce fichier est importé comme pack
+  await expect(dlg.getByLabel('Type de CP-T001 pack V3.ai').locator('option')).toHaveText([
+    'Pack',
+    'Die cut',
+    'Ancien pack',
+    'Photo du produit',
+    'FDS (fiche de sécurité)',
+    'Certificat',
+    'Rapport d’essai',
+    'Document',
+  ]);
   await dlg.getByLabel('Type de CP-T001 pack V3.ai').selectOption('pack');
   // On ne garde pas le vieux dieline
   await dlg.getByLabel('Importer dieline old.pdf').uncheck();
-  await dlg.getByRole('button', { name: 'Importer dans le pack (2)' }).click();
-  await expect(toast(page)).toContainText('2 document(s) importé(s) depuis Google Drive');
+  await dlg.getByRole('button', { name: 'Importer (5)' }).click();
+  await expect(toast(page)).toContainText('5 fichier(s) importé(s) depuis Google Drive pour CP-T001 dont 1 photo(s)');
 
   const files = await page.evaluate(() => {
     const k = Object.keys(localStorage).find((x) => x.startsWith('jonas-buying-state'))!;
-    return JSON.parse(localStorage.getItem(k)!).products.find((p: { id: string }) => p.id === 'CP-T001').pack as { files: { kind: string; name: string }[]; dieCut: string };
+    const p = JSON.parse(localStorage.getItem(k)!).products.find((p: { id: string }) => p.id === 'CP-T001');
+    return { ...p.pack, photos: [p.photo, ...(p.photos ?? [])].filter(Boolean).length } as { files: { kind: string; name: string; docType?: string }[]; dieCut: string; photos: number };
   });
-  expect(files.files.map((f) => [f.kind, f.name]).sort()).toEqual([
-    ['diecut', 'CP-T001 die cut.pdf'],
-    ['pack', 'CP-T001 pack V3.ai'],
+  expect(files.files.map((f) => [f.kind, f.name, f.docType ?? '']).sort()).toEqual([
+    ['diecut', 'CP-T001 die cut.pdf', ''],
+    ['pack', 'CP-T001 pack V3.ai', ''],
+    ['quality', 'CP-T001 MSDS 2026.pdf', 'MSDS (fiche de sécurité)'],
+    ['quality', 'CP-T001 SGS test report EN71.pdf', 'Rapport de test'],
   ]);
+  expect(files.photos).toBeGreaterThan(0);
   expect(files.dieCut).toBe('received');
 });
 

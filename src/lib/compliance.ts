@@ -802,13 +802,21 @@ export interface NeedsInput {
   laws: string[];
   fds: FdsNeed;
   eudr: boolean;
+  /** Types des fiches qualité du pack (MSDS, certificat, rapport de test…) */
+  quality?: string[];
 }
 
 /** Éléments encore manquants, à demander au fournisseur */
 export function missingItems(x: NeedsInput): string[] {
   const d = x.ppwr;
   const c = x.compliance;
-  const has = (t: string) => (d.docs ?? []).some((y) => y.docType === t) || (c.docs ?? []).some((y) => y.docType === t);
+  const q = x.quality ?? [];
+  const fromQuality: Record<string, string> = {
+    'FDS du fabricant': 'MSDS (fiche de sécurité)',
+    'Rapport d’essai produit': 'Rapport de test',
+    'Déclaration UE de conformité (fabricant)': 'Certificat de conformité',
+  };
+  const has = (t: string) => (d.docs ?? []).some((y) => y.docType === t) || (c.docs ?? []).some((y) => y.docType === t) || (!!fromQuality[t] && q.includes(fromQuality[t]));
   const comps = d.components ?? [];
   const out: string[] = [];
   if (!comps.length || comps.some((y) => !y.material || !(y.weightG ?? 0))) out.push('ppwr.components');

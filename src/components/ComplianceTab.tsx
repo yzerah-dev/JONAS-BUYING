@@ -163,7 +163,14 @@ export default function ComplianceTab({ p }: { p: Product }) {
   const fdsNow = c.fds?.need ?? fds.need;
   const eudrIn = c.eudr?.scope ? c.eudr.scope === 'oui' : detectEudr(facts).length > 0;
   const ppwrNow = ppwrProgress(ppwrChecks(p.ppwr ?? {}, state.settings.ppwr))[0];
-  const missing = missingItems({ ppwr: p.ppwr ?? {}, compliance: c, laws, fds: fds.need, eudr: eudrIn });
+  const missing = missingItems({
+    ppwr: p.ppwr ?? {},
+    compliance: c,
+    laws,
+    fds: fds.need,
+    eudr: eudrIn,
+    quality: (p.pack.files ?? []).filter((f) => f.kind === 'quality').map((f) => f.docType ?? 'Autre'),
+  });
   const req = c.request && !c.request.closedAt ? c.request : undefined;
   const toAsk = missing.filter((k) => !req?.items.includes(k));
 

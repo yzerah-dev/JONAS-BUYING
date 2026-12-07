@@ -73,3 +73,22 @@ test('proforma signée : pas de demande de nouvelle proforma ; designer : pas de
   await setUser(page, 'lea', 'proformas/PF-2026-0146');
   await expect(page.getByRole('button', { name: 'Demander une nouvelle proforma' })).toHaveCount(0);
 });
+
+test('nouvelle proforma demandée : JONAS dépose lui-même la proforma reçue et continue (signature)', async ({ page }) => {
+  await resetApp(page);
+  await loginAs(page, 'Rudy Zerah');
+  await go(page, 'proformas/PF-2026-0146');
+  await page.getByRole('button', { name: 'Demander une nouvelle proforma' }).first().click();
+  await page.getByPlaceholder(/2 produits ajoutés/).fill('Nouvelle PI par parfum');
+  await page.getByRole('button', { name: 'Envoyer la demande au fournisseur' }).click();
+  await page.locator('.pv-asked').getByRole('button', { name: 'Déposer la nouvelle proforma' }).click();
+  await page.getByLabel('Déposer la proforma').setInputFiles({ name: 'PI-NOVA-v2.pdf', mimeType: 'application/pdf', buffer: await pdf() });
+  const sans = page.getByRole('dialog').getByRole('button', { name: 'Déposer sans les lignes' });
+  if (await sans.isVisible().catch(() => false)) await sans.click();
+  await expect(toast(page)).toContainText('déposée');
+  await expect(page.locator('.pv-asked')).toHaveCount(0);
+  await expect(page.locator('.pv-row').first()).toContainText('PI-NOVA-v2.pdf');
+  await expect(page.getByRole('button', { name: 'Signer et tamponner' }).first()).toBeVisible();
+  await page.getByRole('button', { name: /^Historique/ }).click();
+  await expect(page.locator('main')).toContainText('déposée par JONAS (reçue du fournisseur)');
+});

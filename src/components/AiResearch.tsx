@@ -1,9 +1,10 @@
 // « Recherche IA » : bouton en haut de la fiche produit, et résultat « Analyse de la photo · douane et normes »
 import { useState } from 'react';
-import { AlertTriangle, ChevronDown, ChevronRight, Loader2, Sparkles } from 'lucide-react';
+import { AlertTriangle, ChevronDown, ChevronRight, Database, Loader2, Sparkles } from 'lucide-react';
 import { currentUser, useAuth, useStore } from '../data/store';
 import type { AiResearch, Product } from '../data/types';
 import { aiResearch } from '../lib/aiResearch';
+import { erpCheck } from '../lib/erp';
 import { fstamp } from '../lib/format';
 import { toast } from './ui-shared';
 
@@ -38,13 +39,15 @@ export function AiResearchButton({ p }: { p: Product }) {
   const run = async () => {
     setBusy(true);
     try {
-      const r = await aiResearch(state, p);
+      const [r, erp] = await Promise.all([aiResearch(state, p), erpCheck(p)]);
       if (r === 'not_configured') return toast('Recherche IA pas encore activée : la clé Claude (ANTHROPIC_API_KEY) doit être ajoutée dans Vercel.');
       if (typeof r === 'string') return toast('Recherche impossible pour le moment : réessayez dans un instant.');
       const at = new Date().toISOString();
       justRun.add(at);
-      dispatch({ type: 'setAiResearch', productId: p.id, research: { ...r.body, withPhoto: r.withPhoto, at, by: currentUser(state).name } });
-      toast(`Recherche IA prête pour ${p.ref} : code NC ${nc(r.body.hs) || '—'}, droits ${r.body.dutyFr} %`);
+      dispatch({ type: 'setAiResearch', productId: p.id, research: { ...r.body, withPhoto: r.withPhoto, at, by: currentUser(state).name, ...(erp ? { erp } : {}) } });
+      toast(
+        `Recherche IA prête pour ${p.ref} : code NC ${nc(r.body.hs) || '—'}, droits ${r.body.dutyFr} %${erp ? (erp.found.length ? ` · existe dans l’ERP (${erp.found.map((f) => f.reference).join(', ')})` : ' · inconnu dans l’ERP') : ''}`,
+      );
       setTimeout(() => document.getElementById(`air-${p.id}`)?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 50);
     } finally {
       setBusy(false);
@@ -97,6 +100,7 @@ export function AiResearchCard({ p }: { p: Product }) {
           {open ? 'Masquer' : 'Afficher le détail'}
         </span>
       </button>
+      <ErpBlock r={r} />
       {!open && (
         <div className="small">
           <b>{r.designationFr}</b>
@@ -183,6 +187,38 @@ export function AiResearchCard({ p }: { p: Product }) {
             </div>
           )}
         </>
+      )}
+    </div>
+  );
+}
+
+/** Résultat de la recherche dans l'ERP : référence déjà connue (fiche, stock) ou nouvelle */
+function ErpBlock({ r }: { r: AiResearch }) {
+  const e = r.erp;
+  if (!e) return null;
+  return (
+    <div className={`air-erp ${e.found.length ? 'known' : 'new'}`} role="status" aria-label="Recherche dans l’ERP">
+      <Database size={15} />
+      {e.found.length ? (
+        <div className="grow">
+          <b>Déjà dans l’ERP</b> <span className="muted xs">(stock arrêté au {e.asOf ?? '—'})</span>
+          {e.found.map((f) => (
+            <div key={f.reference} className="small">
+              <b>{f.reference}</b>
+              {f.designation && ` · ${f.designation}`}
+              {f.rayon && <span className="muted"> · {f.rayon}</span>}
+              {f.ean && <span className="muted"> · EAN {f.ean}</span>}
+              <span className="muted">
+                {' '}
+                · stock réel {f.stockReel} · dispo {f.stockDispo}
+              </span>
+            </div>
+          ))}
+        </div>
+      ) : (
+        <div className="grow small">
+          <b>Inconnu dans l’ERP</b> <span className="muted">: aucun article pour {e.asked.join(', ')} — nouvelle référence à créer.</span>
+        </div>
       )}
     </div>
   );

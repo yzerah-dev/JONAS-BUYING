@@ -53,3 +53,43 @@ test('recherche IA : bouton en haut, résultat douane et normes, code NC repris 
   await expect(page.getByLabel(/Code SH/)).toHaveValue('94017100');
   await expect(page.getByLabel(/Droits de douane/)).toHaveValue('2,7');
 });
+
+test('recherche IA : la référence est cherchée dans l’ERP (connecteur stock) — connue ou nouvelle', async ({ page }) => {
+  await page.addInitScript((r) => {
+    const w = window as unknown as { claude: unknown; __erpAsked: string[] };
+    w.__erpAsked = [];
+    w.claude = {
+      use: async (name: string) =>
+        name === 'sample'
+          ? { json: async () => r }
+          : name === 'mcp'
+            ? {
+                callTool: async (_s: string, tool: string, input: { references: string }) => {
+                  w.__erpAsked.push(`${tool}:${input.references}`);
+                  return {
+                    payload: {
+                      stock_arrete_au: '27 octobre 2026 à 14:34',
+                      produits: input.references.includes('CP-B110')
+                        ? [{ reference: 'CP-B110', designation: 'Fauteuil relax', ean: 'Non renseigné', rayon: 'JARDIN', stock_reel: 420, stock_dispo: 380 }]
+                        : input.references.split(', ').map((x) => ({ reference: x, statut: 'Référence inconnue ou non disponible à la vente' })),
+                    },
+                  };
+                },
+              }
+            : null,
+    };
+  }, R);
+  await resetApp(page);
+  await loginAs(page, 'David');
+  await go(page, 'produits/CP-B110');
+  await page.getByRole('button', { name: 'Recherche IA' }).click();
+  await expect(toast(page)).toContainText('existe dans l’ERP (CP-B110)');
+  const erp = page.getByRole('status', { name: 'Recherche dans l’ERP' });
+  await expect(erp).toContainText('Déjà dans l’ERP');
+  await expect(erp).toContainText('stock réel 420 · dispo 380');
+  expect(await page.evaluate(() => (window as unknown as { __erpAsked: string[] }).__erpAsked[0])).toMatch(/^disponibilite_reference:CP-B110/);
+
+  await go(page, 'produits/CP-T001');
+  await page.getByRole('button', { name: 'Recherche IA' }).click();
+  await expect(page.getByRole('status', { name: 'Recherche dans l’ERP' })).toContainText('Inconnu dans l’ERP');
+});

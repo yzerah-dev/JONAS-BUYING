@@ -132,7 +132,7 @@ export default function ProformaDetail() {
         <SignButton pf={pf} />
         <ProformaCancelButtons pf={pf} />
       </div>
-      <AskedBanner pf={pf} />
+      <AskedBanner pf={pf} onUpload={() => setTab('documents')} />
 
       <div className="row wrap gap-lg" style={{ alignItems: 'stretch' }}>
         <div className="card pad row pfd-sup" style={{ gap: 14 }}>

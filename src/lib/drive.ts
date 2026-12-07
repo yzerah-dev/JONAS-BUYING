@@ -13,7 +13,7 @@ export interface DriveFile {
   /** Dossier d'origine (si trouvé via un dossier au nom du produit) */
   folder?: string;
   /** Classement proposé */
-  kind: Extract<PackFileKind, 'pack' | 'diecut' | 'oldpack'>;
+  kind: DriveKind;
   /** Terme qui a permis de le trouver (réf., EAN…) */
   match: string;
 }
@@ -73,8 +73,24 @@ export function searchTerms(p: Pick<Product, 'ref' | 'supplierRef' | 'ean'>): st
   return [...new Set([p.ref, p.supplierRef ?? '', p.ean ?? ''].map((t) => t.trim()).filter((t) => t.length >= 3))];
 }
 
-/** Die cut si le nom (ou le dossier) l'indique, sinon ancien pack */
-export const guessKind = (name: string, folder = ''): DriveFile['kind'] => (DIECUT.test(name) || DIECUT.test(folder) ? 'diecut' : 'oldpack');
+/** Classement d'un fichier importé : fichiers du pack, photo du produit, ou document qualité (FDS, certificat, rapport d'essai…) */
+export type DriveKind = Extract<PackFileKind, 'pack' | 'diecut' | 'oldpack'> | 'photo' | 'fds' | 'certificat' | 'test' | 'document';
+const FDS = /\b(m?sds|fds|safety data|fiche de (donn[ée]es de )?s[ée]curit[ée]|安全技术说明书|安全数据表)/i;
+const CERT = /certifi|\bcoc\b|\bdoc\b|d[ée]claration|declaration|conformit/i;
+const TEST = /test|rapport|report|\bsgs\b|intertek|bureau veritas|\bbv\b|t[üu]v|\bcti\b|检测|测试/i;
+const ART = /artwork|\bpack|\bai\b|maquette|\bbat\b|print/i;
+const IMG = /\.(jpe?g|png|webp|gif|heic)$/i;
+
+/** Die cut, FDS, certificat, rapport d'essai d'après le nom (ou le dossier) ; une image hors artwork est une photo ; sinon ancien pack */
+export const guessKind = (name: string, folder = ''): DriveKind => {
+  const t = `${name} ${folder}`;
+  if (DIECUT.test(t)) return 'diecut';
+  if (FDS.test(name)) return 'fds';
+  if (TEST.test(name)) return 'test';
+  if (CERT.test(name)) return 'certificat';
+  if (IMG.test(name) && !ART.test(name)) return 'photo';
+  return 'oldpack';
+};
 
 async function list(tok: string, q: string, pageSize = 50): Promise<{ id: string; name: string; mimeType: string; size?: string; modifiedTime?: string; webViewLink?: string }[]> {
   const params = new URLSearchParams({

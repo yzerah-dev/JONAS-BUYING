@@ -492,8 +492,9 @@ export function AskNewProformaButton({ pf, primary }: { pf: Proforma; primary?: 
 }
 
 /** Bandeau « nouvelle proforma demandée » : côté JONAS (en attente du fournisseur), côté fournisseur (à redéposer) */
-export function AskedBanner({ pf }: { pf: Proforma }) {
+export function AskedBanner({ pf, onUpload }: { pf: Proforma; onUpload?: () => void }) {
   const { state } = useStore();
+  const auth = useAuth();
   const { t, fmt } = useT();
   const asked = pf.newProformaAsked;
   if (!asked) return null;
@@ -514,6 +515,11 @@ export function AskedBanner({ pf }: { pf: Proforma }) {
       <button type="button" className="btn sm" onClick={downloadPo}>
         <Download size={14} /> {t('pv.downloadPo')}
       </button>
+      {!supplierSide && onUpload && auth.allowed({ type: 'uploadProforma', id: pf.id, fileId: '', name: '', size: 0, mime: '' }) && (
+        <button type="button" className="btn sm primary" onClick={onUpload}>
+          <Upload size={14} /> {t('pv.uploadNew')}
+        </button>
+      )}
     </div>
   );
 }
