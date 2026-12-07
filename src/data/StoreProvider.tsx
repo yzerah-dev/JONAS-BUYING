@@ -5,6 +5,7 @@ import { applyRemoteChange, diffState, docData, fromDocs, remoteEnabled, type Co
 import { SyncLedger } from './syncMerge';
 import { currentMember, loadDocs, pushDocs, subscribeDocs, supabase } from './supabaseSync';
 import { authMessage, cleanAuthUrl, LINK_FAILED, readAuthReturn } from '../lib/authReturn';
+import { loginEmail } from '../lib/portalAccess';
 
 // Lu au chargement, avant que le client Supabase n'échange le code et ne nettoie l'adresse
 const authReturn = readAuthReturn(typeof location === 'undefined' ? '' : location.href);
@@ -214,14 +215,17 @@ function AuthScreen({ phase, error }: { phase: string; error: string }) {
   const signIn = async (e: React.FormEvent) => {
     e.preventDefault();
     setMsg('');
+    // Identifiant donné par JONAS (sans « @ ») : connexion par mot de passe seulement
+    if (!email.includes('@') && !password) return setMsg('Saisissez le mot de passe donné par JONAS.');
     const { error: err } = password
-      ? await supabase().auth.signInWithPassword({ email, password })
+      ? await supabase().auth.signInWithPassword({ email: loginEmail(email), password })
       : await supabase().auth.signInWithOtp({ email, options: { shouldCreateUser: false, emailRedirectTo: location.origin + '/' } });
     setMsg(err ? authMessage(err, !!password) : password ? '' : 'Lien de connexion envoyé : ouvrez votre e-mail, dans ce même navigateur.');
   };
   /** Mot de passe oublié : e-mail avec un lien pour en choisir un nouveau */
   const forgot = async () => {
     setMsg('');
+    if (email.trim() && !email.includes('@')) return setMsg('Identifiant donné par JONAS : demandez un nouveau mot de passe à votre contact JONAS.');
     if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) return setMsg('Saisissez d’abord votre e-mail, puis cliquez sur « Mot de passe oublié ? ».');
     try {
       localStorage.setItem(RESET_KEY, email);
@@ -251,8 +255,8 @@ function AuthScreen({ phase, error }: { phase: string; error: string }) {
             {phase === 'error' && <p className="red small">Base inaccessible : {error}</p>}
             {phase === 'auth' && error && !msg && <p className="red small">{error}</p>}
             <label htmlFor="auth-email">
-              E-mail
-              <input id="auth-email" className="input" type="email" required autoComplete="email" value={email} onChange={(e) => setEmail(e.target.value)} />
+              E-mail ou identifiant
+              <input id="auth-email" className="input" type="text" required autoComplete="username" autoCapitalize="none" spellCheck={false} value={email} onChange={(e) => setEmail(e.target.value)} />
             </label>
             <label htmlFor="auth-pw">
               Mot de passe <span className="muted small">(vide : lien de connexion par e-mail)</span>

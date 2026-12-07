@@ -60,6 +60,7 @@ import { ROLE_DEFS, can, canSee, canValidateStep, isForwarder, isSupplier, type 
 import { addCur, type CurSum } from '../lib/curr';
 import { CONTAINER_CAPACITY, DEV_STAGES, REAPPRO_TYPES, VALIDATION_LABELS, VALIDATION_STEPS } from './types';
 import { TODAY, addDays, diffDays, parse, weekStart } from '../lib/format';
+import { validLogin } from '../lib/portalAccess';
 
 export interface State {
   suppliers: Supplier[];
@@ -169,6 +170,8 @@ export type Action =
   | { type: 'login'; userId: string }
   | { type: 'setUserRole'; userId: string; role: Role; validationStep?: ValidationStep | null }
   | { type: 'toggleUser'; userId: string }
+  /** Accès plateforme d'un contact fournisseur : identifiant donné par JONAS (le mot de passe ne passe jamais par l'état) */
+  | { type: 'setPortalAccess'; supplierId: string; userId?: string; name: string; email?: string; login: string }
   | { type: 'requestPlan'; containerId: string }
   | { type: 'proposePlan'; containerId: string }
   | { type: 'addContainerDoc'; containerId: string; doc: string; file?: { fileId: string; name: string; size: number; type: string } }
@@ -932,6 +935,13 @@ export function isAllowed(s: State, a: Action): boolean {
         s.suppliers.some((x) => x.id === a.supplier.id) &&
         !s.suppliers.some((x) => x.id !== a.supplier.id && x.name.trim().toLowerCase() === a.supplier.name.trim().toLowerCase())
       );
+    }
+    case 'setPortalAccess': {
+      if (!canPortalAccess(u) || !s.suppliers.some((x) => x.id === a.supplierId) || !a.name.trim() || !validLogin(a.login)) return false;
+      const target = a.userId ? s.users.find((x) => x.id === a.userId) : undefined;
+      if (a.userId && (!target || target.role !== 'fournisseur' || target.supplierId !== a.supplierId)) return false;
+      // Identifiant unique sur toute la plateforme
+      return !s.users.some((x) => x.id !== a.userId && x.login === a.login);
     }
     case 'addSupplier':
       return canAddSupplier(u) && !!a.supplier.id && !!a.supplier.name.trim() && !s.suppliers.some((x) => x.id === a.supplier.id);
@@ -1816,6 +1826,13 @@ function applyAction(s: State, a: Action): State {
         ...s,
         users: s.users.map((u) => (u.id === a.userId ? { ...u, role: a.role, validationStep: a.validationStep === null ? undefined : (a.validationStep ?? u.validationStep) } : u)),
       };
+    case 'setPortalAccess': {
+      const sup = s.suppliers.find((x) => x.id === a.supplierId)!;
+      const info = { name: a.name.trim(), email: a.email?.trim() || '', login: a.login, accessAt: nowStamp() };
+      if (a.userId) return { ...s, users: s.users.map((x) => (x.id === a.userId ? { ...x, ...info, email: info.email || x.email, active: true } : x)) };
+      const id = portalUserId(s, a.supplierId);
+      return { ...s, users: [...s.users, { id, ...info, role: 'fournisseur', title: `Contact · ${sup.shortName || sup.name}`, supplierId: a.supplierId, active: true }] };
+    }
     case 'toggleUser':
       if (a.userId === s.currentUserId) return s;
       return { ...s, users: s.users.map((u) => (u.id === a.userId ? { ...u, active: !u.active } : u)) };
@@ -3662,6 +3679,8 @@ function describe(s: State, a: Action): { target?: string; text: string } | null
       return { target: a.userId, text: `Rôle → ${a.role}` };
     case 'toggleUser':
       return { target: a.userId, text: 'Compte activé / désactivé' };
+    case 'setPortalAccess':
+      return { target: a.supplierId, text: `Accès plateforme ${a.userId ? 'mis à jour' : 'créé'} pour ${a.name.trim()} (identifiant ${a.login})` };
     case 'setCapacity':
       return { target: a.designer, text: a.capacity === null ? 'Capacité par défaut' : `Capacité → ${a.capacity} packs / semaine` };
     case 'setDefaultCapacity':
@@ -4224,6 +4243,15 @@ export type PackState = 'ok' | 'en_cours' | 'a_faire';
 export const canBrandAssets = (u: User) => u.active && !isSupplier(u) && u.role !== 'transitaire' && (canEditProduct(u) || can(u, 'pack.design'));
 export const BRAND_ASSET_LABEL: Record<BrandAssetKind, string> = { charte: 'Charte graphique', produit: 'Images produit', pack: 'Packs' };
 
+/** Identifiant applicatif du prochain contact fournisseur ayant un accès */
+export function portalUserId(s: State, supplierId: string) {
+  let id = `sup-${supplierId}`;
+  for (let i = 2; s.users.some((x) => x.id === id); i++) id = `sup-${supplierId}-${i}`;
+  return id;
+}
+
+/** Donner un identifiant et un mot de passe à un fournisseur : Pilote, Direction, gestion des utilisateurs */
+export const canPortalAccess = (u: User) => u.active && !isSupplier(u) && u.role !== 'transitaire' && (u.role === 'pilote' || can(u, 'users.manage') || can(u, 'proforma.sign'));
 export const canAddSupplier = (u: User) => u.active && !isSupplier(u) && u.role !== 'transitaire' && (u.role === 'pilote' || can(u, 'proforma.edit') || can(u, 'proforma.sign'));
 
 /** Identifiant libre pour un nouveau fournisseur, tiré de son nom */

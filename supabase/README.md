@@ -16,6 +16,12 @@ les modifications en temps réel.
    `npm run seed:supabase -- --members scripts/members.json`
    Comptes créés sans mot de passe : première connexion par lien e-mail, puis menu utilisateur →
    « Définir mon mot de passe ».
+4. **Accès fournisseurs donnés par JONAS** (identifiant + mot de passe, le fournisseur n'a rien à créer) :
+   fiche fournisseur → onglet *Contacts* → *Accès plateforme* → « Créer un accès ». Réservé au Pilote et à la
+   Direction. Passe par la fonction `api/acces-fournisseur.ts`, qui a besoin de la variable Vercel
+   **`SUPABASE_SERVICE_ROLE_KEY`** (clé secrète du projet Supabase, à saisir dans Vercel → Settings →
+   Environment Variables, jamais dans le code). Identifiant sans « @ » → compte `identifiant@portail.jonas-france.com`
+   (adresse technique). Le mot de passe est affiché une seule fois, avec un message FR · EN · 中文 à copier.
 5. **E-mails de connexion** : SMTP Google Workspace (*Authentication → Emails → SMTP Settings*, expéditeur
    yzerah@jonas-france.com), modèle « Magic link » en français. L'envoi par défaut de Supabase ne suffit pas.
 

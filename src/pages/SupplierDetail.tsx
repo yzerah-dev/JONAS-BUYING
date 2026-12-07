@@ -22,6 +22,7 @@ import { toast } from '../components/ui-shared';
 import { cur0, curSumLabel } from '../lib/curr';
 import { EditSupplierButton } from '../components/NewSupplier';
 import { mailRecipients } from '../lib/mail/outbox';
+import PortalAccess from '../components/PortalAccess';
 import SupplierContacts from '../components/SupplierContacts';
 import { SupplierLogoEdit } from '../components/SupplierLogoEdit';
 import { CONTAINER_STATUSES, type Currency, type SupplierTerms } from '../data/types';
@@ -123,7 +124,12 @@ export default function SupplierDetail() {
         ]}
       />
 
-      {tab === 'contacts' && <SupplierContacts supplier={sup} />}
+      {tab === 'contacts' && (
+        <>
+          <SupplierContacts supplier={sup} />
+          <PortalAccess supplier={sup} />
+        </>
+      )}
 
       {tab === 'dashboard' && (
         <>

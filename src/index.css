@@ -16247,3 +16247,56 @@ select option {
 .pi-display .dsp-form {
   margin-top: 8px;
 }
+
+/* Accès plateforme du fournisseur (identifiant + mot de passe donnés par JONAS) */
+.pa-card .pa-form {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+  gap: 10px;
+  margin: 12px 0;
+  padding: 12px;
+  border: 1px dashed var(--border);
+  border-radius: 12px;
+}
+.pa-card .pa-form label {
+  display: grid;
+  gap: 4px;
+  font-size: 13px;
+}
+.pa-card .pa-form-btns {
+  grid-column: 1 / -1;
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+}
+.pa-shown {
+  margin: 12px 0;
+  padding: 12px 14px;
+  border-radius: 12px;
+  background: var(--green-bg, #e9f7ef);
+  display: grid;
+  gap: 8px;
+}
+.pa-shown-h {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+}
+.pa-shown dl {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 4px 14px;
+  margin: 0;
+}
+.pa-shown dt {
+  color: var(--muted, #667);
+  font-size: 13px;
+}
+.pa-shown dd {
+  margin: 0;
+  font-weight: 600;
+  word-break: break-all;
+}
+.pa-tbl {
+  margin-top: 10px;
+}

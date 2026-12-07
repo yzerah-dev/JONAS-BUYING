@@ -805,6 +805,10 @@ export interface User {
   /** Pour les comptes du portail transitaire */
   forwarder?: Forwarder;
   active: boolean;
+  /** Accès plateforme donné par JONAS : identifiant de connexion (sans « @ » : identifiant simple) */
+  login?: string;
+  /** Date de création ou de dernière réinitialisation de l'accès */
+  accessAt?: string;
 }
 
 export interface ReceptionLine {
