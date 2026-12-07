@@ -1,9 +1,29 @@
 import { useState } from 'react';
-import { Link, useNavigate, useParams } from 'react-router-dom';
-import { BarChart3, Boxes, Calendar, Check, ChevronLeft, Container as Ctn, Euro, FileText, Home, Hourglass, Mail, MessageCircle, Phone, ShoppingCart, Truck, User, Users } from 'lucide-react';
+import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
+import {
+  BarChart3,
+  Boxes,
+  Calendar,
+  Check,
+  ChevronLeft,
+  Container as Ctn,
+  Euro,
+  FileText,
+  Home,
+  Hourglass,
+  KeyRound,
+  Mail,
+  MessageCircle,
+  Phone,
+  ShoppingCart,
+  Truck,
+  User,
+  Users,
+} from 'lucide-react';
 import {
   byId,
   canAddSupplier,
+  canPortalAccess,
   currentUser,
   containerCbm,
   containerEta,
@@ -29,13 +49,14 @@ import { CONTAINER_STATUSES, type Currency, type SupplierTerms } from '../data/t
 import { ContainerStatusPill, Kpi, Pill, ProductThumb, ProformaStatusPill, Ring, Seg, SupplierLogo, Tabs } from '../components/ui';
 import { TODAY, dec, fdate, fshort, num, weekLabel } from '../lib/format';
 
-type Tab = 'dashboard' | 'contacts' | 'produits' | 'proformas' | 'bookings' | 'conteneurs' | 'finance';
+type Tab = 'dashboard' | 'contacts' | 'acces' | 'produits' | 'proformas' | 'bookings' | 'conteneurs' | 'finance';
 
 export default function SupplierDetail() {
   const { id } = useParams();
   const { state } = useStore();
   const navigate = useNavigate();
-  const [tab, setTab] = useState<Tab>('dashboard');
+  const [params] = useSearchParams();
+  const [tab, setTab] = useState<Tab>(() => (params.get('onglet') === 'acces' ? 'acces' : 'dashboard'));
   const [devTab, setDevTab] = useState<'dev' | 'todo'>('dev');
   const sup = state.suppliers.find((s) => s.id === id);
   if (!sup) return <div className="card empty">Fournisseur introuvable.</div>;
@@ -59,6 +80,11 @@ export default function SupplierDetail() {
         <span className="muted">›</span>
         <span className="bold">{sup.name}</span>
         <div className="grow" />
+        {canPortalAccess(currentUser(state)) && (
+          <button type="button" className="btn" onClick={() => setTab('acces')}>
+            <KeyRound size={16} /> Accès plateforme
+          </button>
+        )}
         <EditSupplierButton supplier={sup} />
       </div>
       <div className="card pad row wrap gap-lg mb">
@@ -116,6 +142,9 @@ export default function SupplierDetail() {
         tabs={[
           { id: 'dashboard', label: 'Tableau de bord', icon: <BarChart3 size={16} /> },
           { id: 'contacts', label: `Contacts (${sup.contacts?.length ?? (sup.contact?.name || sup.contact?.email ? 1 : 0)})`, icon: <Users size={16} /> },
+          ...(canPortalAccess(currentUser(state))
+            ? [{ id: 'acces' as const, label: `Accès plateforme (${state.users.filter((u) => u.supplierId === sup.id && u.login).length})`, icon: <KeyRound size={16} /> }]
+            : []),
           { id: 'produits', label: `Mes produits (${st.prods.length})`, icon: <Boxes size={16} /> },
           { id: 'proformas', label: `Mes proformas (${st.pfs.length})`, icon: <FileText size={16} /> },
           { id: 'bookings', label: `Mes bookings (${bookings.length})`, icon: <ShoppingCart size={16} /> },
@@ -124,12 +153,8 @@ export default function SupplierDetail() {
         ]}
       />
 
-      {tab === 'contacts' && (
-        <>
-          <SupplierContacts supplier={sup} />
-          <PortalAccess supplier={sup} />
-        </>
-      )}
+      {tab === 'contacts' && <SupplierContacts supplier={sup} />}
+      {tab === 'acces' && <PortalAccess supplier={sup} />}
 
       {tab === 'dashboard' && (
         <>

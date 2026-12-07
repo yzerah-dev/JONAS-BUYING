@@ -51,13 +51,16 @@ export default function PortalAccess({ supplier }: { supplier: Supplier }) {
   const [busy, setBusy] = useState(false);
   if (!canPortalAccess(me)) return null;
 
-  const open = (u?: User) =>
+  // Contact déjà connu sans mot de passe : on lui donne l'accès au lieu d'en créer un second
+  const open = (pick?: User) => {
+    const u = pick ?? users.find((x) => !x.login && x.active);
     setForm({
       userId: u?.id,
       name: u?.name ?? main?.name ?? '',
       email: u?.email ?? main?.email ?? '',
       login: u?.login ?? suggestLogin(supplier.shortName || supplier.name, taken),
     });
+  };
 
   async function give(f: { userId?: string; name: string; email: string; login: string }) {
     const login = f.login.trim().toLowerCase();

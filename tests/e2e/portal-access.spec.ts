@@ -6,8 +6,15 @@ const state = (page: import('@playwright/test').Page) => page.evaluate((k) => JS
 
 test('fiche fournisseur : créer un identifiant et un mot de passe, message à transmettre, nouveau mot de passe', async ({ page }) => {
   await resetApp(page);
-  await go(page, 'fournisseurs/tide');
-  await page.getByRole('button', { name: /^Contacts/ }).click();
+  // Depuis Paramètres : liste des fournisseurs → onglet « Accès plateforme » de la fiche
+  await go(page, 'parametres');
+  await page
+    .getByRole('link', { name: /aucun accès/ })
+    .filter({ hasText: /tide/i })
+    .first()
+    .click();
+  await expect(page).toHaveURL(/fournisseurs\/tide/);
+  await expect(page.getByRole('button', { name: /^Accès plateforme \(0\)/ })).toBeVisible();
   const card = page.getByRole('region', { name: 'Accès plateforme' });
   await card.getByRole('button', { name: 'Créer un accès' }).click();
   const form = card.getByRole('form', { name: 'Nouvel accès' });
@@ -23,7 +30,9 @@ test('fiche fournisseur : créer un identifiant et un mot de passe, message à t
   // Le mot de passe ne va jamais dans l'état partagé
   const s = await state(page);
   const u = s.users.find((x) => x.login === 'lilytide')!;
-  expect(u).toMatchObject({ role: 'fournisseur', supplierId: 'tide', name: 'Lily Wang', active: true });
+  // Le contact existant (sans mot de passe) reçoit l'accès : pas de doublon
+  expect(u).toMatchObject({ id: 'sup-tide', role: 'fournisseur', supplierId: 'tide', name: 'Lily Wang', active: true });
+  expect(s.users.filter((x) => x.supplierId === 'tide')).toHaveLength(1);
   expect(JSON.stringify(s)).not.toContain(pw1);
   // Identifiant déjà pris : refusé
   await card.getByRole('button', { name: 'Créer un accès' }).click();
@@ -39,7 +48,7 @@ test('fiche fournisseur : créer un identifiant et un mot de passe, message à t
   await expect(toast(page)).toContainText('Nouveau mot de passe créé');
   await expect(shown.locator('[data-k=password]')).not.toHaveText(pw1);
   // Un fournisseur n'a pas ce bloc ; un acheteur sans droit non plus
-  await loginAs(page, s.users.find((x) => x.role === 'fournisseur' && x.supplierId === 'tide' && x.id !== u.id)!.name);
+  await loginAs(page, 'Lily Wang');
   await go(page, 'portail');
   await expect(page.getByRole('region', { name: 'Accès plateforme' })).toHaveCount(0);
 });

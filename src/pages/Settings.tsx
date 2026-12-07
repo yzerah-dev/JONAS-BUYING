@@ -5,9 +5,10 @@ import { LandedSettingsCard } from '../components/LandedCost';
 import { PriceParamsCard } from '../components/PriceGrid';
 import { useState } from 'react';
 import { CompanyStamp } from '../components/ProformaVersions';
-import { Check, Download, Lock, RotateCcw, Upload, Users } from 'lucide-react';
+import { Check, Download, KeyRound, Lock, RotateCcw, Upload, Users } from 'lucide-react';
+import { Link } from 'react-router-dom';
 import { getBlob, newFileId, putBlob, saveBlob } from '../lib/files';
-import { useAuth, useStore } from '../data/store';
+import { canPortalAccess, currentUser, useAuth, useStore } from '../data/store';
 import { MODULE_LABELS, PERM_LABELS, ROLE_DEFS, ROLES, type Module, type Perm } from '../data/permissions';
 import { VALIDATION_LABELS, VALIDATION_STEPS, type Role, type ValidationStep } from '../data/types';
 import { Pill, Seg } from '../components/ui';
@@ -36,6 +37,27 @@ export default function Settings() {
       <div className="page-head">
         <h1>Paramètres</h1>
       </div>
+
+      {canPortalAccess(currentUser(state)) && (
+        <div className="card pad mb" aria-label="Accès fournisseurs">
+          <div className="card-title">
+            <KeyRound size={18} className="green" /> Accès fournisseurs (identifiant + mot de passe)
+          </div>
+          <p className="small muted">Cliquez sur un fournisseur pour lui créer un identifiant et un mot de passe, ou lui en donner un nouveau.</p>
+          <div className="row wrap" style={{ gap: 8 }}>
+            {[...state.suppliers]
+              .sort((a, b) => a.name.localeCompare(b.name))
+              .map((sp) => {
+                const n = state.users.filter((u) => u.supplierId === sp.id && u.login).length;
+                return (
+                  <Link key={sp.id} to={`/fournisseurs/${sp.id}?onglet=acces`} className={`pill ${n ? 'green' : 'grey'}`}>
+                    <KeyRound size={12} /> {sp.shortName || sp.name} {n ? `· ${n} accès` : '· aucun accès'}
+                  </Link>
+                );
+              })}
+          </div>
+        </div>
+      )}
 
       <div className="card pad mb">
         <div className="card-title">

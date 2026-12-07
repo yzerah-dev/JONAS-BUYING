@@ -16528,3 +16528,6 @@ select option {
 .mb-tabs button {
   -webkit-tap-highlight-color: transparent;
 }
+.pa-shown > .btn {
+  justify-self: start;
+}
