@@ -1,6 +1,7 @@
 import { Navigate } from 'react-router-dom';
 import { currentUser, useAuth, useStore } from '../data/store';
-import { homeOf } from '../data/permissions';
+import { can, homeOf } from '../data/permissions';
+import { remoteEnabled } from '../data/remote';
 
 /** Page d'arrivée : portail pour un fournisseur ou un transitaire ; sinon Proformas si le rôle y a accès, sinon Performance. */
 export default function Landing() {
@@ -8,5 +9,8 @@ export default function Landing() {
   const { state } = useStore();
   const home = homeOf(currentUser(state));
   if (home !== '/') return <Navigate to={home} replace />;
+  // Plateforme en ligne, sur téléphone : la Direction et les valideurs arrivent sur la vue simplifiée (PI à signer, packs à valider)
+  const me = currentUser(state);
+  if (remoteEnabled() && typeof matchMedia === 'function' && matchMedia('(max-width: 700px)').matches && (can(me, 'proforma.sign') || !!me.validationStep)) return <Navigate to="/mobile" replace />;
   return <Navigate to={canSee('proformas') ? '/proformas' : '/performance'} replace />;
 }

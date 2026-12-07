@@ -1,8 +1,8 @@
 import { useEffect, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { Check, ChevronDown, LogIn } from 'lucide-react';
+import { Check, ChevronDown, LogIn, Smartphone } from 'lucide-react';
 import { currentUser, useStore } from '../data/store';
-import { homeOf, ROLE_DEFS } from '../data/permissions';
+import { can, homeOf, ROLE_DEFS } from '../data/permissions';
 import { initials } from '../lib/format';
 import { remoteEnabled } from '../data/remote';
 import { supabase } from '../data/supabaseSync';
@@ -34,6 +34,19 @@ export default function UserSwitcher() {
     navigate(homeOf(u));
   };
 
+  // Vue simplifiée pour le téléphone : PI à signer, packs à valider
+  const phone = !ROLE_DEFS[me.role].portal && (can(me, 'proforma.sign') || !!me.validationStep) && (
+    <div
+      className="menu-row"
+      onClick={() => {
+        setOpen(false);
+        navigate('/mobile');
+      }}
+    >
+      <Smartphone size={15} /> Vue téléphone (signer, valider)
+    </div>
+  );
+
   const Row = ({ id }: { id: string }) => {
     const u = state.users.find((x) => x.id === id)!;
     const sup = u.supplierId ? state.suppliers.find((s) => s.id === u.supplierId) : undefined;
@@ -64,6 +77,7 @@ export default function UserSwitcher() {
       {open && remoteEnabled() && (
         <div className="card menu">
           <div className="menu-title">{me.name}</div>
+          {phone}
           <div
             className="menu-row"
             onClick={async () => {
@@ -88,6 +102,7 @@ export default function UserSwitcher() {
           <div className="menu-title">
             <LogIn size={13} /> {t('us.loginAs')}
           </div>
+          {phone}
           <div className="menu-group">{t('us.team')}</div>
           {team.map((u) => (
             <Row key={u.id} id={u.id} />

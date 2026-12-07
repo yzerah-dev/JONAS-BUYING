@@ -16300,3 +16300,231 @@ select option {
 .pa-tbl {
   margin-top: 10px;
 }
+
+/* Vue téléphone : PI à signer, packs à valider, aperçu */
+.mb-app {
+  min-height: 100dvh;
+  background: var(--bg, #f4f6f5);
+  display: flex;
+  flex-direction: column;
+}
+.mb-top {
+  position: sticky;
+  top: 0;
+  z-index: 5;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 16px;
+  padding-top: max(10px, env(safe-area-inset-top));
+  background: var(--card, #fff);
+  border-bottom: 1px solid var(--border, #e3e7e5);
+}
+.mb-top small {
+  display: block;
+  color: var(--muted, #667);
+  font-size: 12px;
+}
+.mb-main {
+  flex: 1;
+  width: 100%;
+  max-width: 640px;
+  margin: 0 auto;
+  padding: 14px 16px 96px;
+  display: grid;
+  gap: 14px;
+  align-content: start;
+}
+.mb-card {
+  background: var(--card, #fff);
+  border: 1px solid var(--border, #e3e7e5);
+  border-radius: 16px;
+  padding: 14px;
+  display: grid;
+  gap: 10px;
+  min-width: 0;
+}
+.mb-card-h {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+.mb-card-h .grow {
+  min-width: 0;
+}
+.mb-card-h b {
+  display: block;
+  font-size: 16px;
+}
+.mb-card-h small {
+  display: block;
+  color: var(--muted, #667);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.mb-ic {
+  width: 44px;
+  height: 44px;
+  border-radius: 12px;
+  display: grid;
+  place-items: center;
+  background: var(--green-bg, #e9f7ef);
+  color: var(--green, #1a7f4b);
+  flex: none;
+}
+.mb-preview {
+  width: 100%;
+  max-height: 60vh;
+  object-fit: contain;
+  border-radius: 12px;
+  background: #fafafa;
+}
+.mb-nofile {
+  padding: 18px;
+  text-align: center;
+  border-radius: 12px;
+  background: #fafafa;
+  color: var(--muted, #667);
+  font-size: 14px;
+}
+.mb-open {
+  width: 100%;
+  justify-content: center;
+}
+.mb-btns {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(120px, 1fr));
+  gap: 10px;
+}
+.mb-btns .btn {
+  min-height: 48px;
+  justify-content: center;
+  font-size: 16px;
+}
+.mb-ask {
+  display: grid;
+  gap: 10px;
+}
+.mb-ask textarea {
+  font-size: 16px;
+}
+.mb-kv {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 6px 14px;
+  margin: 0;
+  font-size: 15px;
+}
+.mb-kv dt {
+  color: var(--muted, #667);
+}
+.mb-kv dd {
+  margin: 0;
+  font-weight: 600;
+  text-align: right;
+}
+.mb-empty {
+  text-align: center;
+  padding: 40px 0;
+  color: var(--muted, #667);
+  font-size: 16px;
+}
+.mb-tiles {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+}
+.mb-tile {
+  background: var(--card, #fff);
+  border: 1px solid var(--border, #e3e7e5);
+  border-radius: 14px;
+  padding: 14px;
+  display: grid;
+  gap: 2px;
+}
+.mb-tile b {
+  font-size: 28px;
+}
+.mb-tile.orange b {
+  color: #d9822b;
+}
+.mb-tile.red b {
+  color: #d64545;
+}
+.mb-tile.green b {
+  color: var(--green, #1a7f4b);
+}
+.mb-h2 {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 16px;
+  margin: 18px 0 8px;
+}
+.mb-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 8px;
+}
+.mb-list li {
+  background: var(--card, #fff);
+  border: 1px solid var(--border, #e3e7e5);
+  border-radius: 12px;
+  padding: 10px 12px;
+  display: grid;
+}
+.mb-list li span {
+  color: var(--muted, #667);
+  font-size: 13px;
+}
+.mb-tabs {
+  position: fixed;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  z-index: 5;
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  background: var(--card, #fff);
+  border-top: 1px solid var(--border, #e3e7e5);
+  padding-bottom: env(safe-area-inset-bottom);
+}
+.mb-tabs button {
+  position: relative;
+  border: 0;
+  background: none;
+  padding: 8px 0 10px;
+  display: grid;
+  justify-items: center;
+  gap: 2px;
+  font-size: 12px;
+  color: var(--muted, #667);
+}
+.mb-tabs button.on {
+  color: var(--green, #1a7f4b);
+  font-weight: 600;
+}
+.mb-badge {
+  position: absolute;
+  top: 4px;
+  left: calc(50% + 6px);
+  min-width: 18px;
+  height: 18px;
+  padding: 0 5px;
+  border-radius: 9px;
+  background: #d64545;
+  color: #fff;
+  font-size: 11px;
+  font-style: normal;
+  line-height: 18px;
+}
+.mb-tile span {
+  color: var(--muted, #667);
+}
+.mb-tabs button {
+  -webkit-tap-highlight-color: transparent;
+}
