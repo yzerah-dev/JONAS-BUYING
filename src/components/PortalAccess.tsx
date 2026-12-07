@@ -1,14 +1,14 @@
 import { useState } from 'react';
 import { Copy, KeyRound, Plus, RefreshCw, X } from 'lucide-react';
 import { canPortalAccess, currentUser, portalUserId, useAuth, useStore } from '../data/store';
-import { remoteEnabled } from '../data/remote';
+import { remoteConfig, remoteEnabled } from '../data/remote';
 import type { Supplier, User } from '../data/types';
 import { accessMessage, newPassword, suggestLogin, validLogin } from '../lib/portalAccess';
 import { fdate } from '../lib/format';
 import { toast } from './ui-shared';
 
 const ERR: Record<string, string> = {
-  not_configured: 'Création des accès pas encore activée sur la plateforme (clé SUPABASE_SERVICE_ROLE_KEY à ajouter sur Vercel).',
+  not_configured: 'Création des accès indisponible : fonction « acces-fournisseur » absente du projet Supabase.',
   login_taken: 'Cet identifiant est déjà pris : choisissez-en un autre.',
   forbidden: 'Réservé au Pilote et à la Direction.',
   unknown_supplier: 'Fournisseur absent de la base partagée.',
@@ -22,9 +22,10 @@ async function createRemote(appUserId: string, supplierId: string, login: string
     const { supabase } = await import('../data/supabaseSync');
     const token = (await supabase().auth.getSession()).data.session?.access_token;
     if (!token) return 'Session expirée : reconnectez-vous.';
-    const r = await fetch('/api/acces-fournisseur', {
+    // Fonction Supabase « acces-fournisseur » : la clé secrète reste chez Supabase
+    const r = await fetch(`${remoteConfig.url}/functions/v1/acces-fournisseur`, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+      headers: { 'Content-Type': 'application/json', apikey: remoteConfig.key, Authorization: `Bearer ${token}` },
       body: JSON.stringify({ appUserId, supplierId, login, password }),
     });
     if (r.ok) return null;
