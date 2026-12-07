@@ -83,3 +83,33 @@ test('display : ajout, die cut, display fini, circuit Direction → Moinard → 
   pp = (await state(page)).products.find((x) => x.id === p.id)!;
   expect(pp.display?.validations.fournisseur.state).toBe('done');
 });
+
+test('display (PLV) : ajouté, modifié et retiré depuis « Développement & pack » des informations produit', async ({ page }) => {
+  await resetApp(page);
+  const p = (await state(page)).products.find((x) => !x.display)!;
+  await loginAs(page, 'David');
+  await go(page, `produits/${p.id}`);
+  await page.locator('.tabs').getByRole('button', { name: 'Informations produit' }).click();
+  const f = page.getByLabel('Display (PLV)', { exact: true });
+  await f.getByRole('button', { name: 'Ajouter un display (PLV)' }).click();
+  await f.getByLabel('Type de display').selectOption('Box display (PDV)');
+  await f.getByLabel('Nombre de displays').fill('12');
+  await f.getByLabel('Pièces par display').fill('24');
+  await f.getByRole('button', { name: 'Ajouter un display' }).click();
+  await expect(toast(page)).toContainText('display ajouté');
+  await expect(f).toContainText('Box display (PDV) × 12');
+  await expect(f).toContainText('24 pcs / display');
+  await f.getByRole('button', { name: 'Modifier' }).click();
+  await f.getByLabel('Nombre de displays').fill('15');
+  await f.getByRole('button', { name: 'Enregistrer' }).click();
+  await expect(f).toContainText('Box display (PDV) × 15');
+  expect((await state(page)).products.find((x) => x.id === p.id)!.display?.qty).toBe(15);
+  // Le même display apparaît dans « Design & Pack »
+  await page.locator('.tabs').getByRole('button', { name: 'Design & Pack' }).click();
+  await expect(page.locator('.dsp')).toContainText('Display · Box display (PDV) × 15');
+  await page.locator('.tabs').getByRole('button', { name: 'Informations produit' }).click();
+  page.once('dialog', (d) => d.accept());
+  await f.getByRole('button', { name: 'Retirer le display' }).click();
+  await expect(f.getByRole('button', { name: 'Ajouter un display (PLV)' })).toBeVisible();
+  expect((await state(page)).products.find((x) => x.id === p.id)!.display).toBeUndefined();
+});

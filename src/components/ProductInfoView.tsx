@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type ReactNode, type CSSProperties } from 'react';
 import { CONTAINER_CAPACITY, REAPPRO_TYPES, reapproLabel } from '../data/types';
-import { Boxes, FlaskConical, IdCard, Tags } from 'lucide-react';
+import { Boxes, FlaskConical, IdCard, MonitorSmartphone, Plus, Tags, Trash2 } from 'lucide-react';
+import { DisplayForm } from './DisplayPane';
 import {
   brandOf,
   canEditProduct,
@@ -13,6 +14,9 @@ import {
   productPatchErrors,
   purchasePrice,
   useStore,
+  useAuth,
+  trackStatus,
+  PACK_TRACK_LABELS,
 } from '../data/store';
 import { DEV_STAGES, type Brand, type Currency, type Product, type ProductPatch } from '../data/types';
 import { dec, fdate, money, num } from '../lib/format';
@@ -178,6 +182,66 @@ function Block({ title, icon, children }: { title: string; icon: ReactNode; chil
       </h3>
       <div className="pi-grid">{children}</div>
     </section>
+  );
+}
+
+/** Display (PLV) du produit : ajout, modification, retrait ; fichiers et validations dans « Design & Pack » */
+function DisplayField({ p }: { p: Product }) {
+  const { dispatch } = useStore();
+  const auth = useAuth();
+  const [open, setOpen] = useState(false);
+  const d = p.display;
+  const canSet = auth.allowed({ type: 'setDisplay', productId: p.id, display: { type: 'x' } });
+  const canRemove = !!d && auth.allowed({ type: 'setDisplay', productId: p.id, display: null });
+  const st = d ? trackStatus(p, 'display').status : undefined;
+  return (
+    <div className="pi-field wide pi-display" aria-label="Display (PLV)">
+      <div className="pi-label">Display (PLV)</div>
+      <div className="pi-value">
+        {d ? (
+          <span className="pi-dsp">
+            <MonitorSmartphone size={18} />
+            <b>
+              {d.type}
+              {d.qty ? ` × ${d.qty}` : ''}
+            </b>
+            {d.pcsPerDisplay ? <span className="muted">{d.pcsPerDisplay} pcs / display</span> : null}
+            {d.note ? <span className="muted">{d.note}</span> : null}
+            {st && <span className={`dsp-st ${st}`}>{PACK_TRACK_LABELS[st].replace('Pack', 'Display')}</span>}
+            {canSet && !open && (
+              <button type="button" className="btn sm" onClick={() => setOpen(true)}>
+                Modifier
+              </button>
+            )}
+            {canRemove && (
+              <button
+                type="button"
+                className="icon-btn danger-ico"
+                aria-label="Retirer le display"
+                title="Retirer le display"
+                onClick={() => {
+                  if (!window.confirm(`Retirer le display de ${p.ref} ?`)) return;
+                  dispatch({ type: 'setDisplay', productId: p.id, display: null });
+                  toast('Display retiré');
+                }}
+              >
+                <Trash2 size={16} />
+              </button>
+            )}
+          </span>
+        ) : open ? (
+          <span className="muted">Nouveau display : choisissez le type ci-dessous</span>
+        ) : canSet ? (
+          <button type="button" className="btn sm" onClick={() => setOpen(true)}>
+            <Plus size={14} /> Ajouter un display (PLV)
+          </button>
+        ) : (
+          <span className="muted">Pas de display</span>
+        )}
+      </div>
+      {open && <DisplayForm p={p} onDone={() => setOpen(false)} />}
+      <div className="pi-hint">{d ? 'Die cut, fichier fini et validations : onglet « Design & Pack »' : 'Présentoir, box PDV, palette display… même circuit que le pack'}</div>
+    </div>
   );
 }
 
@@ -556,6 +620,7 @@ export default function ProductInfoView({ product: p }: { product: Product }) {
             <Edit id="pi-artworkDeadline" label="Date limite artwork" kind="date" value={p.pack.artworkDeadline} onSave={text('artworkDeadline', 'Date limite artwork')} />
           )}
           <Field label="État du pack" value={<PackPill product={p} />} />
+          <DisplayField p={p} />
         </Block>
       </div>
     </div>

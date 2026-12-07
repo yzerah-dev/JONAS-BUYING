@@ -15,7 +15,7 @@ const ZONES: { kind: PackFileKind; title: string; hint: string; icon: typeof Pac
 ];
 
 /** Formulaire du display : type, nombre, pièces par display, consigne */
-function DisplayForm({ p, onDone }: { p: Product; onDone?: () => void }) {
+export function DisplayForm({ p, onDone }: { p: Product; onDone?: () => void }) {
   const { dispatch } = useStore();
   const d = p.display;
   const [type, setType] = useState(d?.type ?? DISPLAY_TYPES[0]);
@@ -54,7 +54,7 @@ function DisplayForm({ p, onDone }: { p: Product; onDone?: () => void }) {
         <input className="input" aria-label="Consigne du display" value={note} onChange={(e) => setNote(e.target.value)} placeholder="ex. 4 étagères, fronton avec logo, carton brun" />
       </label>
       <div className="dsp-form-btns">
-        {onDone && d && (
+        {onDone && (
           <button type="button" className="btn sm ghost" onClick={onDone}>
             Annuler
           </button>

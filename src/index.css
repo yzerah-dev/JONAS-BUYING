@@ -16236,3 +16236,14 @@ select option {
 .air-erp.new {
   background: var(--orange-soft);
 }
+
+/* Display (PLV) dans « Développement & pack » */
+.pi-display .pi-dsp {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+.pi-display .dsp-form {
+  margin-top: 8px;
+}
