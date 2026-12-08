@@ -1,9 +1,11 @@
 import { useState } from 'react';
-import { Copy, KeyRound, Plus, RefreshCw, X } from 'lucide-react';
+import { Copy, Eye, KeyRound, Mail, Plus, RefreshCw, Send, X } from 'lucide-react';
 import { canPortalAccess, currentUser, portalUserId, useAuth, useStore } from '../data/store';
 import { remoteConfig, remoteEnabled } from '../data/remote';
 import type { Supplier, User } from '../data/types';
-import { accessMessage, newPassword, suggestLogin, validLogin } from '../lib/portalAccess';
+import { newPassword, suggestLogin, validLogin } from '../lib/portalAccess';
+import { accessMailHtml, accessMailSubject, accessMailText, type AccessMail } from '../lib/mail/accessMail';
+import { APP_URL, mailVia } from '../lib/mail/outbox';
 import { fdate } from '../lib/format';
 import { toast } from './ui-shared';
 
@@ -48,7 +50,8 @@ export default function PortalAccess({ supplier }: { supplier: Supplier }) {
   const taken = state.users.map((u) => u.login ?? '').filter(Boolean);
   const main = supplier.contacts?.[0] ?? supplier.contact;
   const [form, setForm] = useState<{ userId?: string; name: string; email: string; login: string } | null>(null);
-  const [shown, setShown] = useState<{ name: string; login: string; password: string } | null>(null);
+  const [shown, setShown] = useState<{ name: string; login: string; password: string; email: string; sent?: string } | null>(null);
+  const [preview, setPreview] = useState(false);
   const [busy, setBusy] = useState(false);
   if (!canPortalAccess(me)) return null;
 
@@ -76,19 +79,58 @@ export default function PortalAccess({ supplier }: { supplier: Supplier }) {
     if (err) return toast(err);
     dispatch(action);
     setForm(null);
-    setShown({ name: f.name.trim(), login, password });
+    setShown({ name: f.name.trim(), login, password, email: f.email.trim() });
+    setPreview(false);
     toast(f.userId && users.find((u) => u.id === f.userId)?.login ? 'Nouveau mot de passe créé' : 'Accès plateforme créé');
   }
 
+  const mail = (): AccessMail | null => shown && { contact: shown.name, login: shown.login, password: shown.password, url: APP_URL, sender: me.name, company: state.settings.company };
+
   const copy = async () => {
-    if (!shown) return;
-    const text = accessMessage(shown.name, shown.login, shown.password, location.origin);
+    const m = mail();
+    if (!m) return;
     try {
-      await navigator.clipboard.writeText(text);
+      await navigator.clipboard.writeText(accessMailText(m));
       toast('Message copié : collez-le dans votre e-mail ou WeChat');
     } catch {
       toast('Copie impossible : sélectionnez le message à la main');
     }
+  };
+
+  /** Envoi de l'e-mail d'accès au contact, depuis la plateforme (Gmail de la personne connectée) */
+  async function sendMail() {
+    const m = mail();
+    if (!m || !shown) return;
+    const to = shown.email.trim();
+    if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(to)) return toast('Indiquez l’e-mail du contact');
+    const log = (ok: boolean, demo?: boolean) => dispatch({ type: 'logSupplierMail', supplierId: supplier.id, subject: 'Accès plateforme JONAS BUYING', to: [to], ok, demo });
+    if (!remoteEnabled()) {
+      log(true, true);
+      setShown({ ...shown, sent: to });
+      return toast(`Démo : e-mail préparé pour ${to}, non envoyé`);
+    }
+    const clientId = state.settings.driveClientId;
+    if (mailVia(state) !== 'gmail' || !clientId) return toast('Envoi par e-mail : connectez Google dans Paramètres, ou utilisez « Ouvrir dans ma messagerie »');
+    setBusy(true);
+    try {
+      const { gmailAuthorize, sendViaGmail } = await import('../lib/mail/gmail');
+      const tok = await gmailAuthorize(clientId);
+      const r = await sendViaGmail(tok, { to: [{ name: shown.name, email: to }], subject: accessMailSubject, html: accessMailHtml(m), attachments: [] });
+      log(r.ok);
+      if (!r.ok) return toast(`E-mail non envoyé : ${r.error ?? 'erreur Gmail'}`);
+      setShown({ ...shown, sent: to });
+      toast(`E-mail d’accès envoyé à ${to}`);
+    } catch (e) {
+      toast(`E-mail non envoyé : ${(e as Error).message === 'refused' ? 'autorisation Google refusée' : (e as Error).message}`);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  const mailto = () => {
+    const m = mail();
+    if (!m || !shown) return;
+    location.href = `mailto:${encodeURIComponent(shown.email.trim())}?subject=${encodeURIComponent(accessMailSubject)}&body=${encodeURIComponent(accessMailText(m))}`;
   };
 
   return (
@@ -114,7 +156,7 @@ export default function PortalAccess({ supplier }: { supplier: Supplier }) {
           </div>
           <dl>
             <dt>Adresse</dt>
-            <dd>{location.origin}</dd>
+            <dd>{APP_URL}</dd>
             <dt>Identifiant</dt>
             <dd className="mono" data-k="login">
               {shown.login}
@@ -124,9 +166,37 @@ export default function PortalAccess({ supplier }: { supplier: Supplier }) {
               {shown.password}
             </dd>
           </dl>
-          <button type="button" className="btn sm primary" onClick={copy}>
-            <Copy size={14} /> Copier le message (FR · EN · 中文)
-          </button>
+          <label className="pa-to">
+            <span>Envoyer à</span>
+            <input
+              className="input"
+              type="email"
+              aria-label="E-mail du destinataire"
+              placeholder="e-mail du contact"
+              value={shown.email}
+              onChange={(e) => setShown({ ...shown, email: e.target.value })}
+            />
+          </label>
+          <div className="pa-actions">
+            <button type="button" className="btn sm primary" disabled={busy} onClick={() => void sendMail()}>
+              <Send size={14} /> {busy ? 'Envoi…' : 'Envoyer les accès par e-mail'}
+            </button>
+            <button type="button" className="btn sm" onClick={() => setPreview(!preview)}>
+              <Eye size={14} /> {preview ? 'Masquer l’e-mail' : 'Voir l’e-mail'}
+            </button>
+            <button type="button" className="btn sm" onClick={mailto}>
+              <Mail size={14} /> Ouvrir dans ma messagerie
+            </button>
+            <button type="button" className="btn sm" onClick={copy}>
+              <Copy size={14} /> Copier (WeChat)
+            </button>
+          </div>
+          {shown.sent && (
+            <span className="pill green" data-k="sent">
+              E-mail {remoteEnabled() ? 'envoyé' : 'préparé (démo)'} à {shown.sent}
+            </span>
+          )}
+          {preview && <iframe className="pa-preview" title="Aperçu de l’e-mail d’accès" srcDoc={accessMailHtml(mail()!)} sandbox="" />}
           <small className="muted">Le mot de passe n’est affiché qu’une fois. Perdu : « Nouveau mot de passe ».{remoteEnabled() ? '' : ' Démo : aucun compte réel n’est créé.'}</small>
         </div>
       )}

@@ -27,7 +27,19 @@ test('fiche fournisseur : créer un identifiant et un mot de passe, message à t
   await expect(shown.locator('[data-k=login]')).toHaveText('lilytide');
   const pw1 = (await shown.locator('[data-k=password]').textContent())!;
   expect(pw1).toMatch(/^[A-Za-z2-9]{4}-[A-Za-z2-9]{4}-[A-Za-z2-9]{4}$/);
-  // Le mot de passe ne va jamais dans l'état partagé
+  // E-mail d'accès envoyé depuis la plateforme (démo : préparé), avec les codes dans l'e-mail
+  await expect(shown.getByLabel('E-mail du destinataire')).toHaveValue('chen@tideliving.com');
+  await shown.getByLabel('E-mail du destinataire').fill('lily@tideliving.example');
+  await shown.getByRole('button', { name: 'Voir l’e-mail' }).click();
+  const mail = shown.frameLocator('iframe[title="Aperçu de l’e-mail d’accès"]');
+  await expect(mail.locator('body')).toContainText('lilytide');
+  await expect(mail.locator('body')).toContainText(pw1);
+  await expect(mail.locator('body')).toContainText('CE QUE NOUS ATTENDONS DE VOUS');
+  await expect(mail.locator('body')).toContainText('您的账号');
+  await shown.getByRole('button', { name: 'Envoyer les accès par e-mail' }).click();
+  await expect(toast(page)).toContainText('Démo : e-mail préparé pour lily@tideliving.example');
+  await expect(shown.locator('[data-k=sent]')).toContainText('lily@tideliving.example');
+  // Le mot de passe ne va jamais dans l'état partagé (ni dans le journal des e-mails)
   const s = await state(page);
   const u = s.users.find((x) => x.login === 'lilytide')!;
   // Le contact existant (sans mot de passe) reçoit l'accès : pas de doublon

@@ -36,17 +36,3 @@ export function newPassword() {
   const c = [...r].map((n) => A[n % A.length]).join('');
   return `${c.slice(0, 4)}-${c.slice(4, 8)}-${c.slice(8)}`;
 }
-
-/** Message prêt à envoyer au fournisseur (français + anglais + chinois) */
-export function accessMessage(name: string, login: string, password: string, url: string) {
-  return `${name},
-
-Voici votre accès à la plateforme JONAS BUYING / Your access to the JONAS BUYING platform / 您的 JONAS BUYING 平台账号：
-
-Adresse / Link / 网址 : ${url}
-Identifiant / Login / 用户名 : ${login}
-Mot de passe / Password / 密码 : ${password}
-
-Gardez ce mot de passe pour vous. / Please keep this password private. / 请妥善保管您的密码。
-JONAS`;
-}
