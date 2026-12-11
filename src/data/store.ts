@@ -1869,22 +1869,30 @@ function applyAction(s: State, a: Action): State {
         dateHistory: [...c.dateHistory, hist(me, `Date de chargement proposée au fournisseur : ${a.date}`)],
       }));
     case 'setLoadingDate':
-      return mapC(s, a.containerId, (c) => ({
-        ...c,
-        loading: { date: a.date, status: 'validated', proposedAt: nowStamp(), proposedBy: me, validatedAt: nowStamp() },
-        dateHistory: [...c.dateHistory, hist(me, c.loading?.date ? `Date de chargement modifiée : ${c.loading.date} → ${a.date}` : `Date de chargement fixée : ${a.date}`)],
-      }));
+      return mapC(s, a.containerId, (c) =>
+        departAfterLoading(
+          {
+            ...c,
+            loading: { date: a.date, status: 'validated', proposedAt: nowStamp(), proposedBy: me, validatedAt: nowStamp() },
+            dateHistory: [...c.dateHistory, hist(me, c.loading?.date ? `Date de chargement modifiée : ${c.loading.date} → ${a.date}` : `Date de chargement fixée : ${a.date}`)],
+          },
+          me,
+        ),
+      );
     case 'answerLoadingDate':
       return mapC(s, a.containerId, (c) => {
         const changed = a.date !== c.loading!.date;
-        return {
-          ...c,
-          loading: { ...c.loading!, date: a.date, status: 'validated', validatedAt: nowStamp(), initialDate: changed ? c.loading!.date : undefined },
-          dateHistory: [
-            ...c.dateHistory,
-            hist(me, changed ? `Date de chargement changée par le fournisseur : ${c.loading!.date} → ${a.date}` : `Date de chargement validée par le fournisseur : ${a.date}`),
-          ],
-        };
+        return departAfterLoading(
+          {
+            ...c,
+            loading: { ...c.loading!, date: a.date, status: 'validated', validatedAt: nowStamp(), initialDate: changed ? c.loading!.date : undefined },
+            dateHistory: [
+              ...c.dateHistory,
+              hist(me, changed ? `Date de chargement changée par le fournisseur : ${c.loading!.date} → ${a.date}` : `Date de chargement validée par le fournisseur : ${a.date}`),
+            ],
+          },
+          me,
+        );
       });
     case 'setMarketingAdvice':
       // Nouveau conseil : les images de chaque coloris sont à créer (automatiquement) si le produit a une photo
@@ -4238,7 +4246,17 @@ export const byId = <T extends { id: string }>(list: T[], id: string) => list.fi
 export const UNASSIGNED = 'À attribuer';
 export const brandOf = (brands: Brand[], id: string): Brand => brands.find((b) => b.id === id) ?? { id, name: id === 'jonas' ? 'JONAS' : id ? id.toUpperCase() : 'À définir', tagline: '' };
 
-export function lineCbm(p: Product, qty: number) {
+/** Départ prévu avant la date de chargement validée : le départ (et l'arrivée, même transit) suit le chargement */
+export function departAfterLoading(c: Container, me: string): Container {
+  const d = c.loading?.status === 'validated' ? c.loading.date : undefined;
+  if (!d || c.etdReal || !c.etdPlanned || c.etdPlanned >= d) return c;
+  const shift = diffDays(d, c.etdPlanned);
+  const eta = c.etaPlanned ? addDays(c.etaPlanned, shift) : c.etaPlanned;
+  return { ...c, etdPlanned: d, etaPlanned: eta, dateHistory: [...c.dateHistory, hist(me, `Départ prévu recalé sur le chargement : ETD ${c.etdPlanned} → ${d}, ETA ${c.etaPlanned} → ${eta}`)] };
+}
+
+export function lineCbm(p: Product | undefined, qty: number) {
+  if (!p || !(p.pcb > 0) || !(p.cbmCarton > 0)) return 0;
   return (qty / p.pcb) * p.cbmCarton;
 }
 
