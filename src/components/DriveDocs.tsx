@@ -34,17 +34,38 @@ const isImage = (f: DriveFile, blob?: Blob) => /^image\//.test(blob?.type || f.m
  * les fichiers au nom de la réf. JONAS, de la réf. fournisseur ou de l'EAN du produit, propose die cut / ancien pack,
  * et importe ceux qu'on coche dans le pack du produit.
  */
-export function DriveDocsButton({ p }: { p: Product }) {
+export function DriveDocsButton({ p, compact }: { p: Product; compact?: boolean }) {
   const { state } = useStore();
   const me = currentUser(state);
   const [open, setOpen] = useState(false);
-  if (!canPackFiles(state, me, p.id, 'oldpack') && !canPackFiles(state, me, p.id, 'diecut')) return null;
+  if (!canPackFiles(state, me, p.id, 'oldpack') && !canPackFiles(state, me, p.id, 'diecut') && !canDriveImport(state, me, p.id)) return null;
+  const title = 'Chercher dans Google Drive die cuts, anciens packs, photos, FDS, certificats et rapports d’essai de ce produit';
   return (
     <>
-      <button className="btn" onClick={() => setOpen(true)} title="Chercher dans Google Drive die cuts, anciens packs, photos, FDS, certificats et rapports d’essai de ce produit">
-        <FolderSearch size={16} /> Rechercher docs existants
-      </button>
-      {open && <DriveDocsDialog p={p} onClose={() => setOpen(false)} />}
+      {compact ? (
+        <button
+          type="button"
+          className="pk-drive"
+          title={title}
+          aria-label={`Rechercher docs existants : ${p.ref}`}
+          onClick={(e) => {
+            e.stopPropagation();
+            setOpen(true);
+          }}
+          onKeyDown={(e) => e.stopPropagation()}
+        >
+          <FolderSearch size={15} />
+        </button>
+      ) : (
+        <button className="btn" onClick={() => setOpen(true)} title={title}>
+          <FolderSearch size={16} /> Rechercher docs existants
+        </button>
+      )}
+      {open && (
+        <span onClick={(e) => e.stopPropagation()} onKeyDown={(e) => e.stopPropagation()} style={{ display: 'contents' }}>
+          <DriveDocsDialog p={p} onClose={() => setOpen(false)} />
+        </span>
+      )}
     </>
   );
 }
@@ -102,7 +123,7 @@ function DriveDocsDialog({ p, onClose }: { p: Product; onClose: () => void }) {
         const kind = pick[f.id] as DriveKind;
         const quality = QUALITY_OF[kind];
         const packKind: PackFileKind | null = kind === 'photo' ? null : quality ? 'quality' : (kind as PackFileKind);
-        if (kind === 'photo' ? !canPhotos : !canPackFiles(state, me, p.id, packKind!) && !(packKind === 'pack' && canDriveImport(state, me, p.id))) continue;
+        if (kind === 'photo' ? !canPhotos : !canPackFiles(state, me, p.id, packKind!) && !canDriveImport(state, me, p.id)) continue;
         if (kind === 'photo' && !isImage(f)) continue;
         // Trop lourd : lien vers le fichier resté dans Google Drive (aucun téléchargement)
         if (f.size > DRIVE_MAX) {

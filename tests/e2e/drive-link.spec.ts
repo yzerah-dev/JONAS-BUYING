@@ -38,3 +38,17 @@ test('lien Google Drive dans les fichiers du pack : ouverture dans Drive, liste 
   await expect(toast(page)).toContainText('ANCIEN PACK 25X10.ai supprimé');
   await expect(all.locator('.pf-file', { hasText: 'ANCIEN PACK 25X10.ai' })).toHaveCount(0);
 });
+
+test('page Développement : « Rechercher docs existants » sur chaque ligne de pack et dans l’onglet Fichiers', async ({ page }) => {
+  await resetApp(page);
+  await go(page, 'design');
+  const btn = page.getByRole('button', { name: /^Rechercher docs existants : / }).first();
+  await expect(btn).toBeVisible();
+  await btn.click();
+  const dlg = page.getByRole('dialog', { name: 'Rechercher les docs existants' });
+  await expect(dlg).toBeVisible();
+  // La fiche du pack ne s'ouvre pas derrière
+  await expect(page.locator('.pk-sheet')).toHaveCount(0);
+  await dlg.getByRole('button', { name: 'Fermer' }).last().click();
+  await expect(dlg).toHaveCount(0);
+});

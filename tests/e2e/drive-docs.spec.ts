@@ -106,7 +106,7 @@ test('Rechercher docs existants : fichiers Drive trouvés par réf., die cut / a
   expect(files.dieCut).toBe('received');
 });
 
-test('sans identifiant Google : message pour le pilote ; designer sans le bouton', async ({ page }) => {
+test('sans identifiant Google : message pour le pilote ; bouton pour le designer du pack seulement', async ({ page }) => {
   await resetApp(page);
   await loginAs(page, 'David');
   await go(page, 'produits/CP-T001');
@@ -115,7 +115,17 @@ test('sans identifiant Google : message pour le pilote ; designer sans le bouton
   await expect(dlg).toContainText('Google Drive n’est pas encore connecté');
   await expect(dlg.getByRole('button', { name: 'Rechercher dans Google Drive' })).toBeDisabled();
   await dlg.getByRole('button', { name: 'Fermer' }).last().click();
-  await loginAs(page, 'ABIR');
+  // Vue designer : le designer du pack a le bouton (page Développement, onglet Fichiers, et fiche produit) ; un autre designer non
+  const designer = await page.evaluate(() => {
+    const k = Object.keys(localStorage).find((x) => x.startsWith('jonas-buying-state'))!;
+    return (JSON.parse(localStorage.getItem(k)!).products as { id: string; pack: { designer: string } }[]).find((p) => p.id === 'CP-T001')!.pack.designer;
+  });
+  const other = ['ABIR', 'ALEX PANDA', 'ROLAND'].find((d) => d !== designer)!;
+  await loginAs(page, designer);
+  await go(page, 'produits/CP-T001');
+  await expect(page.getByRole('heading', { name: 'Fiche produit' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Rechercher docs existants' })).toBeVisible();
+  await loginAs(page, other);
   await go(page, 'produits/CP-T001');
   await expect(page.getByRole('heading', { name: 'Fiche produit' })).toBeVisible();
   await expect(page.getByRole('button', { name: 'Rechercher docs existants' })).toHaveCount(0);

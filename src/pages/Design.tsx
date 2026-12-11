@@ -948,6 +948,7 @@ function PackRow({
         ) : (
           p.urgent && <Flame size={15} className="red" />
         )}
+        <DriveDocsButton p={p} compact />
       </span>
       <span className="pk-c-brand">
         <BrandLogo brand={brandOf(state.brands, p.brandId)} size={9} />

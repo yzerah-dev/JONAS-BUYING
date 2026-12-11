@@ -778,7 +778,7 @@ export function isAllowed(s: State, a: Action): boolean {
       // Pack existant retrouvé dans Google Drive : importable aussi par l'équipe qui gère les fiches (Direction, acheteurs)
       // Display : die cut, fichier fini (versions) et dossier créa seulement
       if (a.target === 'display' && !['diecut', 'pack', 'crea'].includes(a.kind)) return false;
-      return canPackFiles(s, u, a.productId, a.kind) || (!!a.fromDrive && a.kind === 'pack' && canDriveImport(s, u, a.productId));
+      return canPackFiles(s, u, a.productId, a.kind) || (!!a.fromDrive && ['pack', 'diecut', 'oldpack', 'quality'].includes(a.kind) && canDriveImport(s, u, a.productId));
     case 'addBrandAssets':
       return canBrandAssets(u) && s.brands.some((b) => b.id === a.brandId) && a.files.length > 0;
     case 'setVisualPrompt':
@@ -4043,7 +4043,11 @@ export const listUsage = (s: State, key: ListKey, v: string) => s.products.filte
  * Pack et dossier pack : le designer du produit (et le Pilote).
  */
 /** Import d'un pack existant depuis Google Drive */
-export const canDriveImport = (s: State, u: User, productId: string) => canEditProduct(u) && s.products.some((p) => p.id === productId);
+/** Import depuis Google Drive (docs existants) : l'équipe qui gère les fiches, et le designer du pack pour ses produits */
+export const canDriveImport = (s: State, u: User, productId: string) => {
+  const p = s.products.find((x) => x.id === productId);
+  return !!p && u.active && (canEditProduct(u) || (u.role === 'designer' && !!u.designerName && u.designerName === p.pack.designer));
+};
 
 export function canPackFiles(s: State, u: User, productId: string, kind: PackFileKind) {
   const p = s.products.find((x) => x.id === productId);
