@@ -86,7 +86,9 @@ export function PA({ product }: { product: Pick<Product, 'id'> }) {
 /** Photo du produit (remplit son cadre), ou son pictogramme tant qu'il n'a pas de photo */
 export function ProductPic({ product, src }: { product: Pick<Product, 'emoji' | 'photo' | 'name'>; src?: Blob }) {
   const url = useBlobUrl(src ?? product.photo?.fileId);
-  return url ? <img className="product-pic" src={url} alt={product.name} /> : <>{product.emoji}</>;
+  // Miniature Google Drive refusée (navigateur non connecté au compte Google) : pictogramme plutôt qu'une image cassée
+  const [broken, setBroken] = useState<string>();
+  return url && broken !== url ? <img className="product-pic" src={url} alt={product.name} onError={() => setBroken(url)} /> : <>{product.emoji}</>;
 }
 
 export function BrandLogo({ brand, size = 11 }: { brand: Brand; size?: number }) {
