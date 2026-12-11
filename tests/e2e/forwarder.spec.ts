@@ -40,13 +40,13 @@ test.describe('Portail transitaire', () => {
     await nav.getByRole('link', { name: /Prêts au départ/ }).click();
     const first = page.locator('.bk-row', { hasText: 'CMA-339911' }).first();
     await expect(first).toContainText('CMA CGM TROCADERO');
-    await expect(first.getByRole('button', { name: 'Départ effectué' })).toBeDisabled();
+    await expect(first.getByRole('button', { name: 'Chargé / parti' })).toBeDisabled();
     await first.getByRole('button', { name: 'N° de conteneur' }).click();
     await page.locator('#fw-num').fill('CMAU7654321');
     await page.getByRole('button', { name: 'Enregistrer' }).click();
     await expect(toast(page)).toContainText('CMAU7654321');
     const row = page.locator('.bk-row', { hasText: 'CMAU7654321' });
-    await row.getByRole('button', { name: 'Départ effectué' }).click();
+    await row.getByRole('button', { name: 'Chargé / parti' }).click();
     // Échéance du solde recalculée sur le départ réel (départ + délai du fournisseur)
     await expect
       .poll(() =>

@@ -286,10 +286,10 @@ function BookedRow({ s, pf, canShip }: { s: State; pf: Proforma; canShip?: boole
             className="btn sm"
             onClick={() => {
               toShip.forEach((c) => dispatch({ type: 'ship', containerId: c.id }));
-              toast(`${pf.id} parti : ${toShip.length} container(s) en transit`);
+              toast(`${pf.id} chargé : ${toShip.length} container(s) en transit`);
             }}
           >
-            <Ship size={14} /> Parti
+            <Ship size={14} /> Chargé
           </button>
         )}
         <Link className="btn sm ghost" to={`/proformas/${pf.id}`}>

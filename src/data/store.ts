@@ -2839,7 +2839,7 @@ function applyAction(s: State, a: Action): State {
         status: 'en_transit',
         etdReal: TODAY,
         // BL, Invoice et Packing List ne sont plus notés d'office : ils doivent être déposés (fournisseur ou transitaire)
-        dateHistory: [...c.dateHistory, hist(me, `Départ réel ${TODAY}`)],
+        dateHistory: [...c.dateHistory, hist(me, `Chargé le ${TODAY} : en transit`)],
       }));
       // Échéance du solde : départ réel + délai du fournisseur
       const ids = new Set(shipped.containers.find((c) => c.id === a.containerId)?.allocations.map((x) => x.proformaId) ?? []);

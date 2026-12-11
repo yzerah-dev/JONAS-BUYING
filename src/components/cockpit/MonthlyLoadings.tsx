@@ -99,7 +99,7 @@ export default function MonthlyLoadings() {
       </div>
       <div className="ml-legend small">
         <span>
-          <i className="ml-ship" /> Parti (en transit, arrivé)
+          <i className="ml-ship" /> Chargé (en transit, arrivé)
         </span>
         <span>
           <i className="ml-conf" /> Confirmé, à charger
