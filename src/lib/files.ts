@@ -49,8 +49,19 @@ export async function putBlob(id: string, blob: Blob) {
   await localPut(id, blob).catch(() => undefined);
   if (remoteEnabled()) await (await import('../data/supabaseSync')).putRemoteFile(id, blob);
 }
-/** Lit un fichier : copie du navigateur, sinon stockage partagé */
+/** Fichier lourd laissé dans Google Drive : seul le lien est enregistré (identifiant « drive:<id Drive> ») */
+export const isDriveId = (id: string) => id.startsWith('drive:');
+export const driveFileUrl = (id: string) => `https://drive.google.com/file/d/${encodeURIComponent(id.slice(6))}/view`;
+/** Ouvre le fichier dans Google Drive s'il y est resté (à appeler depuis le clic, avant tout await) */
+export function openIfDrive(id: string): boolean {
+  if (!isDriveId(id)) return false;
+  window.open(driveFileUrl(id), '_blank', 'noopener');
+  return true;
+}
+
+/** Lit un fichier : copie du navigateur, sinon stockage partagé (rien pour un lien Google Drive) */
 export async function getBlob(id: string): Promise<Blob | undefined> {
+  if (isDriveId(id)) return undefined;
   const local = await localGet(id).catch(() => undefined);
   if (local || !remoteEnabled()) return local;
   const remote = await (await import('../data/supabaseSync')).getRemoteFile(id);

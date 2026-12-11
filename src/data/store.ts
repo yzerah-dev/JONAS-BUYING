@@ -791,7 +791,9 @@ export function isAllowed(s: State, a: Action): boolean {
       const p = s.products.find((x) => x.id === a.productId);
       const f = p && trackOf(p, a.target).files?.find((x) => x.id === a.fileId);
       // Pack validé par tout le monde : pack, die cut et documents ne se suppriment plus
-      return !!p && !!f && canPackFiles(s, u, a.productId, f.kind) && !packFileLocked(p, f.kind, a.target);
+      // Erreur de dépôt : supprimable par qui peut déposer ce type de fichier, ou par qui l'a déposé (import Drive compris)
+      if (!p || !f || packFileLocked(p, f.kind, a.target)) return false;
+      return canPackFiles(s, u, a.productId, f.kind) || (u.active && f.uploadedBy === u.name);
     }
     case 'requestNewPack':
       return !!a.reason.trim() && canRequestNewPack(u) && s.products.some((x) => x.id === a.productId);

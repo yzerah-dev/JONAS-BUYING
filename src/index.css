@@ -16552,3 +16552,27 @@ select option {
   border-radius: 10px;
   background: #fff;
 }
+.pf-all {
+  margin: 12px 0 8px;
+  border: 1px solid var(--border, #e3e7e5);
+  border-radius: 10px;
+  padding: 6px 10px;
+}
+.pf-all summary {
+  cursor: pointer;
+  font-size: 13px;
+  font-weight: 600;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 0;
+}
+.pf-drive-row {
+  justify-content: flex-end;
+  margin-bottom: 8px;
+}
+.drv-share {
+  display: flex;
+  gap: 8px;
+  align-items: flex-start;
+}

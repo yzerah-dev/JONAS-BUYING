@@ -49,19 +49,47 @@ export function loadGis(): Promise<Gis> {
 /** Jeton d'accès Google (fenêtre de connexion Google la première fois ; gardé ~1 h pour la session) */
 export async function driveToken(clientId: string): Promise<string> {
   if (token && token.until > Date.now()) return token.value;
-  const gis = await loadGis();
-  return new Promise((resolve, reject) => {
-    const client = gis.accounts.oauth2.initTokenClient({
-      client_id: clientId,
-      scope: SCOPE,
-      callback: (r) => {
-        if (!r.access_token) return reject(new Error(r.error || 'refused'));
-        token = { value: r.access_token, until: Date.now() + 50 * 60 * 1000 };
-        resolve(r.access_token);
-      },
-    });
-    client.requestAccessToken({ prompt: '' });
-  });
+  const v = await requestToken(clientId, SCOPE);
+  token = { value: v, until: Date.now() + 50 * 60 * 1000 };
+  return v;
+}
+
+function requestToken(clientId: string, scope: string): Promise<string> {
+  return loadGis().then(
+    (gis) =>
+      new Promise((resolve, reject) => {
+        gis.accounts.oauth2
+          .initTokenClient({ client_id: clientId, scope, callback: (r) => (r.access_token ? resolve(r.access_token) : reject(new Error(r.error || 'refused'))) })
+          .requestAccessToken({ prompt: '' });
+      }),
+  );
+}
+
+/** Partage des fichiers laissés dans Drive (autorisation « gérer les partages » demandée seulement à ce moment-là) */
+const SHARE_SCOPE = 'https://www.googleapis.com/auth/drive';
+let shareTok: { value: string; until: number } | null = null;
+export async function driveShareToken(clientId: string): Promise<string> {
+  if (shareTok && shareTok.until > Date.now()) return shareTok.value;
+  const v = await requestToken(clientId, SHARE_SCOPE);
+  shareTok = { value: v, until: Date.now() + 50 * 60 * 1000 };
+  return v;
+}
+
+/** Donne la lecture d'un fichier Drive : au domaine de l'équipe et à des adresses précises (sans e-mail de Google) */
+export async function shareDriveFile(tok: string, fileId: string, to: { domain?: string; emails: string[] }): Promise<{ ok: number; failed: string[] }> {
+  const targets = [...(to.domain ? [{ type: 'domain', domain: to.domain }] : []), ...to.emails.map((e) => ({ type: 'user', emailAddress: e }))];
+  let ok = 0;
+  const failed: string[] = [];
+  for (const t of targets) {
+    const r = await fetch(`${API}/files/${encodeURIComponent(fileId)}/permissions?supportsAllDrives=true&sendNotificationEmail=false`, {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${tok}`, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ role: 'reader', ...t }),
+    }).catch(() => null);
+    if (r?.ok) ok++;
+    else failed.push('domain' in t ? String(t.domain) : String(t.emailAddress));
+  }
+  return { ok, failed };
 }
 
 const esc = (v: string) => v.replace(/\\/g, '\\\\').replace(/'/g, "\\'");

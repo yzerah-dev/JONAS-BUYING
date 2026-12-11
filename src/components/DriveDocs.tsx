@@ -1,9 +1,10 @@
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { Download, ExternalLink, FolderSearch, Loader2 } from 'lucide-react';
-import { canDriveImport, canPackFiles, currentUser, useAuth, useStore } from '../data/store';
+import { byId, canDriveImport, canPackFiles, currentUser, useAuth, useStore } from '../data/store';
 import type { PackFile, PackFileKind, Product, ProductPhoto } from '../data/types';
-import { DRIVE_MAX, downloadDriveFile, driveToken, searchProductDocs, searchTerms, type DriveFile, type DriveKind } from '../lib/drive';
+import { DRIVE_MAX, downloadDriveFile, driveShareToken, driveToken, searchProductDocs, searchTerms, shareDriveFile, type DriveFile, type DriveKind } from '../lib/drive';
+import { mailRecipients } from '../lib/mail/outbox';
 import { fsize, newFileId, putBlob, supplierScope } from '../lib/files';
 import { fdate } from '../lib/format';
 import { Dialog } from './QuoteDialogs';
@@ -59,6 +60,11 @@ function DriveDocsDialog({ p, onClose }: { p: Product; onClose: () => void }) {
   const [files, setFiles] = useState<DriveFile[]>([]);
   const [pick, setPick] = useState<Record<string, DriveKind | ''>>({});
   const [error, setError] = useState('');
+  // Fichiers trop lourds : laissés dans Drive, ajoutés comme lien, et partagés avec l'équipe et le fournisseur
+  const [share, setShare] = useState(true);
+  const supplier = byId(state.suppliers, p.supplierId);
+  const supplierEmails = mailRecipients(supplier).map((r) => r.email);
+  const TEAM_DOMAIN = 'jonas-france.com';
   const terms = searchTerms(p);
   const already = new Set((p.pack.files ?? []).map((f) => `${f.kind}|${f.name}`));
   const isDup = (f: DriveFile) => already.has(`${QUALITY_OF[f.kind] ? 'quality' : f.kind}|${f.name}`);
@@ -71,7 +77,7 @@ function DriveDocsDialog({ p, onClose }: { p: Product; onClose: () => void }) {
       const found = await searchProductDocs(tok, p);
       setFiles(found);
       // Coché d'office : les fichiers importables pas encore dans le pack
-      setPick(Object.fromEntries(found.map((f) => [f.id, f.size <= DRIVE_MAX && !isDup(f) ? f.kind : ''])));
+      setPick(Object.fromEntries(found.map((f) => [f.id, !isDup(f) && !(f.size > DRIVE_MAX && f.kind === 'photo') ? f.kind : ''])));
       setPhase('done');
     } catch (e) {
       setError(
@@ -91,12 +97,24 @@ function DriveDocsDialog({ p, onClose }: { p: Product; onClose: () => void }) {
       const tok = await driveToken(clientId!);
       const byKind = new Map<PackFileKind, Omit<PackFile, 'kind' | 'version' | 'uploadedAt' | 'uploadedBy'>[]>();
       const photos: ProductPhoto[] = [];
+      const linked: DriveFile[] = [];
       for (const [i, f] of chosen.entries()) {
         const kind = pick[f.id] as DriveKind;
         const quality = QUALITY_OF[kind];
         const packKind: PackFileKind | null = kind === 'photo' ? null : quality ? 'quality' : (kind as PackFileKind);
         if (kind === 'photo' ? !canPhotos : !canPackFiles(state, me, p.id, packKind!) && !(packKind === 'pack' && canDriveImport(state, me, p.id))) continue;
         if (kind === 'photo' && !isImage(f)) continue;
+        // Trop lourd : lien vers le fichier resté dans Google Drive (aucun téléchargement)
+        if (f.size > DRIVE_MAX) {
+          if (kind === 'photo') continue;
+          byKind.set(packKind!, [
+            ...(byKind.get(packKind!) ?? []),
+            { id: `drive:${f.id}`, name: f.name, path: f.folder ? `${f.folder}/${f.name}` : f.name, size: f.size, type: f.mimeType, ...(quality ? { docType: quality } : {}) },
+          ]);
+          linked.push(f);
+          n++;
+          continue;
+        }
         const blob = await downloadDriveFile(tok, f);
         const id = newFileId(supplierScope(p.supplierId), `${p.id}-${kind}`, i);
         await putBlob(id, blob);
@@ -114,7 +132,18 @@ function DriveDocsDialog({ p, onClose }: { p: Product; onClose: () => void }) {
           for (const t of new Set(list.map((x) => x.docType))) dispatch({ type: 'addPackFiles', productId: p.id, kind, files: list.filter((x) => x.docType === t), fromDrive: true });
         else dispatch({ type: 'addPackFiles', productId: p.id, kind, files: list, fromDrive: true });
       if (photos.length) dispatch({ type: 'addProductPhotos', items: [{ productId: p.id, photos }] });
-      toast(`${n} fichier(s) importé(s) depuis Google Drive pour ${p.ref}${photos.length ? ` dont ${photos.length} photo(s)` : ''}`);
+      let shared = '';
+      if (linked.length && share) {
+        try {
+          const st = await driveShareToken(clientId!);
+          const fails = new Set<string>();
+          for (const f of linked) (await shareDriveFile(st, f.id, { domain: TEAM_DOMAIN, emails: supplierEmails })).failed.forEach((x) => fails.add(x));
+          shared = fails.size ? ` · partage refusé par Drive pour ${[...fails].join(', ')}` : ` · accès donné à l’équipe JONAS${supplierEmails.length ? ` et à ${supplier.shortName}` : ''}`;
+        } catch {
+          shared = ' · partage non fait (autorisation Google refusée)';
+        }
+      }
+      toast(`${n} fichier(s) ajouté(s) depuis Google Drive pour ${p.ref}${photos.length ? ` dont ${photos.length} photo(s)` : ''}${linked.length ? ` · ${linked.length} en lien Drive` : ''}${shared}`);
       onClose();
     } catch {
       toast(n ? `${n} document(s) importé(s), les autres n’ont pas pu être téléchargés` : 'Import impossible : réessayez');
@@ -161,6 +190,12 @@ function DriveDocsDialog({ p, onClose }: { p: Product; onClose: () => void }) {
         </p>
       ) : null}
       {error && <p className="bk-wide small red">{error}</p>}
+      {phase !== 'idle' && phase !== 'search' && files.some((f) => f.size > DRIVE_MAX) && (
+        <label className="bk-wide small drv-share">
+          <input type="checkbox" checked={share} onChange={(e) => setShare(e.target.checked)} /> Fichiers trop lourds (lien Drive) : donner l’accès en lecture à l’équipe JONAS ({TEAM_DOMAIN})
+          {supplierEmails.length ? ` et à ${supplier.shortName} (${supplierEmails.join(', ')})` : ''}. Google demande une fois l’autorisation de gérer les partages.
+        </label>
+      )}
       {phase !== 'idle' && phase !== 'search' && (
         <div className="bk-wide drv-list" role="table" aria-label="Fichiers trouvés dans Google Drive">
           {!files.length && <div className="empty small">Aucun fichier au nom de {terms.join(', ')} dans Google Drive.</div>}
@@ -169,7 +204,7 @@ function DriveDocsDialog({ p, onClose }: { p: Product; onClose: () => void }) {
             const dup = isDup(f);
             return (
               <div key={f.id} className={`drv-row ${pick[f.id] ? 'on' : ''}`} role="row">
-                <input type="checkbox" aria-label={`Importer ${f.name}`} disabled={tooBig} checked={!!pick[f.id]} onChange={(e) => setPick({ ...pick, [f.id]: e.target.checked ? f.kind : '' })} />
+                <input type="checkbox" aria-label={`Importer ${f.name}`} checked={!!pick[f.id]} onChange={(e) => setPick({ ...pick, [f.id]: e.target.checked ? f.kind : '' })} />
                 <div className="grow" style={{ minWidth: 0 }}>
                   <b className="drv-name" title={f.name}>
                     {f.name}
@@ -179,14 +214,13 @@ function DriveDocsDialog({ p, onClose }: { p: Product; onClose: () => void }) {
                     {f.modifiedTime ? ` · ${fdate(f.modifiedTime.slice(0, 10))}` : ''}
                     {f.folder ? ` · dossier ${f.folder}` : ''} · trouvé par {f.match}
                     {dup ? ' · déjà dans le pack' : ''}
-                    {tooBig ? ' · trop lourd pour l’import (ouvrir dans Drive)' : ''}
+                    {tooBig ? ' · trop lourd : ajouté comme lien Google Drive' : ''}
                   </small>
                 </div>
                 <select
                   className="input"
                   aria-label={`Type de ${f.name}`}
                   value={pick[f.id] || f.kind}
-                  disabled={tooBig}
                   onChange={(e) => {
                     const k = e.target.value as DriveKind;
                     setFiles(files.map((x) => (x.id === f.id ? { ...x, kind: k } : x)));
@@ -194,7 +228,7 @@ function DriveDocsDialog({ p, onClose }: { p: Product; onClose: () => void }) {
                   }}
                 >
                   {(Object.keys(KIND_LABEL) as DriveKind[]).map((k) => (
-                    <option key={k} value={k} disabled={k === 'photo' && !isImage(f)}>
+                    <option key={k} value={k} disabled={k === 'photo' && (!isImage(f) || tooBig)}>
                       {KIND_LABEL[k]}
                     </option>
                   ))}

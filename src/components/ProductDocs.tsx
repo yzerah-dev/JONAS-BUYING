@@ -3,7 +3,7 @@ import { Download, Eye, File as FileIcon, FileImage, FileText, FolderOpen, Trash
 import { byId, useStore } from '../data/store';
 import type { Product } from '../data/types';
 import { productDocs, type DocItem } from '../lib/productDocs';
-import { fsize, saveBlob } from '../lib/files';
+import { fsize, openIfDrive, saveBlob } from '../lib/files';
 import { fstamp } from '../lib/format';
 import PdfViewer from './PdfViewer';
 import { viewKind } from '../lib/viewKind';
@@ -13,6 +13,7 @@ import { toast } from './ui-shared';
 export function DocList({ items, empty, onRemove }: { items: DocItem[]; empty: string; onRemove?: (d: DocItem) => void }) {
   const [viewed, setViewed] = useState<{ blob: Blob; name: string; title: string } | null>(null);
   const open = async (d: DocItem, dl = false) => {
+    if (openIfDrive(d.key)) return;
     const blob = await d.load();
     if (!blob) return toast('Fichier introuvable : il n’a pas encore été synchronisé sur cet appareil.');
     if (dl) return void saveBlob(blob, d.name);

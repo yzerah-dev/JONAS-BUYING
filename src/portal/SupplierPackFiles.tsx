@@ -2,7 +2,7 @@ import { useRef, useState } from 'react';
 import { Download, FolderOpen, Trash2, Upload, X } from 'lucide-react';
 import { canPackFiles, currentUser, packFileLocked, useStore } from '../data/store';
 import type { PackFile, PackFileKind, Product } from '../data/types';
-import { deleteBlob, fromInput, fsize, getBlob, newFileId, putBlob, saveBlob, supplierScope } from '../lib/files';
+import { deleteBlob, fromInput, fsize, getBlob, newFileId, openIfDrive, putBlob, saveBlob, supplierScope } from '../lib/files';
 import { toast } from '../components/ui-shared';
 import { useT } from '../i18n';
 import { QUALITY } from './quality';
@@ -42,6 +42,7 @@ export default function SupplierPackFiles({ product: p, label }: { product: Prod
     }
   };
   const download = async (f: PackFile) => {
+    if (openIfDrive(f.id)) return;
     const b = await getBlob(f.id);
     if (b) await saveBlob(b, f.name);
   };

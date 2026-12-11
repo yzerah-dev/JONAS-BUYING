@@ -4,7 +4,7 @@ import { Check, Download, FileSignature, LayoutGrid, Monitor, Package, RefreshCw
 import { byId, containerEta, currentUser, pendingVersion, proformaTotals, signedVersion, toSign, trackDone, trackOf, useAuth, useStore, type State } from '../data/store';
 import { VALIDATION_LABELS, VALIDATION_STEPS, type PackFile, type PackTarget, type Product, type Proforma, type User } from '../data/types';
 import { can } from '../data/permissions';
-import { getBlob, saveBlob } from '../lib/files';
+import { getBlob, openIfDrive, saveBlob } from '../lib/files';
 import { versionFileName, versionPdf } from '../lib/proformaPdf';
 import { addDays, fdate, money, num, TODAY } from '../lib/format';
 import { SignDialog } from '../components/ProformaVersions';
@@ -56,6 +56,7 @@ function PackPreview({ f }: { f?: PackFile }) {
       type="button"
       className="btn mb-open"
       onClick={async () => {
+        if (openIfDrive(f.id)) return;
         const b = await getBlob(f.id).catch(() => undefined);
         if (!b) return toast('Fichier introuvable sur cet appareil');
         await saveBlob(b, f.name);

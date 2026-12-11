@@ -1,4 +1,5 @@
-import { getBlob, saveBlob, zipBlobs } from '../lib/files';
+import { getBlob, openIfDrive, saveBlob, zipBlobs } from '../lib/files';
+import { DriveDocsButton } from '../components/DriveDocs';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import {
@@ -1000,6 +1001,7 @@ async function downloadPackKind(p: Product, kind: 'pack' | 'diecut') {
   const files = (p.pack.files ?? []).filter((f) => f.kind === kind).sort((a, b) => (b.version ?? 0) - (a.version ?? 0));
   const list = kind === 'pack' ? files.slice(0, 1) : files;
   if (!list.length) return toast(kind === 'pack' ? 'Aucun fichier de pack déposé' : 'Aucun fichier de die cut déposé');
+  if (list.length === 1 && openIfDrive(list[0].id)) return;
   const items = [];
   for (const f of list) {
     const blob = await getBlob(f.id);
@@ -1210,7 +1212,14 @@ function PackPanel({ p, wide }: { p: Product; wide?: boolean }) {
           {p.pack.designer}).
         </div>
       )}
-      {sub === 'fichiers' && <PackFiles p={p} />}
+      {sub === 'fichiers' && (
+        <>
+          <div className="row pf-drive-row">
+            <DriveDocsButton p={p} />
+          </div>
+          <PackFiles p={p} />
+        </>
+      )}
       {sub === 'display' && <DisplayPane p={p} />}
       {sub === 'etiquetage' && <LabelAdviceCard p={p} />}
       {sub === 'discussion' && <ProductChat p={p} />}

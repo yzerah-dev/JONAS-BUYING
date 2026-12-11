@@ -2,7 +2,7 @@ import { useRef, useState } from 'react';
 import { Check, Download, FileCheck2, Package, Scissors, Upload } from 'lucide-react';
 import type { PackFile, PackFileKind, PackTarget, Product } from '../data/types';
 import { trackOf } from '../data/store';
-import { fromDrop, fromInput, getBlob, newFileId, putBlob, saveBlob, supplierScope, zipBlobs, type PickedFile } from '../lib/files';
+import { fromDrop, fromInput, getBlob, newFileId, openIfDrive, putBlob, saveBlob, supplierScope, zipBlobs, type PickedFile } from '../lib/files';
 import { toast } from '../components/ui-shared';
 import { useT } from '../i18n';
 import { usePortal } from './usePortal';
@@ -55,6 +55,7 @@ export default function SupplierPackRounds({ product: p, compact, target = 'pack
   };
 
   const download = async (list: PackFile[], zipName: string) => {
+    if (list.length === 1 && openIfDrive(list[0].id)) return;
     const items = [];
     for (const f of list) {
       const blob = await getBlob(f.id);

@@ -2,14 +2,20 @@
 import { expect, go, loginAs, resetApp, test, toast } from './fixtures';
 import type { Page } from '@playwright/test';
 
+const shares: string[] = [];
 const GIS = `window.google = { accounts: { oauth2: { initTokenClient: (c) => ({ requestAccessToken: () => setTimeout(() => c.callback({ access_token: 'tok-test' }), 10) }) } } };`;
 
 async function mockDrive(page: Page) {
   const queries: string[] = [];
+
   await page.route('https://accounts.google.com/gsi/client', (r) => r.fulfill({ contentType: 'text/javascript', body: GIS }));
   await page.route('https://www.googleapis.com/drive/v3/files**', async (r) => {
     const url = new URL(r.request().url());
     expect(r.request().headers()['authorization']).toBe('Bearer tok-test');
+    if (r.request().method() === 'POST' && url.pathname.endsWith('/permissions')) {
+      shares.push(`${url.pathname.split('/')[4]}:${JSON.stringify(r.request().postDataJSON())}`);
+      return r.fulfill({ contentType: 'application/json', body: '{"id":"perm"}' });
+    }
     if (url.searchParams.get('alt') === 'media')
       return url.pathname.endsWith('/f5')
         ? r.fulfill({ contentType: 'image/jpeg', body: Buffer.from([0xff, 0xd8, 0xff, 0xd9]) })
@@ -24,6 +30,8 @@ async function mockDrive(page: Page) {
           { id: 'f5', name: 'CP-T001.jpg', mimeType: 'image/jpeg', size: '2400' },
           { id: 'f6', name: 'CP-T001 MSDS 2026.pdf', mimeType: 'application/pdf', size: '800' },
           { id: 'f7', name: 'CP-T001 SGS test report EN71.pdf', mimeType: 'application/pdf', size: '800' },
+          // Trop lourd : ajouté comme lien Google Drive, partagé avec l'équipe et le fournisseur
+          { id: 'f8', name: 'CP-T001 dieline 25X10.ai', mimeType: 'application/postscript', size: '113400000' },
           { id: 'd1', name: 'CP-T001 archives', mimeType: 'application/vnd.google-apps.folder' },
         ]
       : q.includes("'d1' in parents")
@@ -75,8 +83,12 @@ test('Rechercher docs existants : fichiers Drive trouvés par réf., die cut / a
   await dlg.getByLabel('Type de CP-T001 pack V3.ai').selectOption('pack');
   // On ne garde pas le vieux dieline
   await dlg.getByLabel('Importer dieline old.pdf').uncheck();
-  await dlg.getByRole('button', { name: 'Importer (5)' }).click();
-  await expect(toast(page)).toContainText('5 fichier(s) importé(s) depuis Google Drive pour CP-T001 dont 1 photo(s)');
+  await expect(dlg).toContainText('trop lourd : ajouté comme lien Google Drive');
+  await expect(dlg.getByLabel('Importer CP-T001 dieline 25X10.ai')).toBeChecked();
+  await dlg.getByRole('button', { name: 'Importer (6)' }).click();
+  await expect(toast(page)).toContainText('6 fichier(s) ajouté(s) depuis Google Drive pour CP-T001 dont 1 photo(s) · 1 en lien Drive · accès donné à l’équipe JONAS');
+  expect(shares.some((x) => x.startsWith('f8:') && x.includes('"type":"domain"') && x.includes('jonas-france.com'))).toBe(true);
+  expect(shares.every((x) => x.startsWith('f8:'))).toBe(true);
 
   const files = await page.evaluate(() => {
     const k = Object.keys(localStorage).find((x) => x.startsWith('jonas-buying-state'))!;
@@ -85,6 +97,7 @@ test('Rechercher docs existants : fichiers Drive trouvés par réf., die cut / a
   });
   expect(files.files.map((f) => [f.kind, f.name, f.docType ?? '']).sort()).toEqual([
     ['diecut', 'CP-T001 die cut.pdf', ''],
+    ['diecut', 'CP-T001 dieline 25X10.ai', ''],
     ['pack', 'CP-T001 pack V3.ai', ''],
     ['quality', 'CP-T001 MSDS 2026.pdf', 'MSDS (fiche de sécurité)'],
     ['quality', 'CP-T001 SGS test report EN71.pdf', 'Rapport de test'],

@@ -1,8 +1,8 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
-import { Archive, Check, Download, Eye, Lock, Package, Scissors, File as FileIcon, FileImage, FileText, Folder, FolderUp, Loader2, Trash2, Upload, X } from 'lucide-react';
+import { Archive, Check, Download, Eye, Lock, Package, Scissors, File as FileIcon, FileImage, FileText, Folder, FolderUp, Layers, Loader2, Trash2, Upload, X } from 'lucide-react';
 import { canPackFiles, currentUser, packFileLocked, useAuth, useStore } from '../data/store';
 import type { PackFile, PackFileKind, Product } from '../data/types';
-import { deleteBlob, newFileId, supplierScope, ext, fromDrop, fromInput, fsize, getBlob, putBlob, saveBlob, zipBlobs, type PickedFile } from '../lib/files';
+import { deleteBlob, newFileId, supplierScope, ext, fromDrop, fromInput, fsize, getBlob, isDriveId, openIfDrive, putBlob, saveBlob, zipBlobs, type PickedFile } from '../lib/files';
 import { fstamp } from '../lib/format';
 import { toast } from './ui-shared';
 import PdfViewer from './PdfViewer';
@@ -82,6 +82,8 @@ function KindIcon({ f }: { f: PackFile }) {
   return <FileIcon size={16} />;
 }
 
+const ALL_LABEL: Record<PackFileKind, string> = { brief: 'Brief', diecut: 'Die cut', oldpack: 'Ancien pack', pack: 'Pack', crea: 'Dossier pack', quality: 'Fiche qualité' };
+
 /** Miniature d'une image stockée (chargée à la demande) */
 function Thumb({ f, onOpen, big }: { f: PackFile; onOpen: (url: string) => void; big?: boolean }) {
   const [url, setUrl] = useState<string | null>(null);
@@ -118,6 +120,7 @@ export default function PackFiles({ p, round, onRound }: { p: Product; round?: P
   const [over, setOver] = useState<PackFileKind | null>(null);
   const [overRound, setOverRound] = useState<Round | null>(null);
   const [preview, setPreview] = useState<string | null>(null);
+  const [allOpen, setAllOpen] = useState(false);
   const [docType, setDocType] = useState(QUALITY_TYPES[0]);
   // Rond ouvert : le designer arrive sur le pack ; les autres sur le premier rond à faire
   const [own, setOwn] = useState<Round>(() => {
@@ -179,7 +182,7 @@ export default function PackFiles({ p, round, onRound }: { p: Product; round?: P
   /** Télécharger un rond : die cut (tous), pack (dernière version), documents (toutes les fiches qualité) */
   async function downloadRound(r: Round) {
     const list = r === 'diecut' ? of('diecut') : r === 'pack' ? packs.slice(0, 1) : of('quality');
-    if (list.length === 1) return download(list[0]);
+    if (list.length === 1 || list.every((f) => isDriveId(f.id))) return download(list[0]);
     setBusy('Préparation du .zip…');
     try {
       const items = [];
@@ -197,12 +200,14 @@ export default function PackFiles({ p, round, onRound }: { p: Product; round?: P
   }
 
   async function view(f: PackFile) {
+    if (openIfDrive(f.id)) return;
     const blob = await getBlob(f.id);
     if (!blob) return toast('Fichier introuvable sur cet appareil.');
     setViewed({ blob, name: f.name, title: f.kind === 'quality' && f.docType ? f.docType : (SECTIONS.find((s) => s.kind === f.kind)?.title ?? f.name) });
   }
 
   async function download(f: PackFile) {
+    if (openIfDrive(f.id)) return;
     const blob = await getBlob(f.id);
     if (!blob) return toast('Fichier introuvable sur cet appareil.');
     const r = await saveBlob(blob, f.name);
@@ -235,6 +240,7 @@ export default function PackFiles({ p, round, onRound }: { p: Product; round?: P
   }
 
   async function remove(f: PackFile) {
+    if (!window.confirm(`Supprimer ${f.name} ?`)) return;
     dispatch({ type: 'removePackFile', productId: p.id, fileId: f.id });
     await deleteBlob(f.id).catch(() => undefined);
     toast(`${f.name} supprimé`);
@@ -267,6 +273,7 @@ export default function PackFiles({ p, round, onRound }: { p: Product; round?: P
           {f.name}
         </b>
         <small>
+          {isDriveId(f.id) ? 'Lien Google Drive · ' : ''}
           {fsize(f.size)} · {fstamp(f.uploadedAt)}
         </small>
       </span>
@@ -284,8 +291,8 @@ export default function PackFiles({ p, round, onRound }: { p: Product; round?: P
           <Lock size={14} />
         </span>
       )}
-      {can(f.kind) && !packFileLocked(p, f.kind) && (
-        <button className="icon-btn danger-ico" title="Supprimer" onClick={() => remove(f)}>
+      {auth.allowed({ type: 'removePackFile', productId: p.id, fileId: f.id }) && (
+        <button className="icon-btn danger-ico" title="Supprimer" aria-label={`Supprimer ${f.name}`} onClick={() => remove(f)}>
           <Trash2 size={16} />
         </button>
       )}
@@ -534,6 +541,17 @@ export default function PackFiles({ p, round, onRound }: { p: Product; round?: P
           )}
       </div>
 
+      {files.length > 0 && (
+        <details className="pf-all" onToggle={(e) => setAllOpen((e.currentTarget as HTMLDetailsElement).open)}>
+          <summary>
+            <Layers size={14} /> Tous les fichiers déposés ({files.length}) : voir, télécharger, supprimer une erreur
+          </summary>
+          {allOpen &&
+            [...files]
+              .sort((a, b) => b.uploadedAt.localeCompare(a.uploadedAt))
+              .map((f) => fileLine(f, <span className="pf-ver">{f.kind === 'quality' ? (f.docType ?? 'Fiche qualité') : ALL_LABEL[f.kind]}</span>))}
+        </details>
+      )}
       {files.length > 0 && (
         <button className="btn sm" onClick={downloadAll} disabled={!!busy}>
           <Archive size={14} /> Tout télécharger (.zip)
