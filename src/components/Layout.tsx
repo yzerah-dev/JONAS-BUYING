@@ -1,4 +1,5 @@
 import { lazy, Suspense, useEffect, useRef, useState } from 'react';
+import { UploadProgress } from './UploadProgress';
 import { Navigate, NavLink, Outlet, useLocation } from 'react-router-dom';
 import { BarChart3, CalendarCheck, Box, Boxes, Euro, History, Layers, ListChecks, Palette, Search, Settings, Tag, Truck } from 'lucide-react';
 import NotificationBell from './NotificationBell';
@@ -132,6 +133,7 @@ export default function Layout() {
         <Assistant />
       </Suspense>
       <Toaster />
+      <UploadProgress />
       <Suspense fallback={null}>
         <MailOutbox />
       </Suspense>

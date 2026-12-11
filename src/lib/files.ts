@@ -44,10 +44,57 @@ export const forwarderScope = (forwarder: string) =>
 const localPut = (id: string, blob: Blob) => tx('readwrite', (s) => s.put(blob, id));
 const localGet = (id: string) => tx<Blob | undefined>('readonly', (s) => s.get(id) as IDBRequest<Blob | undefined>);
 
+// ---------------------------------------------------------------------------
+// Envois en cours (barre de progression affichée en bas de l'écran)
+
+export interface UploadState {
+  id: string;
+  name: string;
+  loaded: number;
+  total: number;
+  status: 'sending' | 'done' | 'error';
+  error?: string;
+}
+let uploads: UploadState[] = [];
+const upListeners = new Set<(u: UploadState[]) => void>();
+const emitUploads = () => upListeners.forEach((l) => l(uploads));
+export function subscribeUploads(l: (u: UploadState[]) => void) {
+  upListeners.add(l);
+  l(uploads);
+  return () => void upListeners.delete(l);
+}
+export const dismissUpload = (id: string) => {
+  uploads = uploads.filter((u) => u.id !== id);
+  emitUploads();
+};
+function trackUpload(u: UploadState) {
+  uploads = [...uploads.filter((x) => x.id !== u.id), u];
+  emitUploads();
+  // Envoi terminé : la ligne disparaît après quelques secondes
+  if (u.status === 'done') setTimeout(() => dismissUpload(u.id), 4000);
+}
+
+/** Délai maximal d'une opération (ex. base du navigateur bloquée par un autre onglet) */
+const within = <T>(p: Promise<T>, ms: number, what: string) => Promise.race([p, new Promise<T>((_, rej) => setTimeout(() => rej(new Error(what)), ms))]);
+
+/** Au-delà, pas de copie dans le navigateur (quota et lenteur) : le fichier est seulement dans le stockage partagé */
+const LOCAL_MAX = 25 * 1024 * 1024;
+
 /** Enregistre un fichier : dans le navigateur, et dans le stockage partagé quand la base Supabase est configurée */
 export async function putBlob(id: string, blob: Blob) {
-  await localPut(id, blob).catch(() => undefined);
-  if (remoteEnabled()) await (await import('../data/supabaseSync')).putRemoteFile(id, blob);
+  const remote = remoteEnabled();
+  if (!remote || blob.size <= LOCAL_MAX) await within(localPut(id, blob), 8000, 'local').catch(() => undefined);
+  if (!remote) return;
+  const name = (blob as File).name || id.split('/').pop() || 'fichier';
+  const u: UploadState = { id, name, loaded: 0, total: blob.size, status: 'sending' };
+  trackUpload(u);
+  try {
+    await (await import('../data/supabaseSync')).putRemoteFile(id, blob, (loaded) => trackUpload({ ...u, loaded }));
+    trackUpload({ ...u, loaded: blob.size, status: 'done' });
+  } catch (e) {
+    trackUpload({ ...u, status: 'error', error: (e as Error).message });
+    throw e;
+  }
 }
 /** Fichier lourd laissé dans Google Drive : seul le lien est enregistré (identifiant « drive:<id Drive> ») */
 export const isDriveId = (id: string) => id.startsWith('drive:');

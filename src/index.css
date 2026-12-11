@@ -8701,13 +8701,13 @@ select.pi-input {
   position: sticky;
   top: 0;
   z-index: 3;
-  background: var(--card, #fff);
+  background: var(--card);
 }
 .bk-dialog > .rc-foot {
   position: sticky;
   bottom: 0;
   z-index: 3;
-  background: var(--card, #fff);
+  background: var(--card);
   box-shadow: 0 -6px 12px -8px rgba(10, 20, 16, 0.18);
 }
 .alloc-input {
@@ -14359,7 +14359,7 @@ span.ct-pick {
   padding: 4px 6px;
   border: 1px solid var(--line, #dfe3ea);
   border-radius: 6px;
-  background: var(--card, #fff);
+  background: var(--card);
   color: inherit;
   font: inherit;
   text-align: right;
@@ -14385,7 +14385,7 @@ span.ct-pick {
   padding: 4px 6px;
   border: 1px solid var(--line, #dfe3ea);
   border-radius: 6px;
-  background: var(--card, #fff);
+  background: var(--card);
   color: inherit;
   font: inherit;
   font-size: 12px;
@@ -16317,7 +16317,7 @@ select option {
   gap: 10px;
   padding: 10px 16px;
   padding-top: max(10px, env(safe-area-inset-top));
-  background: var(--card, #fff);
+  background: var(--card);
   border-bottom: 1px solid var(--border, #e3e7e5);
 }
 .mb-top small {
@@ -16336,7 +16336,7 @@ select option {
   align-content: start;
 }
 .mb-card {
-  background: var(--card, #fff);
+  background: var(--card);
   border: 1px solid var(--border, #e3e7e5);
   border-radius: 16px;
   padding: 14px;
@@ -16437,7 +16437,7 @@ select option {
   gap: 10px;
 }
 .mb-tile {
-  background: var(--card, #fff);
+  background: var(--card);
   border: 1px solid var(--border, #e3e7e5);
   border-radius: 14px;
   padding: 14px;
@@ -16471,7 +16471,7 @@ select option {
   gap: 8px;
 }
 .mb-list li {
-  background: var(--card, #fff);
+  background: var(--card);
   border: 1px solid var(--border, #e3e7e5);
   border-radius: 12px;
   padding: 10px 12px;
@@ -16489,7 +16489,7 @@ select option {
   z-index: 5;
   display: grid;
   grid-template-columns: repeat(3, 1fr);
-  background: var(--card, #fff);
+  background: var(--card);
   border-top: 1px solid var(--border, #e3e7e5);
   padding-bottom: env(safe-area-inset-bottom);
 }
@@ -16589,4 +16589,74 @@ select option {
 .pk-drive:hover {
   background: var(--green-bg, #e9f7ef);
   color: var(--green, #1a7f4b);
+}
+
+/* Envois de fichiers en cours */
+.upl {
+  position: fixed;
+  right: 16px;
+  bottom: 16px;
+  z-index: 110;
+  width: min(340px, calc(100vw - 32px));
+  display: grid;
+  gap: 8px;
+}
+.upl-row {
+  background: var(--card);
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  padding: 10px 12px;
+  box-shadow: var(--shadow);
+  font-size: 13px;
+}
+.upl-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.upl-name {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-weight: 600;
+}
+.upl-pct {
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+.upl-x {
+  border: 0;
+  background: none;
+  font-size: 18px;
+  line-height: 1;
+  cursor: pointer;
+  color: var(--muted);
+}
+.upl-bar {
+  height: 6px;
+  border-radius: 3px;
+  background: var(--line);
+  margin: 6px 0 4px;
+  overflow: hidden;
+}
+.upl-bar i {
+  display: block;
+  height: 100%;
+  background: var(--blue);
+  transition: width 0.3s;
+}
+.upl-row.done .upl-bar i {
+  background: var(--green);
+}
+.upl-row.error .upl-bar i {
+  background: var(--red);
+}
+.upl-row.error .upl-sub {
+  color: var(--red);
+}
+.upl-sub {
+  color: var(--muted);
+  font-size: 12px;
 }

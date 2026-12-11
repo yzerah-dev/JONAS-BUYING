@@ -36,3 +36,14 @@ test('pack en retard : carte rouge', async ({ page }) => {
   await page.getByRole('button', { name: /^En retard \(\d+\)$/ }).click();
   await expect(page.locator('.gallery .pcard', { hasText: 'JO-J205' })).toBeVisible();
 });
+
+test('liste des produits : colonne « Die cut » (reçu, demandé, manquant)', async ({ page }) => {
+  await resetApp(page);
+  await loginAs(page, 'David');
+  await go(page, 'proformas/PF-2026-0148');
+  await page.getByRole('button', { name: 'Liste' }).click();
+  await expect(page.locator('main thead', { hasText: 'État pack' })).toContainText('Die cut');
+  const pills = page.locator('main tbody [aria-label^="Die cut "]');
+  expect(await pills.count()).toBeGreaterThan(0);
+  for (const t of await pills.allTextContents()) expect(t).toMatch(/^(Reçu( \(\d+\))?|Demandé|Manquant)$/);
+});

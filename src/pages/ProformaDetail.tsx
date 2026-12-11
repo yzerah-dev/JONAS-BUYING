@@ -419,6 +419,7 @@ function ProductsTab({ pf, state, mode }: { pf: Proforma; state: State; mode: 'g
                 <th className="num">Montant</th>
                 <th>Date max artwork</th>
                 <th>Designer</th>
+                <th>Die cut</th>
                 <th>État pack</th>
                 {(cancellable || canDup) && <th />}
               </tr>
@@ -467,6 +468,9 @@ function ProductsTab({ pf, state, mode }: { pf: Proforma; state: State; mode: 'g
                     <td>{fdate(p.pack.artworkDeadline)}</td>
                     <td>
                       <DesignerCell p={p} fallback={<Who p={p} />} />
+                    </td>
+                    <td>
+                      <DieCutCell p={p} />
                     </td>
                     <td>
                       <PackPill product={p} />
@@ -1305,5 +1309,18 @@ function ContainerName({ c }: { c: Container }) {
         if (e.key === 'Escape') setEdit(false);
       }}
     />
+  );
+}
+
+/** Die cut du pack : reçu (fichier déposé), demandé au fournisseur, ou manquant */
+function DieCutCell({ p }: { p: Product }) {
+  if (p.pack.existing) return <span className="muted small">—</span>;
+  const n = (p.pack.files ?? []).filter((f) => f.kind === 'diecut').length;
+  const st = n || p.pack.dieCut === 'received' ? 'received' : p.pack.dieCut;
+  const [tone, label] = st === 'received' ? ['green', n > 1 ? `Reçu (${n})` : 'Reçu'] : st === 'requested' ? ['orange', 'Demandé'] : ['red', 'Manquant'];
+  return (
+    <span className={`pill ${tone}`} aria-label={`Die cut ${p.ref} : ${label}`}>
+      {label}
+    </span>
   );
 }

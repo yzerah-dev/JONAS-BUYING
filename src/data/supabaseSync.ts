@@ -113,11 +113,92 @@ export function subscribeDocs(onChange: (c: { collection: Collection; id: string
 }
 
 /** Fichiers partagés (bucket privé « files ») */
-export async function putRemoteFile(id: string, blob: Blob) {
-  const { error } = await supabase()
-    .storage.from('files')
-    .upload(id, blob, { upsert: true, contentType: blob.type || 'application/octet-stream' });
-  if (error) throw error;
+/**
+ * Envoi d'un fichier dans le stockage partagé, avec progression.
+ * Petits fichiers : un seul envoi. Gros fichiers : envoi par morceaux de 6 Mo (reprise automatique d'un morceau
+ * coupé, jusqu'à 5 essais), adapté aux connexions lentes ou instables. Une connexion muette plus de 2 min est abandonnée.
+ */
+export async function putRemoteFile(id: string, blob: Blob, onProgress?: (loaded: number) => void) {
+  const token = await Promise.race([
+    supabase()
+      .auth.getSession()
+      .then((r) => r.data.session?.access_token),
+    new Promise<undefined>((_, rej) => setTimeout(() => rej(new Error('Session bloquée : rechargez la page puis réessayez')), 15000)),
+  ]);
+  if (!token) throw new Error('Session expirée : reconnectez-vous');
+  const type = blob.type || 'application/octet-stream';
+  const auth = { apikey: remoteConfig.key, Authorization: `Bearer ${token}` };
+  if (blob.size <= CHUNK) {
+    await xhr('POST', `${remoteConfig.url}/storage/v1/object/files/${id.split('/').map(encodeURIComponent).join('/')}`, blob, { ...auth, 'x-upsert': 'true', 'Content-Type': type }, onProgress);
+    return;
+  }
+  // Envoi par morceaux (protocole TUS du stockage Supabase)
+  const b64 = (v: string) => btoa(unescape(encodeURIComponent(v)));
+  const tus = { ...auth, 'Tus-Resumable': '1.0.0', 'x-upsert': 'true' };
+  const created = await fetch(`${remoteConfig.url}/storage/v1/upload/resumable`, {
+    method: 'POST',
+    headers: {
+      ...tus,
+      'Upload-Length': String(blob.size),
+      'Upload-Metadata': `bucketName ${b64('files')},objectName ${b64(id)},contentType ${b64(type)},cacheControl ${b64('3600')}`,
+    },
+  });
+  const loc = created.headers.get('Location');
+  if (!created.ok || !loc) throw new Error(uploadError(created.status, await created.text().catch(() => '')));
+  const url = loc.startsWith('http') ? loc : `${remoteConfig.url}${loc}`;
+  let offset = 0;
+  let tries = 0;
+  while (offset < blob.size) {
+    const part = blob.slice(offset, Math.min(offset + CHUNK, blob.size));
+    try {
+      const r = await xhr('PATCH', url, part, { ...tus, 'Upload-Offset': String(offset), 'Content-Type': 'application/offset+octet-stream' }, (n) => onProgress?.(offset + n));
+      offset = Number(r.getResponseHeader('Upload-Offset') ?? offset + part.size);
+      tries = 0;
+      onProgress?.(offset);
+    } catch (e) {
+      if (++tries > 5 || (e as Error & { fatal?: boolean }).fatal) throw e;
+      await new Promise((ok) => setTimeout(ok, 2000 * tries));
+      // Où en est le serveur après la coupure
+      const h = await fetch(url, { method: 'HEAD', headers: tus }).catch(() => null);
+      const at = Number(h?.headers.get('Upload-Offset'));
+      if (Number.isFinite(at) && at >= 0) offset = at;
+    }
+  }
+}
+
+const CHUNK = 6 * 1024 * 1024;
+
+function uploadError(status: number, body: string) {
+  if (status === 413 || /too large|exceeded the maximum/i.test(body)) return 'Fichier trop lourd pour le stockage : ajoutez-le comme lien Google Drive';
+  if (status === 401 || status === 403) return 'Envoi refusé : droits insuffisants ou session expirée';
+  return `Envoi impossible (erreur ${status || 'réseau'})`;
+}
+
+/** Requête avec progression de l'envoi (fetch ne la donne pas) */
+function xhr(method: string, url: string, body: Blob, headers: Record<string, string>, onProgress?: (loaded: number) => void): Promise<XMLHttpRequest> {
+  return new Promise((resolve, reject) => {
+    const r = new XMLHttpRequest();
+    r.open(method, url);
+    for (const [k, v] of Object.entries(headers)) r.setRequestHeader(k, v);
+    let last = Date.now();
+    // Connexion muette (plus aucun octet envoyé) depuis 2 minutes : on abandonne ce morceau
+    const watch = setInterval(() => Date.now() - last > 120_000 && r.abort(), 5000);
+    r.upload.onprogress = (e) => {
+      last = Date.now();
+      onProgress?.(e.loaded);
+    };
+    const end = () => clearInterval(watch);
+    r.onload = () => {
+      end();
+      if (r.status >= 200 && r.status < 300) return resolve(r);
+      const err = new Error(uploadError(r.status, r.responseText)) as Error & { fatal?: boolean };
+      err.fatal = r.status === 413 || r.status === 401 || r.status === 403 || r.status === 400;
+      reject(err);
+    };
+    r.onerror = () => (end(), reject(new Error('Connexion coupée pendant l’envoi')));
+    r.onabort = () => (end(), reject(new Error('Connexion trop lente : envoi interrompu')));
+    r.send(body);
+  });
 }
 export async function getRemoteFile(id: string): Promise<Blob | undefined> {
   const { data } = await supabase().storage.from('files').download(id);

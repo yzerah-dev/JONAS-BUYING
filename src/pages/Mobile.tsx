@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { UploadProgress } from '../components/UploadProgress';
 import { Link } from 'react-router-dom';
 import { Check, Download, FileSignature, LayoutGrid, Monitor, Package, RefreshCw, Ship, X } from 'lucide-react';
 import { byId, containerEta, currentUser, pendingVersion, proformaTotals, signedVersion, toSign, trackDone, trackOf, useAuth, useStore, type State } from '../data/store';
@@ -314,6 +315,7 @@ export default function Mobile() {
         ))}
       </nav>
       <Toaster />
+      <UploadProgress />
     </div>
   );
 }

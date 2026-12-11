@@ -1,4 +1,5 @@
 import { useEffect, useRef } from 'react';
+import { UploadProgress } from '../components/UploadProgress';
 import { Navigate, NavLink, Outlet } from 'react-router-dom';
 import { Bell, Boxes, CalendarCheck, Container as Ctn, Euro, FileQuestion, FileText, Home, Package, ShieldCheck, Tag, Truck } from 'lucide-react';
 import { isSupplier } from '../data/permissions';
@@ -103,6 +104,7 @@ function PortalShell() {
         <Outlet />
       </main>
       <Toaster />
+      <UploadProgress />
     </div>
   );
 }
