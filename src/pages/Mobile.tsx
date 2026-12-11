@@ -164,6 +164,7 @@ function PiCard({ pf }: { pf: Proforma }) {
         type="button"
         className="btn mb-open"
         onClick={async () => {
+          if (openIfDrive(doc.fileId)) return;
           const blob = (await getBlob(doc.fileId).catch(() => undefined)) ?? (await versionPdf(pf, doc, { supplier: sup, products: state.products, company: state.settings.company }));
           await saveBlob(blob, versionFileName(pf, doc));
         }}

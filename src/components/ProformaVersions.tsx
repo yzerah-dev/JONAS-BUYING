@@ -4,7 +4,7 @@ import { byId, currentUser, pendingVersion, signedVersion, useAuth, useStore } f
 import { ROLE_DEFS } from '../data/permissions';
 import type { Company, ImportLine, Proforma, ProformaDoc } from '../data/types';
 import PdfViewer from './PdfViewer';
-import { getBlob, newFileId, putBlob, saveBlob, fsize, supplierScope } from '../lib/files';
+import { getBlob, newFileId, openIfDrive, putBlob, saveBlob, fsize, supplierScope } from '../lib/files';
 import { purchaseOrderPdf, versionFileName, versionPdf } from '../lib/proformaPdf';
 import { addDays, diffDays, fdate, weekLabel, TODAY } from '../lib/format';
 import { useT } from '../i18n';
@@ -25,6 +25,8 @@ function useDownload() {
   const { state } = useStore();
   const { t } = useT();
   return async (pf: Proforma, v: ProformaDoc) => {
+    // PI restée dans Google Drive (reprise des dossiers fournisseurs) : ouverte dans Drive
+    if (openIfDrive(v.fileId)) return;
     const blob = await versionPdf(pf, v, { supplier: byId(state.suppliers, pf.supplierId), products: state.products, company: state.settings.company });
     const name = versionFileName(pf, v);
     const r = await saveBlob(blob, name);
@@ -48,6 +50,7 @@ export default function ProformaVersions({ pf }: { pf: Proforma }) {
   const download = useDownload();
   const [viewed, setViewed] = useState<Viewed>(null);
   const viewVersion = async (v: ProformaDoc) =>
+    openIfDrive(v.fileId) ||
     setViewed({
       blob: await versionPdf(pf, v, { supplier: byId(state.suppliers, pf.supplierId), products: state.products, company: state.settings.company }),
       name: versionFileName(pf, v),
