@@ -321,6 +321,13 @@ const words = (s: string) =>
       .filter((w) => w.length > 2),
   );
 
+/** Morceaux d'une référence composée (séparés par / , ; espace, tiret entouré d'espaces, parenthèses) */
+export const refParts = (r: string) =>
+  r
+    .split(/\s*[/,;()|]\s*|\s+-\s+|\s+/)
+    .map(key)
+    .filter((x) => x.length >= 3);
+
 export interface Match {
   product?: Product;
   /** ref / ean : sûr ; nom : à confirmer */
@@ -334,14 +341,21 @@ export interface Match {
  */
 export function matchProduct(l: ExtractedLine, products: Product[], catalog: Product[] = products): Match {
   if (l.jonasRef) {
-    const jonas = catalog.find((x) => key(x.ref) === key(l.jonasRef!));
+    const jonas = catalog.find((x) => key(x.ref) === key(l.jonasRef!) || key(x.id) === key(l.jonasRef!));
     if (jonas) return { product: jonas, by: 'ref' };
   }
   if (l.ref) {
     const jonas = catalog.find((x) => key(x.ref) === key(l.ref));
     if (jonas) return { product: jonas, by: 'ref' };
+    // Référence composée sur le document (« YK-179/DSL012 », « DSL012 - YK-179 ») : une partie est la réf. JONAS
+    const parts = refParts(l.ref);
+    const inRef = parts.length > 1 ? catalog.find((x) => parts.includes(key(x.ref))) : undefined;
+    if (inRef) return { product: inRef, by: 'ref' };
     const p = products.find((x) => x.supplierRef && key(x.supplierRef) === key(l.ref));
     if (p) return { product: p, by: 'ref' };
+    // … ou la réf. fournisseur connue de la fiche
+    const sup = parts.length > 1 ? products.find((x) => x.supplierRef && parts.includes(key(x.supplierRef))) : undefined;
+    if (sup) return { product: sup, by: 'ref' };
   }
   if (l.ean) {
     const p = catalog.find((x) => x.ean === l.ean);

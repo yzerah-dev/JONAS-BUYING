@@ -10,7 +10,7 @@ import FileDrop from './FileDrop';
 import { NewSupplierButton } from './NewSupplier';
 import Combobox from './Combobox';
 import LinesEditor from './LinesEditor';
-import { emptyLine, fromExtraction, toImport, withLinePhotos, type EditLine } from '../lib/editLines';
+import { emptyLine, fromExtraction, jonasRefClash, toImport, withLinePhotos, type EditLine } from '../lib/editLines';
 import { extractProforma, type ExtractedHeader } from '../lib/proformaExtract';
 import type { Supplier } from '../data/types';
 import { matchSupplier } from '../lib/supplierMatch';
@@ -112,6 +112,8 @@ function NewProformaDialog({ onClose, onCreated }: { onClose: () => void; onCrea
   const submit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!title.trim()) return toast(t('np.needTitle'));
+    const clash = lines.map((l) => jonasRefClash(l, state.products)).find(Boolean);
+    if (clash) return toast(`${clash.ref} existe déjà (${clash.name}) : cliquez « Utiliser ce produit » sur la ligne pour le commander à nouveau.`);
     const ls0 = toImport(lines, state.products);
     if (!ls0) return toast(t('ex.invalid'));
     // Réf. JONAS déjà prise ou gencode invalide saisis sur une ligne : on corrige avant de commander

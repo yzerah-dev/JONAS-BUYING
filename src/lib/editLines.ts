@@ -1,5 +1,5 @@
 import type { ImportLine, Product } from '../data/types';
-import { matchProduct, type ExtractedLine } from './proformaExtract';
+import { matchProduct, refParts, type ExtractedLine } from './proformaExtract';
 import { newFileId, putBlob, supplierScope } from './files';
 
 /** Ligne en cours de saisie : produit existant, ou nouveau produit (lu sur la proforma ou saisi) */
@@ -56,7 +56,12 @@ export function fromExtraction(lines: ExtractedLine[], products: Product[], cata
 const refKey = (r: string) => r.toUpperCase().replace(/[^A-Z0-9]/g, '');
 /** Ligne « nouveau produit » dont la référence est en fait une référence JONAS existante */
 export function jonasRefClash(l: EditLine, catalog: Product[]) {
-  return l.productId === 'new' && !!l.ref?.trim() ? catalog.find((p) => refKey(p.ref) === refKey(l.ref!)) : undefined;
+  if (l.productId !== 'new') return undefined;
+  const jr = l.jonasRef?.trim() ? refKey(l.jonasRef) : '';
+  const ean = (l.ean ?? '').replace(/\D/g, '');
+  const parts = l.ref?.trim() ? [refKey(l.ref), ...refParts(l.ref)] : [];
+  // Réf. JONAS, gencode, ou réf. du document (même composée « YK-179/DSL012 ») déjà portés par un produit : c'est lui
+  return catalog.find((p) => (jr && (refKey(p.ref) === jr || refKey(p.id) === jr)) || (ean.length === 13 && p.ean === ean) || (parts.length > 0 && parts.includes(refKey(p.ref))));
 }
 
 /** Lignes prêtes à enregistrer, ou null si incomplètes */

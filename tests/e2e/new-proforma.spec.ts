@@ -272,3 +272,40 @@ test('nouvelle commande : ancienne réf., réf. JONAS et gencode TCI saisis à l
   await expect(page.locator('#pi-ref')).toHaveValue('');
   await expect(page.getByText('Ancienne réf.').first()).toBeVisible();
 });
+
+test('nouvelle commande d’un produit déjà commandé : réf. JONAS ou gencode existants → « Utiliser ce produit », pas de doublon', async ({ page }) => {
+  await resetApp(page);
+  await loginAs(page, 'David');
+  const ex = await page.evaluate(() => {
+    const k = Object.keys(localStorage).find((x) => x.startsWith('jonas-buying-state'))!;
+    const p = JSON.parse(localStorage.getItem(k)!).products.find((x: { supplierId: string; ean: string }) => x.supplierId === 'tide' && x.ean);
+    return { id: p.id, ref: p.ref, ean: p.ean, n: JSON.parse(localStorage.getItem(k)!).products.length };
+  });
+  await go(page, 'proformas');
+  await page.getByRole('button', { name: 'Nouvelle commande' }).click();
+  const dlg = page.getByRole('dialog');
+  await page.locator('#np-sup').fill('tide');
+  await page.getByRole('option', { name: /Xiamen Tide Living/ }).click();
+  await page.locator('#np-title').fill('Réassort');
+  await page.locator('#ln-prod-0').click();
+  await page.getByRole('option', { name: /Nouveau produit/ }).click();
+  await dlg.getByLabel('Réf. fournisseur 1').fill(`YK-179/${ex.ref}`);
+  await dlg.getByLabel('Réf. JONAS 1').fill(ex.ref);
+  await dlg.getByLabel('Gencode TCI 1').fill(ex.ean);
+  await dlg.getByLabel('Quantité 1').fill('2108');
+  await dlg.getByLabel('Prix unitaire 1').fill('2.65');
+  await expect(dlg.locator('.np-clash')).toContainText(`${ex.ref} est déjà une référence JONAS`);
+  await dlg.getByRole('button', { name: 'Passer la commande' }).click();
+  await expect(page.locator('.toast').last()).toContainText('Utiliser ce produit');
+  await dlg.getByRole('button', { name: 'Utiliser ce produit' }).click();
+  await dlg.getByRole('button', { name: 'Passer la commande' }).click();
+  await expect(page).toHaveURL(/proformas\/PF-2026-\d+$/);
+  const after = await page.evaluate(() => {
+    const k = Object.keys(localStorage).find((x) => x.startsWith('jonas-buying-state'))!;
+    const st = JSON.parse(localStorage.getItem(k)!);
+    const id = location.hash.split('/').pop();
+    return { line: st.proformas.find((x: { id: string }) => x.id === id).lines[0].productId, n: st.products.length };
+  });
+  expect(after.line).toBe(ex.id);
+  expect(after.n).toBe(ex.n);
+});
