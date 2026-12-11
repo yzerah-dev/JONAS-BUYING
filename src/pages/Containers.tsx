@@ -1,6 +1,6 @@
 import { ContainerDocLink, ContainerPapers } from '../components/ContainerDoc';
 import LoadingPlanButtons from '../components/LoadingPlanButtons';
-import { useMemo, useState } from 'react';
+import { Fragment, useMemo, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { Calendar, CalendarClock, Check, ChevronLeft, ChevronRight, FileText, Home, Mail, Phone, Search, Ship, SlidersHorizontal, Truck, User, X } from 'lucide-react';
 import {
@@ -237,32 +237,37 @@ export default function Containers() {
         </div>
       </div>
 
-      <div className="split">
-        <div>
-          {filtered.length === 0 && <div className="card empty">Aucun conteneur sur cette période.</div>}
+      <div className="ctn-board">
+        {filtered.length === 0 && <div className="card empty">Aucun conteneur sur cette période.</div>}
+        {sel && !filtered.some((c) => c.id === sel.id) && (
+          <div className="ctn-inline-detail mb">
+            <ContainerDetail c={sel} onClose={() => select(null)} />
+          </div>
+        )}
 
-          {CONTAINER_STATUSES.map((s) => {
-            const list = filtered.filter((c) => c.status === s);
-            if (!list.length) return null;
-            return (
-              <div key={s} className="card mb">
-                <div className={`group-head ${GROUP_COLOR[s]}`}>
-                  {CONTAINER_STATUS_LABEL[s]} ({list.length})
-                  <div className="grow" />
-                  <span className="small">
-                    {list.length} conteneurs | {num(cbmOf(list))} m³
-                  </span>
-                  {s === 'a_booker' && list.some((c) => diffDays(c.etdPlanned, TODAY) < 21) && <Pill color="red">⚠ {list.filter((c) => diffDays(c.etdPlanned, TODAY) < 21).length} urgent(s)</Pill>}
-                </div>
-                <div className="ct-list">
-                  {list.map((c) => {
-                    return (
+        {CONTAINER_STATUSES.map((s) => {
+          const list = filtered.filter((c) => c.status === s);
+          if (!list.length) return null;
+          return (
+            <div key={s} className="card mb">
+              <div className={`group-head ${GROUP_COLOR[s]}`}>
+                {CONTAINER_STATUS_LABEL[s]} ({list.length})
+                <div className="grow" />
+                <span className="small">
+                  {list.length} conteneurs | {num(cbmOf(list))} m³
+                </span>
+                {s === 'a_booker' && list.some((c) => diffDays(c.etdPlanned, TODAY) < 21) && <Pill color="red">⚠ {list.filter((c) => diffDays(c.etdPlanned, TODAY) < 21).length} urgent(s)</Pill>}
+              </div>
+              <div className="ct-list">
+                {list.map((c) => {
+                  const open = sel?.id === c.id;
+                  return (
+                    <Fragment key={c.id}>
                       <ContainerCard
-                        key={c.id}
                         s={state}
                         c={c}
-                        selected={sel?.id === c.id}
-                        onOpen={() => select(c.id)}
+                        selected={open}
+                        onOpen={() => select(open ? null : c.id)}
                         actions={
                           <>
                             {s === 'a_booker' && canBook && (
@@ -289,14 +294,18 @@ export default function Containers() {
                           </>
                         }
                       />
-                    );
-                  })}
-                </div>
+                      {open && (
+                        <div className="ctn-inline-detail">
+                          <ContainerDetail c={c} onClose={() => select(null)} />
+                        </div>
+                      )}
+                    </Fragment>
+                  );
+                })}
               </div>
-            );
-          })}
-        </div>
-        <div className="sticky-panel">{sel ? <ContainerDetail c={sel} onClose={() => select(null)} /> : <div className="card empty">Sélectionnez un conteneur pour voir son détail.</div>}</div>
+            </div>
+          );
+        })}
       </div>
       {receiving && <ReceptionDialog c={state.containers.find((x) => x.id === receiving)!} onClose={() => setReceiving(null)} />}
     </>
@@ -340,25 +349,6 @@ function ContainerDetail({ c, onClose }: { c: Container; onClose: () => void }) 
           <X size={16} />
         </button>
       </div>
-      <div className="row mt">
-        <SupplierLogo supplier={sup} size={40} />
-        <div className="col small">
-          <Link to={`/fournisseurs/${sup.id}`} className="bold">
-            {sup.name}
-          </Link>
-          <span className="row" style={{ gap: 4 }}>
-            <User size={12} /> {sup.contact.name}
-          </span>
-          <span className="row" style={{ gap: 4 }}>
-            <Phone size={12} /> {sup.contact.phone}
-          </span>
-          <span className="row" style={{ gap: 4 }}>
-            <Mail size={12} /> {sup.contact.email}
-          </span>
-        </div>
-      </div>
-      <ContainerPapers c={c} key={c.id} />
-      <LoadingPlanButtons c={c} />
       <div className="stepper mt mb">
         {steps.map((s, i) => (
           <div key={s.l} className={`step ${reached[i] ? 'done' : ''}`}>
@@ -376,186 +366,209 @@ function ContainerDetail({ c, onClose }: { c: Container; onClose: () => void }) 
           {dec(cbm, 1)} / {containerCapacity(c)} m³
         </span>
       </div>
-      <Seg
-        value={tab}
-        onChange={setTab}
-        options={[
-          { id: 'produits', label: `Produits (${c.allocations.length})` },
-          { id: 'documents', label: 'Documents' },
-          { id: 'historique', label: 'Suivi' },
-        ]}
-      />
-      {tab === 'produits' && (
-        <table className="tbl mt">
-          <thead>
-            <tr>
-              <th>Réf.</th>
-              <th className="num">Qté</th>
-              <th className="num">PCB</th>
-              <th className="num">CBM</th>
-            </tr>
-          </thead>
-          <tbody>
-            {c.allocations.map((a) => {
-              const p = byId(state.products, a.productId);
-              return (
-                <tr key={a.proformaId + a.productId}>
-                  <td>
-                    <Link to={`/produits/${p.id}`} className="row" style={{ gap: 6 }}>
-                      <ProductThumb product={p} size={28} />
-                      <div>
-                        <div className="bold small">{p.ref}</div>
-                        <div className="xs muted">{p.name}</div>
+      <div className="ctn-detail-grid">
+        <div className="ctn-detail-side">
+          <div className="row mt">
+            <SupplierLogo supplier={sup} size={40} />
+            <div className="col small">
+              <Link to={`/fournisseurs/${sup.id}`} className="bold">
+                {sup.name}
+              </Link>
+              <span className="row" style={{ gap: 4 }}>
+                <User size={12} /> {sup.contact.name}
+              </span>
+              <span className="row" style={{ gap: 4 }}>
+                <Phone size={12} /> {sup.contact.phone}
+              </span>
+              <span className="row" style={{ gap: 4 }}>
+                <Mail size={12} /> {sup.contact.email}
+              </span>
+            </div>
+          </div>
+          <ContainerPapers c={c} key={c.id} />
+          <LoadingPlanButtons c={c} />
+          <div className="card pad mt" style={{ background: 'var(--green-softer)', boxShadow: 'none' }}>
+            <div className="bold mb">Infos logistiques</div>
+            <dl className="kv">
+              <dt>ETD {c.etdReal ? 'réel' : 'prévue'}</dt>
+              <dd>
+                {fshort(containerEtd(c))} ({weekLabel(containerEtd(c))})
+              </dd>
+              <dt>ETA {c.etaReal ? 'réelle' : c.etaRevised ? 'révisée' : 'prévue'}</dt>
+              <dd>
+                {fshort(containerEta(c))} ({weekLabel(containerEta(c))})
+              </dd>
+              <dt>Compagnie maritime</dt>
+              <dd>{c.carrier ?? '—'}</dd>
+              <dt>Transitaire</dt>
+              <dd>
+                {auth.can('logistics.plan') && c.status !== 'arrive' ? (
+                  <select
+                    className="input"
+                    aria-label="Transitaire du conteneur"
+                    value={c.forwarder ?? ''}
+                    onChange={(e) => {
+                      dispatch({ type: 'setForwarder', containerId: c.id, forwarder: e.target.value as Forwarder });
+                      toast(`Transitaire : ${e.target.value}`);
+                    }}
+                  >
+                    {!c.forwarder && <option value="">À définir</option>}
+                    {FORWARDER_OPTIONS.map((f) => (
+                      <option key={f}>{f}</option>
+                    ))}
+                  </select>
+                ) : (
+                  (c.forwarder ?? '—')
+                )}
+              </dd>
+              <dt>Scellé</dt>
+              <dd>{c.seal ?? '—'}</dd>
+              <dt>Réf. fournisseur</dt>
+              <dd>{c.supplierRef ?? '—'}</dd>
+              <dt>Réf. JONAS / client</dt>
+              <dd>{c.clientRef ?? '—'}</dd>
+              <dt>Client destinataire</dt>
+              <dd>{c.client ?? '—'}</dd>
+              <dt>Port départ</dt>
+              <dd>{c.portFrom}</dd>
+              <dt>Port arrivée</dt>
+              <dd>{c.portTo}</dd>
+              <dt>Entrepôt</dt>
+              <dd>{c.warehouse}</dd>
+              <dt>Valeur</dt>
+              <dd>{curSumLabel(containerValueCur(state, c))}</dd>
+              <dt>Poids marchandise</dt>
+              <dd className={containerWeight(state, c) > CONTAINER_PAYLOAD[c.type] ? 'red' : ''}>
+                {dec(containerWeight(state, c) / 1000, 1)} t / {dec(CONTAINER_PAYLOAD[c.type] / 1000, 1)} t
+              </dd>
+            </dl>
+            <FobSale c={c} />
+            {containerWeight(state, c) > CONTAINER_PAYLOAD[c.type] && <div className="pill red mt">Charge utile dépassée : vérifier le plan de chargement</div>}
+            {c.reception && (
+              <div className="rc-result mt">
+                <div className="bold small">
+                  Contrôle de réception · {c.reception.by} · {c.reception.at.slice(0, 10).split('-').reverse().join('/')}
+                </div>
+                {c.reception.lines.filter((l) => l.received !== l.expected).length === 0 ? (
+                  <div className="small green">
+                    <Check size={13} /> Conforme : {num(c.reception.lines.reduce((t, l) => t + l.received, 0))} pcs reçues
+                  </div>
+                ) : (
+                  c.reception.lines
+                    .filter((l) => l.received !== l.expected)
+                    .map((l) => (
+                      <div key={l.proformaId + l.productId} className="small">
+                        <b>{byId(state.products, l.productId).ref}</b> : {num(l.received)} reçues / {num(l.expected)} attendues{' '}
+                        <span className={l.received < l.expected ? 'red' : 'orange'}>
+                          ({l.received - l.expected > 0 ? '+' : ''}
+                          {num(l.received - l.expected)})
+                        </span>
                       </div>
-                    </Link>
-                  </td>
-                  <td className="num">{num(a.qty)}</td>
-                  <td className="num">{p.pcb}</td>
-                  <td className="num">{dec(lineCbm(p, a.qty), 1)}</td>
-                </tr>
-              );
-            })}
-            <tr style={{ background: 'var(--green-soft)' }}>
-              <td className="bold">Total conteneur</td>
-              <td className="num bold">{num(containerQty(c))}</td>
-              <td />
-              <td className="num bold">{m3(cbm)}</td>
-            </tr>
-          </tbody>
-        </table>
-      )}
-      {tab === 'documents' && (
-        <div className="mt">
-          {c.documents.length ? (
-            c.documents.map((d) => (
-              <div key={d} className="alert-line small">
-                <FileText size={14} className="green" /> {d}
-                <span className="grow" />
-                <span className="xs muted">{c.docFiles?.[d] ? `${c.docFiles[d].name} · ${c.docFiles[d].by}` : 'sans fichier joint'}</span>
-                {c.docFiles?.[d] && <ContainerDocLink c={c} doc={d} />}
+                    ))
+                )}
+                {c.reception.note && <div className="small muted">Réserves : {c.reception.note}</div>}
               </div>
-            ))
-          ) : (
-            <div className="empty small">BL, Invoice et Packing List disponibles après le départ.</div>
-          )}
-        </div>
-      )}
-      {tab === 'historique' && (
-        <div className="mt">
-          {[...c.dateHistory].reverse().map((h, i) => (
-            <div key={i} className="alert-line small">
-              <span className="bold">{fshort(h.date)}</span> {h.text}
-              <span className="grow" />
-              <span className="muted xs">{h.user}</span>
-            </div>
-          ))}
-        </div>
-      )}
-
-      <div className="card pad mt" style={{ background: 'var(--green-softer)', boxShadow: 'none' }}>
-        <div className="bold mb">Infos logistiques</div>
-        <dl className="kv">
-          <dt>ETD {c.etdReal ? 'réel' : 'prévue'}</dt>
-          <dd>
-            {fshort(containerEtd(c))} ({weekLabel(containerEtd(c))})
-          </dd>
-          <dt>ETA {c.etaReal ? 'réelle' : c.etaRevised ? 'révisée' : 'prévue'}</dt>
-          <dd>
-            {fshort(containerEta(c))} ({weekLabel(containerEta(c))})
-          </dd>
-          <dt>Compagnie maritime</dt>
-          <dd>{c.carrier ?? '—'}</dd>
-          <dt>Transitaire</dt>
-          <dd>
-            {auth.can('logistics.plan') && c.status !== 'arrive' ? (
-              <select
-                className="input"
-                aria-label="Transitaire du conteneur"
-                value={c.forwarder ?? ''}
-                onChange={(e) => {
-                  dispatch({ type: 'setForwarder', containerId: c.id, forwarder: e.target.value as Forwarder });
-                  toast(`Transitaire : ${e.target.value}`);
-                }}
-              >
-                {!c.forwarder && <option value="">À définir</option>}
-                {FORWARDER_OPTIONS.map((f) => (
-                  <option key={f}>{f}</option>
-                ))}
-              </select>
-            ) : (
-              (c.forwarder ?? '—')
             )}
-          </dd>
-          <dt>Scellé</dt>
-          <dd>{c.seal ?? '—'}</dd>
-          <dt>Réf. fournisseur</dt>
-          <dd>{c.supplierRef ?? '—'}</dd>
-          <dt>Réf. JONAS / client</dt>
-          <dd>{c.clientRef ?? '—'}</dd>
-          <dt>Client destinataire</dt>
-          <dd>{c.client ?? '—'}</dd>
-          <dt>Port départ</dt>
-          <dd>{c.portFrom}</dd>
-          <dt>Port arrivée</dt>
-          <dd>{c.portTo}</dd>
-          <dt>Entrepôt</dt>
-          <dd>{c.warehouse}</dd>
-          <dt>Valeur</dt>
-          <dd>{curSumLabel(containerValueCur(state, c))}</dd>
-          <dt>Poids marchandise</dt>
-          <dd className={containerWeight(state, c) > CONTAINER_PAYLOAD[c.type] ? 'red' : ''}>
-            {dec(containerWeight(state, c) / 1000, 1)} t / {dec(CONTAINER_PAYLOAD[c.type] / 1000, 1)} t
-          </dd>
-        </dl>
-        <FobSale c={c} />
-        {containerWeight(state, c) > CONTAINER_PAYLOAD[c.type] && <div className="pill red mt">Charge utile dépassée : vérifier le plan de chargement</div>}
-        {c.reception && (
-          <div className="rc-result mt">
-            <div className="bold small">
-              Contrôle de réception · {c.reception.by} · {c.reception.at.slice(0, 10).split('-').reverse().join('/')}
-            </div>
-            {c.reception.lines.filter((l) => l.received !== l.expected).length === 0 ? (
-              <div className="small green">
-                <Check size={13} /> Conforme : {num(c.reception.lines.reduce((t, l) => t + l.received, 0))} pcs reçues
+            {c.status !== 'arrive' && auth.can('logistics.booking') && (
+              <div className="row mt">
+                <input className="input" type="date" value={eta} onChange={(e) => setEta(e.target.value)} />
+                <button
+                  className="btn sm"
+                  disabled={eta === containerEta(c)}
+                  onClick={() => {
+                    dispatch({ type: 'reviseEta', containerId: c.id, eta });
+                    toast('ETA révisée et historisée');
+                  }}
+                >
+                  Réviser l’ETA
+                </button>
               </div>
-            ) : (
-              c.reception.lines
-                .filter((l) => l.received !== l.expected)
-                .map((l) => (
-                  <div key={l.proformaId + l.productId} className="small">
-                    <b>{byId(state.products, l.productId).ref}</b> : {num(l.received)} reçues / {num(l.expected)} attendues{' '}
-                    <span className={l.received < l.expected ? 'red' : 'orange'}>
-                      ({l.received - l.expected > 0 ? '+' : ''}
-                      {num(l.received - l.expected)})
-                    </span>
+            )}
+          </div>
+        </div>
+        <div className="ctn-detail-main">
+          <Seg
+            value={tab}
+            onChange={setTab}
+            options={[
+              { id: 'produits', label: `Produits (${c.allocations.length})` },
+              { id: 'documents', label: 'Documents' },
+              { id: 'historique', label: 'Suivi' },
+            ]}
+          />
+          {tab === 'produits' && (
+            <table className="tbl mt">
+              <thead>
+                <tr>
+                  <th>Réf.</th>
+                  <th className="num">Qté</th>
+                  <th className="num">PCB</th>
+                  <th className="num">CBM</th>
+                </tr>
+              </thead>
+              <tbody>
+                {c.allocations.map((a) => {
+                  const p = byId(state.products, a.productId);
+                  return (
+                    <tr key={a.proformaId + a.productId}>
+                      <td>
+                        <Link to={`/produits/${p.id}`} className="row" style={{ gap: 6 }}>
+                          <ProductThumb product={p} size={28} />
+                          <div>
+                            <div className="bold small">{p.ref}</div>
+                            <div className="xs muted">{p.name}</div>
+                          </div>
+                        </Link>
+                      </td>
+                      <td className="num">{num(a.qty)}</td>
+                      <td className="num">{p.pcb}</td>
+                      <td className="num">{dec(lineCbm(p, a.qty), 1)}</td>
+                    </tr>
+                  );
+                })}
+                <tr style={{ background: 'var(--green-soft)' }}>
+                  <td className="bold">Total conteneur</td>
+                  <td className="num bold">{num(containerQty(c))}</td>
+                  <td />
+                  <td className="num bold">{m3(cbm)}</td>
+                </tr>
+              </tbody>
+            </table>
+          )}
+          {tab === 'documents' && (
+            <div className="mt">
+              {c.documents.length ? (
+                c.documents.map((d) => (
+                  <div key={d} className="alert-line small">
+                    <FileText size={14} className="green" /> {d}
+                    <span className="grow" />
+                    <span className="xs muted">{c.docFiles?.[d] ? `${c.docFiles[d].name} · ${c.docFiles[d].by}` : 'sans fichier joint'}</span>
+                    {c.docFiles?.[d] && <ContainerDocLink c={c} doc={d} />}
                   </div>
                 ))
-            )}
-            {c.reception.note && <div className="small muted">Réserves : {c.reception.note}</div>}
-          </div>
-        )}
-        {c.status !== 'arrive' && auth.can('logistics.booking') && (
-          <div className="row mt">
-            <input className="input" type="date" value={eta} onChange={(e) => setEta(e.target.value)} />
-            <button
-              className="btn sm"
-              disabled={eta === containerEta(c)}
-              onClick={() => {
-                dispatch({ type: 'reviseEta', containerId: c.id, eta });
-                toast('ETA révisée et historisée');
-              }}
-            >
-              Réviser l’ETA
-            </button>
-          </div>
-        )}
+              ) : (
+                <div className="empty small">BL, Invoice et Packing List disponibles après le départ.</div>
+              )}
+            </div>
+          )}
+          {tab === 'historique' && (
+            <div className="mt">
+              {[...c.dateHistory].reverse().map((h, i) => (
+                <div key={i} className="alert-line small">
+                  <span className="bold">{fshort(h.date)}</span> {h.text}
+                  <span className="grow" />
+                  <span className="muted xs">{h.user}</span>
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
       </div>
     </div>
   );
 }
 
-/** Sur téléphone, le panneau de détail est sous la liste : on le fait défiler à l'écran. */
+/** Le détail s'ouvre sous la ligne cliquée : on remonte la ligne en haut de l'écran pour le voir en entier. */
 function revealPanel() {
-  if (window.innerWidth > 1100) return;
-  requestAnimationFrame(() => document.querySelector('.sticky-panel')?.scrollIntoView({ behavior: 'smooth', block: 'start' }));
+  requestAnimationFrame(() => document.querySelector('.ctn-inline-detail')?.previousElementSibling?.scrollIntoView({ behavior: 'smooth', block: 'start' }));
 }

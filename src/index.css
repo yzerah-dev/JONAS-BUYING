@@ -16806,3 +16806,40 @@ select option {
     width: 56px;
   }
 }
+
+/* Conteneurs : le détail s'ouvre sous la ligne cliquée, en pleine largeur. */
+.ct-list {
+  grid-template-columns: minmax(0, 1fr);
+}
+.ctn-inline-detail {
+  min-width: 0;
+  margin: 6px 0 14px;
+  border-left: 3px solid var(--green);
+  border-radius: 12px;
+  animation: ctn-open 0.18s ease-out;
+}
+.ctn-inline-detail > .card {
+  box-shadow: 0 6px 24px rgba(0, 0, 0, 0.08);
+}
+.ctn-detail-grid {
+  display: grid;
+  grid-template-columns: minmax(300px, 380px) minmax(0, 1fr);
+  gap: 20px;
+  align-items: start;
+}
+.ctn-detail-side,
+.ctn-detail-main {
+  min-width: 0;
+  overflow-x: auto;
+}
+@keyframes ctn-open {
+  from {
+    opacity: 0;
+    transform: translateY(-4px);
+  }
+}
+@media (max-width: 900px) {
+  .ctn-detail-grid {
+    grid-template-columns: 1fr;
+  }
+}
