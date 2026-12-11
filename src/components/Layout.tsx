@@ -1,7 +1,7 @@
 import { lazy, Suspense, useEffect, useRef, useState } from 'react';
 import { UploadProgress } from './UploadProgress';
 import { Navigate, NavLink, Outlet, useLocation } from 'react-router-dom';
-import { BarChart3, CalendarCheck, Box, Boxes, Euro, History, Layers, ListChecks, Palette, Search, Settings, Tag, Truck } from 'lucide-react';
+import { BarChart3, CalendarCheck, ChevronLeft, Box, Boxes, Euro, History, Layers, ListChecks, Palette, Search, Settings, Tag, Truck } from 'lucide-react';
 import NotificationBell from './NotificationBell';
 import { currentUser, pendingQuotes, useStore } from '../data/store';
 import { canSee, isSupplier, type Module } from '../data/permissions';
@@ -81,6 +81,9 @@ export default function Layout() {
   // Les comptes fournisseurs n'accèdent qu'au portail
   if (isSupplier(user)) return <Navigate to="/portail" replace />;
   if (user.role === 'transitaire') return <Navigate to="/transitaire" replace />;
+  // Valideur de packs (Moinard) : un seul écran, la validation ; la fiche produit reste ouvrable depuis celui-ci
+  const packOnly = user.role === 'validateur';
+  if (packOnly && !/^\/produits\/[^/]+/.test(location.pathname)) return <Navigate to="/validation" replace />;
   const allowedHere = canSee(user, moduleOf(location.pathname));
 
   return (
@@ -95,32 +98,40 @@ export default function Layout() {
           <UserSwitcher />
         </div>
       </header>
-      <nav className="sidebar">
-        {NAV.filter((n) => canSee(user, n.module)).map((n) => (
-          <NavLink key={n.to} to={n.to}>
-            <n.icon size={22} strokeWidth={1.8} /> {n.label}
-            {n.to === '/offres' && pendingQuotes(state).length > 0 && <span className="nav-badge">{pendingQuotes(state).length}</span>}
+      {packOnly ? (
+        <nav className="sidebar">
+          <NavLink to="/validation">
+            <ChevronLeft size={22} strokeWidth={1.8} /> Packs à valider
           </NavLink>
-        ))}
-        {NAV_MORE.some((n) => canSee(user, n.module)) && <div className="nav-sep" />}
-        {NAV_MORE.filter((n) => canSee(user, n.module)).map((n) => (
-          <NavLink key={n.to} to={n.to} className="nav-more">
-            <n.icon size={20} strokeWidth={1.8} /> {n.label}
+        </nav>
+      ) : (
+        <nav className="sidebar">
+          {NAV.filter((n) => canSee(user, n.module)).map((n) => (
+            <NavLink key={n.to} to={n.to}>
+              <n.icon size={22} strokeWidth={1.8} /> {n.label}
+              {n.to === '/offres' && pendingQuotes(state).length > 0 && <span className="nav-badge">{pendingQuotes(state).length}</span>}
+            </NavLink>
+          ))}
+          {NAV_MORE.some((n) => canSee(user, n.module)) && <div className="nav-sep" />}
+          {NAV_MORE.filter((n) => canSee(user, n.module)).map((n) => (
+            <NavLink key={n.to} to={n.to} className="nav-more">
+              <n.icon size={20} strokeWidth={1.8} /> {n.label}
+            </NavLink>
+          ))}
+          <div className="spacer" />
+          <button className="nav-search" onClick={() => setSearchOpen(true)}>
+            <Search size={20} strokeWidth={1.8} /> Rechercher <kbd>Ctrl K</kbd>
+          </button>
+          {canSee(user, 'journal') && (
+            <NavLink to="/journal" className="nav-more">
+              <History size={20} strokeWidth={1.8} /> Journal
+            </NavLink>
+          )}
+          <NavLink to="/parametres">
+            <Settings size={22} strokeWidth={1.8} /> Paramètres
           </NavLink>
-        ))}
-        <div className="spacer" />
-        <button className="nav-search" onClick={() => setSearchOpen(true)}>
-          <Search size={20} strokeWidth={1.8} /> Rechercher <kbd>Ctrl K</kbd>
-        </button>
-        {canSee(user, 'journal') && (
-          <NavLink to="/journal" className="nav-more">
-            <History size={20} strokeWidth={1.8} /> Journal
-          </NavLink>
-        )}
-        <NavLink to="/parametres">
-          <Settings size={22} strokeWidth={1.8} /> Paramètres
-        </NavLink>
-      </nav>
+        </nav>
+      )}
       <main className="main" ref={mainRef}>
         {allowedHere ? <Outlet /> : <Forbidden />}
         <Suspense fallback={null}>

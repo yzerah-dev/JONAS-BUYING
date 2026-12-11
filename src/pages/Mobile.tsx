@@ -2,8 +2,9 @@ import { useEffect, useState } from 'react';
 import { UploadProgress } from '../components/UploadProgress';
 import { Link } from 'react-router-dom';
 import { Check, Download, FileSignature, LayoutGrid, Monitor, Package, RefreshCw, Ship, X } from 'lucide-react';
-import { byId, containerEta, currentUser, pendingVersion, proformaTotals, signedVersion, toSign, trackDone, trackOf, useAuth, useStore, type State } from '../data/store';
-import { VALIDATION_LABELS, VALIDATION_STEPS, type PackFile, type PackTarget, type Product, type Proforma, type User } from '../data/types';
+import { byId, containerEta, currentUser, pendingVersion, proformaTotals, signedVersion, toSign, useAuth, useStore, type State } from '../data/store';
+import { packsToValidate, type PackItem } from '../lib/packQueue';
+import { VALIDATION_LABELS, type PackFile, type Proforma, type User } from '../data/types';
 import { can } from '../data/permissions';
 import { getBlob, openIfDrive, saveBlob } from '../lib/files';
 import { versionFileName, versionPdf } from '../lib/proformaPdf';
@@ -13,27 +14,6 @@ import { ProductThumb, Toaster } from '../components/ui';
 import { toast } from '../components/ui-shared';
 
 type Tab = 'packs' | 'pi' | 'apercu';
-type PackItem = { p: Product; target: PackTarget; file?: PackFile; version: number; step: (typeof VALIDATION_STEPS)[number] };
-
-/** Packs (et displays) dont la prochaine validation revient à l'utilisateur, avec un fichier à regarder */
-function packsToValidate(s: State, allowed: (a: { type: 'validatePack'; productId: string; target?: PackTarget }) => boolean): PackItem[] {
-  const out: PackItem[] = [];
-  for (const p of s.products) {
-    for (const target of ['pack', 'display'] as const) {
-      if (target === 'display' && !p.display) continue;
-      if (trackDone(p, target) || !allowed({ type: 'validatePack', productId: p.id, target })) continue;
-      const tr = trackOf(p, target);
-      const file = (tr.files ?? []).filter((f) => f.kind === 'pack').sort((a, b) => (b.version ?? 0) - (a.version ?? 0))[0];
-      const version = Math.max(tr.artworkVersions, file?.version ?? 0);
-      if (!version) continue;
-      if (tr.rejection && tr.rejection.version >= version) continue; // modification demandée : en attente du designer
-      const step = VALIDATION_STEPS.find((st) => tr.validations[st].state !== 'done')!;
-      out.push({ p, target, file, version, step });
-    }
-  }
-  return out;
-}
-
 /** Proformas que l'utilisateur peut signer depuis son téléphone */
 const proformasToSign = (s: State, u: User) => (can(u, 'proforma.sign') ? s.proformas.filter((pf) => toSign(pf) && !!pendingVersion(pf)) : []);
 

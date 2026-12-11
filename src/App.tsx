@@ -28,6 +28,7 @@ const BrandDetail = lazy(() => import('./pages/Brands').then((m) => ({ default: 
 const Quotations = lazy(() => import('./pages/Quotations'));
 const QuotationDetail = lazy(() => import('./pages/QuotationDetail'));
 const Mobile = lazy(() => import('./pages/Mobile'));
+const PackValidation = lazy(() => import('./pages/PackValidation'));
 const PortalOffers = lazy(() => import('./portal/PortalOffers'));
 const portal = <K extends keyof typeof import('./portal/PortalPages')>(name: K) => lazy(() => import('./portal/PortalPages').then((m) => ({ default: m[name] as () => ReactNode })));
 const PortalHome = portal('PortalHome');
@@ -74,6 +75,7 @@ export default function App() {
             <Route path="offres/:key" element={page(<QuotationDetail />)} />
           </Route>
           <Route path="mobile" element={page(<Mobile />)} />
+          <Route path="validation" element={page(<PackValidation />)} />
           <Route path="portail" element={<PortalLayout />}>
             <Route index element={page(<PortalHome />)} />
             <Route path="produits" element={page(<PortalProducts />)} />

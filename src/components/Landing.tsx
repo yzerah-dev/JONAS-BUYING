@@ -9,6 +9,8 @@ export default function Landing() {
   const { state } = useStore();
   const home = homeOf(currentUser(state));
   if (home !== '/') return <Navigate to={home} replace />;
+  // Valideur de packs (Moinard) : directement l'écran de validation, sur ordinateur comme sur téléphone
+  if (currentUser(state).role === 'validateur') return <Navigate to="/validation" replace />;
   // Plateforme en ligne, sur téléphone : la Direction et les valideurs arrivent sur la vue simplifiée (PI à signer, packs à valider)
   const me = currentUser(state);
   if (remoteEnabled() && typeof matchMedia === 'function' && matchMedia('(max-width: 700px)').matches && (can(me, 'proforma.sign') || !!me.validationStep)) return <Navigate to="/mobile" replace />;
