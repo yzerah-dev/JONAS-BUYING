@@ -4,7 +4,11 @@ import type { Product, ProductPhoto } from '../data/types';
 import { newFileId, putBlob, supplierScope } from './files';
 
 export const PHOTO_ACCEPT = 'image/png,image/jpeg,image/webp,image/gif,.png,.jpg,.jpeg,.webp,.gif';
-export const PHOTO_MAX = 8 * 1024 * 1024;
+/** Au-delà, le navigateur ne peut plus ouvrir la photo pour l'alléger : elle est refusée */
+export const PHOTO_MAX = 60 * 1024 * 1024;
+/** Une photo plus lourde ou plus grande est réduite avant l'enregistrement (fiche, galerie, Drive) */
+export const PHOTO_LIGHT_OVER = 1.5 * 1024 * 1024;
+export const PHOTO_MAX_SIDE = 2000;
 const IMAGE = /^image\/(png|jpe?g|webp|gif)$/;
 const EXT = /\.(png|jpe?g|webp|gif)$/i;
 
@@ -18,13 +22,48 @@ export function photoProblem(f: File): PhotoProblem | null {
 
 const mimeOf = (f: File) => f.type || (/\.png$/i.test(f.name) ? 'image/png' : /\.webp$/i.test(f.name) ? 'image/webp' : /\.gif$/i.test(f.name) ? 'image/gif' : 'image/jpeg');
 
-/** Enregistre des photos d'un produit (dossier du fournisseur dans le stockage) */
+/**
+ * Version légère d'une photo trop lourde (ex. 21 Mo sortie d'appareil) : 2000 px au plus sur le grand côté,
+ * JPEG qualité 85 (WebP pour un PNG, qui garde la transparence). Une photo déjà légère, un GIF animé
+ * ou une image illisible par le navigateur sont gardés tels quels.
+ */
+export async function lightenPhoto<T extends Blob>(f: T, mime = f.type): Promise<T | Blob> {
+  if (/gif/.test(mime) || typeof createImageBitmap !== 'function') return f;
+  let bmp: ImageBitmap;
+  try {
+    bmp = await createImageBitmap(f);
+  } catch {
+    return f;
+  }
+  const big = Math.max(bmp.width, bmp.height);
+  if (f.size <= PHOTO_LIGHT_OVER && big <= PHOTO_MAX_SIDE) {
+    bmp.close();
+    return f;
+  }
+  const k = Math.min(1, PHOTO_MAX_SIDE / big);
+  const c = document.createElement('canvas');
+  c.width = Math.round(bmp.width * k);
+  c.height = Math.round(bmp.height * k);
+  const ctx = c.getContext('2d')!;
+  const type = /png|webp/.test(mime) ? 'image/webp' : 'image/jpeg';
+  if (type === 'image/jpeg') {
+    ctx.fillStyle = '#fff';
+    ctx.fillRect(0, 0, c.width, c.height);
+  }
+  ctx.drawImage(bmp, 0, 0, c.width, c.height);
+  bmp.close();
+  const out = await new Promise<Blob | null>((ok) => c.toBlob(ok, type, 0.85));
+  return out && out.size < f.size ? out : f;
+}
+
+/** Enregistre des photos d'un produit (dossier du fournisseur dans le stockage), allégées si besoin */
 export async function storePhotos(p: Pick<Product, 'id' | 'supplierId'>, files: File[]): Promise<ProductPhoto[]> {
   const out: ProductPhoto[] = [];
   for (const [i, f] of files.entries()) {
     const fileId = newFileId(supplierScope(p.supplierId), `photo-${p.id}`, i);
-    await putBlob(fileId, f);
-    out.push({ fileId, mime: mimeOf(f) });
+    const light = await lightenPhoto(f, mimeOf(f));
+    await putBlob(fileId, light);
+    out.push({ fileId, mime: light === f ? mimeOf(f) : light.type });
   }
   return out;
 }

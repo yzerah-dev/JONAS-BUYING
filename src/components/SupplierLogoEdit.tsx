@@ -3,7 +3,7 @@ import { ImagePlus, Trash2 } from 'lucide-react';
 import { useStore } from '../data/store';
 import type { Supplier } from '../data/types';
 import { newFileId, putBlob, supplierScope } from '../lib/files';
-import { PHOTO_ACCEPT, photoProblem } from '../lib/productPhotos';
+import { PHOTO_ACCEPT, lightenPhoto, photoProblem } from '../lib/productPhotos';
 import { useT } from '../i18n/context';
 import { SupplierLogo } from './ui';
 import { toast } from './ui-shared';
@@ -20,8 +20,9 @@ export function SupplierLogoEdit({ supplier, size = 76, showHint = true }: { sup
     setBusy(true);
     try {
       const fileId = newFileId(supplierScope(supplier.id), 'logo', 0);
-      await putBlob(fileId, f);
-      dispatch({ type: 'setSupplierLogo', supplierId: supplier.id, logo: { fileId, mime: f.type || 'image/png' } });
+      const light = await lightenPhoto(f);
+      await putBlob(fileId, light);
+      dispatch({ type: 'setSupplierLogo', supplierId: supplier.id, logo: { fileId, mime: light.type || 'image/png' } });
       toast(t('logo.saved'));
     } catch {
       toast(t('logo.fail'));

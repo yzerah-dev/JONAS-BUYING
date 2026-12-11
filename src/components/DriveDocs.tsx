@@ -3,6 +3,7 @@ import { Link } from 'react-router-dom';
 import { Download, ExternalLink, FolderSearch, Loader2 } from 'lucide-react';
 import { byId, canDriveImport, canPackFiles, currentUser, useAuth, useStore } from '../data/store';
 import type { PackFile, PackFileKind, Product, ProductPhoto } from '../data/types';
+import { lightenPhoto } from '../lib/productPhotos';
 import { DRIVE_MAX, downloadDriveFile, driveShareToken, driveToken, searchProductDocs, searchTerms, shareDriveFile, type DriveFile, type DriveKind } from '../lib/drive';
 import { mailRecipients } from '../lib/mail/outbox';
 import { fsize, newFileId, putBlob, supplierScope } from '../lib/files';
@@ -136,7 +137,8 @@ function DriveDocsDialog({ p, onClose }: { p: Product; onClose: () => void }) {
           n++;
           continue;
         }
-        const blob = await downloadDriveFile(tok, f);
+        const raw = await downloadDriveFile(tok, f);
+        const blob = kind === 'photo' ? await lightenPhoto(raw, raw.type || f.mimeType) : raw;
         const id = newFileId(supplierScope(p.supplierId), `${p.id}-${kind}`, i);
         await putBlob(id, blob);
         if (kind === 'photo') photos.push({ fileId: id, mime: blob.type || f.mimeType });

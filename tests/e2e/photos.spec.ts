@@ -335,3 +335,46 @@ test('fiche produit : clic sur la photo = photo en grand (flèches, Échap pour 
   await page.keyboard.press('Escape');
   await expect(box).toHaveCount(0);
 });
+
+test('photo trop lourde (appareil photo, 4000 px) : enregistrée en version allégée', async ({ page }) => {
+  await resetApp(page);
+  await loginAs(page, 'David');
+  await go(page, 'produits/CP-T001');
+  // JPEG 4000×3000 plein de bruit : plusieurs Mo
+  const b64 = await page.evaluate(async () => {
+    const c = document.createElement('canvas');
+    c.width = 4000;
+    c.height = 3000;
+    const ctx = c.getContext('2d')!;
+    const img = ctx.createImageData(4000, 3000);
+    for (let i = 0; i < img.data.length; i++) img.data[i] = (i * 2654435761) % 251;
+    ctx.putImageData(img, 0, 0);
+    const blob = await new Promise<Blob>((ok) => c.toBlob((b) => ok(b!), 'image/jpeg', 0.98));
+    const buf = new Uint8Array(await blob.arrayBuffer());
+    let s = '';
+    for (let i = 0; i < buf.length; i += 0x8000) s += String.fromCharCode(...buf.subarray(i, i + 0x8000));
+    return btoa(s);
+  });
+  const big = Buffer.from(b64, 'base64');
+  expect(big.length).toBeGreaterThan(2 * 1024 * 1024);
+  await page.getByLabel('Ajouter des photos CP-T001').setInputFiles({ name: 'IMG_0001.JPG', mimeType: 'image/jpeg', buffer: big });
+  await expect(toast(page)).toContainText('1 photo(s) ajoutée(s) pour CP-T001');
+  const stored = await page.evaluate(async () => {
+    const k = Object.keys(localStorage).find((x) => x.startsWith('jonas-buying-state'))!;
+    const id = JSON.parse(localStorage.getItem(k)!).products.find((p: { id: string }) => p.id === 'CP-T001').photo.fileId as string;
+    const blob = await new Promise<Blob>((ok, ko) => {
+      const r = indexedDB.open('jonas-buying-files', 1);
+      r.onsuccess = () => {
+        const g = r.result.transaction('blobs').objectStore('blobs').get(id);
+        g.onsuccess = () => ok(g.result);
+        g.onerror = () => ko(g.error);
+      };
+    });
+    const bmp = await createImageBitmap(blob);
+    return { size: blob.size, w: bmp.width, h: bmp.height, type: blob.type };
+  });
+  expect(stored.w).toBe(2000);
+  expect(stored.h).toBe(1500);
+  expect(stored.type).toBe('image/jpeg');
+  expect(stored.size).toBeLessThan(big.length / 2);
+});

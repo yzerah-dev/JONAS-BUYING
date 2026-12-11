@@ -313,7 +313,7 @@ export const zh: Record<Key, string> = {
   'ph.saved': '{ref} 的照片已保存',
   'ph.removed': '{ref} 的照片已删除',
   'ph.badType': '照片格式：JPG、PNG、WEBP 或 GIF',
-  'ph.tooBig': '照片过大（最大 8 MB）',
+  'ph.tooBig': '照片过大（最大 60 MB）',
   'ph.fromDoc': '从形式发票读取的照片',
   'ph.added': '已为 {ref} 添加 {n} 张照片',
   'ph.addMany': '添加照片',
