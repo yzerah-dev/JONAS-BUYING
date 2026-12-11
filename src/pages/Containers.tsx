@@ -66,7 +66,13 @@ export default function Containers() {
   const [all, setAll] = useState(false);
 
   const dateOf = (c: Container) => (basis === 'eta' ? containerEta(c) : containerEtd(c));
-  const inPeriod = (c: Container) => (all ? true : period === 'mois' ? monthKey(dateOf(c)) === month : weekKey(dateOf(c)) === weekKey(weekRef));
+  // Une recherche porte sur toutes les dates ; le mois en cours reprend aussi les conteneurs en retard (arrivée passée, pas encore reçus)
+  const inPeriod = (c: Container) =>
+    all || q.trim()
+      ? true
+      : period === 'mois'
+        ? monthKey(dateOf(c)) === month || (month === monthKey(TODAY) && monthKey(dateOf(c)) < month && c.status !== 'arrive')
+        : weekKey(dateOf(c)) === weekKey(weekRef);
 
   // Conteneurs de la période et des filtres (hors statut) : sert aux compteurs des pastilles
   const base = useMemo(
