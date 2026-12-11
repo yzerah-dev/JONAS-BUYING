@@ -16673,3 +16673,136 @@ select option {
   padding: 0 6px;
   margin-left: 4px;
 }
+
+/* Proformas › liste : lignes compactes et lisibles */
+.pfx-page .pf-week-head {
+  padding: 10px 18px;
+  gap: 14px;
+}
+.pfx-page .pf-week-cal {
+  width: 24px;
+  height: 24px;
+}
+.pfx-page .pf-week-title {
+  width: 180px;
+  padding-right: 16px;
+}
+.pfx-page .pf-week-title h2 {
+  font-size: 19px;
+}
+.pfx-page .pf-week-title span {
+  font-size: 13px;
+}
+.pfx-metrics > * {
+  font-size: 14px;
+  padding: 0 12px;
+}
+.pfx-metrics b {
+  font-size: 16px;
+}
+.pfx thead th {
+  font-size: 12px;
+  padding: 7px 12px;
+  text-transform: uppercase;
+  letter-spacing: 0.03em;
+  color: var(--muted);
+}
+.pfx thead th:first-child {
+  padding-left: 16px;
+}
+.pfx tbody td {
+  padding: 7px 12px;
+}
+.pfx tbody td:first-child {
+  padding-left: 16px;
+}
+.pfx-cmd {
+  gap: 12px;
+}
+.pfx-logo {
+  width: 64px;
+}
+.pfx-cmd b {
+  font-size: 15px;
+  font-weight: 650;
+  line-height: 1.3;
+  -webkit-line-clamp: 1;
+}
+.pfx-sup {
+  font-size: 12.5px;
+  font-weight: 700;
+  white-space: nowrap;
+}
+.pfx-cmd small {
+  font-size: 12.5px;
+}
+.pfx-packs {
+  font-size: 14px;
+}
+.pfx-ok {
+  font-size: 13.5px;
+}
+.pfx-ok svg {
+  width: 15px;
+  height: 15px;
+}
+.pfx-st {
+  font-size: 12.5px;
+  padding: 3px 10px;
+  gap: 6px;
+  border-radius: 8px;
+}
+.pfx-st i {
+  width: 7px;
+  height: 7px;
+}
+.pfx-dates {
+  gap: 6px;
+}
+.pfx-date {
+  padding: 2px 8px;
+  min-width: 52px;
+  border-radius: 8px;
+  line-height: 1.15;
+}
+.pfx-date small {
+  font-size: 9.5px;
+}
+.pfx-date b {
+  font-size: 14px;
+}
+.pfx-date em {
+  font-size: 11px;
+}
+.pfx-arrow {
+  font-size: 14px;
+}
+.pfx-amount b {
+  font-size: 15px;
+}
+.pfx-amount small {
+  font-size: 11.5px;
+}
+.pfx-sign {
+  font-size: 13px;
+  padding: 6px 14px;
+  border-radius: 8px;
+}
+.pfx-bk {
+  font-size: 12px;
+  padding: 4px 9px;
+}
+.pfx-note {
+  font-size: 11.5px;
+}
+@media (max-width: 1350px) {
+  .pfx-cmd b {
+    font-size: 14px;
+  }
+  .pfx-sup {
+    font-size: 12px;
+  }
+  .pfx-logo {
+    width: 56px;
+  }
+}

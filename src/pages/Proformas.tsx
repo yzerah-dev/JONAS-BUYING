@@ -660,15 +660,14 @@ function Row({ p, state, showMoney, onSign, onOpen, move }: RowProps) {
       <td>
         <div className="pfx-cmd">
           <span className="pfx-logo">
-            <SupplierMark supplier={sup} size={100} wide />
+            <SupplierMark supplier={sup} size={44} wide />
           </span>
           <div>
             <div className="pfx-line1">
-              <b>{title}</b>
-              <strong className="pfx-sup">{sup.name}</strong>
+              <b title={title}>{title}</b>
             </div>
             <small>
-              {p.id} <ImportedTag tag={p.imported} small />
+              <strong className="pfx-sup">{sup.name}</strong> · {p.id} <ImportedTag tag={p.imported} small />
             </small>
           </div>
         </div>
