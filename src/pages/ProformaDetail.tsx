@@ -1,3 +1,4 @@
+import ImportedTag from '../components/ImportedTag';
 import { useMemo, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { CancelledLines, CancelledProforma, LineCancelButton, ProformaCancelButtons } from '../components/ProformaCancel';
@@ -124,6 +125,7 @@ export default function ProformaDetail() {
         <h1>Proforma {pf.id}</h1>
         {shipmentLabel(state, pf) && <span className="pill violet">{shipmentLabel(state, pf)}</span>}
         <ProformaStatusPill status={pf.status} />
+        <ImportedTag tag={pf.imported} />
         <div className="grow" />
         <OrderDocsButtons pf={pf} />
         <BookingRequestButton pf={pf} />

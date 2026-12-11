@@ -227,6 +227,8 @@ export interface ProductPatch {
 
 export interface Product {
   id: string;
+  /** Produit repris d'un ancien fichier (tableau de suivi, base articles TCI) : tag « Importé » */
+  imported?: ImportTag;
   /** Référence JONAS */
   ref: string;
   /** Code-barres EAN-13 JONAS */
@@ -406,6 +408,15 @@ export interface Proforma {
   booking?: BookingRequest;
   /** Avant la signature : JONAS a modifié la commande et demande au fournisseur une nouvelle proforma (e-mail + espace fournisseur) ; levée au dépôt suivant */
   newProformaAsked?: { at: string; by: string; reason: string };
+  /** Proforma reprise d'un ancien fichier (tableau de suivi, ERP TCI) : tag « Importé » */
+  imported?: ImportTag;
+}
+
+/** Origine d'une donnée reprise d'un fichier existant (tag « Importé ») */
+export interface ImportTag {
+  /** Fichier ou système d'origine (ex. « Suivi 2025-2026 · DECEMBRE ») */
+  source: string;
+  at: ISODate;
 }
 
 /**

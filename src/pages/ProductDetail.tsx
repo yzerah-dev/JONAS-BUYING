@@ -1,3 +1,4 @@
+import ImportedTag from '../components/ImportedTag';
 import { useState, type ReactNode } from 'react';
 import { CONTAINER_CAPACITY } from '../data/types';
 import { Link, useNavigate, useParams, useLocation } from 'react-router-dom';
@@ -105,6 +106,7 @@ export default function ProductDetail() {
           <ChevronLeft size={16} /> {from?.backLabel ? `Retour à ${from.backLabel}` : 'Retour'}
         </button>
         <h1>Fiche produit</h1>
+        <ImportedTag tag={p.imported} />
         <div className="grow" />
         {canQuote(currentUser(state)) && (
           <button className="btn" onClick={() => setRfq(true)}>

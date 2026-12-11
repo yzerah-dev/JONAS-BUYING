@@ -1,3 +1,4 @@
+import ImportedTag from '../components/ImportedTag';
 import { useMemo, useState } from 'react';
 import { CONTAINER_CAPACITY } from '../data/types';
 import { useNavigate, useSearchParams } from 'react-router-dom';
@@ -57,6 +58,7 @@ export default function Proformas() {
   const status = (params.get('statut') as ProformaStatus | null) ?? 'all';
   const onlyReliquats = params.get('reliquats') === '1';
   const showCancelled = params.get('annulees') === '1';
+  const onlyImported = params.get('importees') === '1';
   const cancelled = state.archived ?? [];
   const [view, setView] = useState<View>('semaine');
   // Liste ou galerie : choix gardé dans ce navigateur
@@ -83,6 +85,7 @@ export default function Proformas() {
     return state.proformas
       .filter((p) => status === 'all' || p.status === status)
       .filter((p) => !onlyReliquats || (isReliquat(p) && p.status !== 'arrive'))
+      .filter((p) => !onlyImported || !!p.imported)
       .filter((p) => {
         if (!s) return true;
         const sup = byId(state.suppliers, p.supplierId);
@@ -93,7 +96,7 @@ export default function Proformas() {
         return `${p.id} ${p.poNumber} ${sup.name} ${refs.join(' ')}`.toLowerCase().includes(s);
       })
       .sort((a, b) => a.etd.localeCompare(b.etd));
-  }, [state, status, q, onlyReliquats]);
+  }, [state, status, q, onlyReliquats, onlyImported]);
 
   const groups = useMemo(() => {
     if (view === 'liste') return [{ key: 'all', title: 'Toutes les proformas', sub: `${filtered.length} proformas`, items: filtered, kind: 'liste' as const }];
@@ -142,10 +145,11 @@ export default function Proformas() {
   const signingPf = signing ? state.proformas.find((p) => p.id === signing) : undefined;
   const signingDoc = signingPf ? pendingVersion(signingPf) : undefined;
 
-  const statusValue = showCancelled ? 'annulees' : onlyReliquats ? 'reliquats' : status;
+  const statusValue = showCancelled ? 'annulees' : onlyReliquats ? 'reliquats' : onlyImported ? 'importees' : status;
   const pickStatus = (v: string) => {
-    for (const k of ['statut', 'reliquats', 'annulees']) params.delete(k);
+    for (const k of ['statut', 'reliquats', 'annulees', 'importees']) params.delete(k);
     if (v === 'reliquats') params.set('reliquats', '1');
+    else if (v === 'importees') params.set('importees', '1');
     else if (v === 'annulees') params.set('annulees', '1');
     else if (v !== 'all') params.set('statut', v);
     setParams(params);
@@ -194,13 +198,14 @@ export default function Proformas() {
             ['all', 'Tous', state.proformas.length],
             ...PROFORMA_STATUSES.map((st) => [st, STATUS_TEXT[st], state.proformas.filter((p) => p.status === st).length] as const),
             ['reliquats', 'Reliquats', reliquatsOpen],
+            ['importees', 'Importées', state.proformas.filter((p) => p.imported).length],
             ['annulees', 'Annulées', cancelled.length],
           ] as const
         )
           .filter(([v, , n]) => n > 0 || v === statusValue || v === 'all')
           .map(([v, label, n]) => (
             <button key={v} type="button" aria-pressed={statusValue === v} className={`pfx-chip ${v} ${statusValue === v ? 'on' : ''}`} onClick={() => pickStatus(v)}>
-              {v !== 'all' && v !== 'reliquats' && v !== 'annulees' && <i />}
+              {v !== 'all' && v !== 'reliquats' && v !== 'annulees' && v !== 'importees' && <i />}
               {label} <b>{n}</b>
             </button>
           ))}
@@ -587,7 +592,9 @@ function PfCard({ p, state, showMoney, onSign, onOpen, move }: RowProps) {
       <div className="pfg-body">
         <b className="pfg-title">{title}</b>
         <strong className="pfg-sup">{sup.name}</strong>
-        <small className="muted">{p.id}</small>
+        <small className="muted">
+          {p.id} <ImportedTag tag={p.imported} small />
+        </small>
         <EtdEta p={p} state={state} />
         <div className="pfg-row">
           <StatusDot status={p.status} />
@@ -660,7 +667,9 @@ function Row({ p, state, showMoney, onSign, onOpen, move }: RowProps) {
               <b>{title}</b>
               <strong className="pfx-sup">{sup.name}</strong>
             </div>
-            <small>{p.id}</small>
+            <small>
+              {p.id} <ImportedTag tag={p.imported} small />
+            </small>
           </div>
         </div>
       </td>

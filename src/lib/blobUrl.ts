@@ -1,12 +1,16 @@
 // Adresse affichable d'un fichier du stockage (photo produit…), chargée une seule fois par fichier.
 import { useEffect, useMemo, useState } from 'react';
-import { getBlob } from './files';
+import { getBlob, isDriveId } from './files';
+
+/** Miniature Google Drive d'un fichier resté dans Drive (photos ERP « drive:<id> ») : visible si l'utilisateur a accès au fichier */
+export const driveThumb = (fileId: string, size = 800) => `https://drive.google.com/thumbnail?id=${encodeURIComponent(fileId.slice(6))}&sz=w${size}`;
 
 const cache = new Map<string, Promise<string | undefined>>();
 
 export function blobUrl(fileId: string): Promise<string | undefined> {
   let p = cache.get(fileId);
   if (!p) {
+    if (isDriveId(fileId)) return Promise.resolve(driveThumb(fileId));
     p = getBlob(fileId)
       .then((b) => (b ? URL.createObjectURL(b) : undefined))
       .catch(() => undefined);

@@ -16660,3 +16660,16 @@ select option {
   color: var(--muted);
   font-size: 12px;
 }
+
+/* Tag « Importé » (données reprises du tableau de suivi / ERP TCI) */
+.imp-tag {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  vertical-align: middle;
+}
+.imp-tag.sm {
+  font-size: 10px;
+  padding: 0 6px;
+  margin-left: 4px;
+}
