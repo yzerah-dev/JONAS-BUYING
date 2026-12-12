@@ -1,6 +1,6 @@
 import { useEffect, useState, type ReactNode } from 'react';
 import { CONTAINER_COLOR, PROFORMA_COLOR, PROFORMA_ICON, onToast } from './ui-shared';
-import { Check, Circle, Clock } from 'lucide-react';
+import { AlertTriangle, Check, Circle, Clock, Package } from 'lucide-react';
 import type { Brand, ContainerStatus, Product, ProformaStatus, Supplier, ValidationStep } from '../data/types';
 import { VALIDATION_STEPS } from '../data/types';
 import { packLate, packState, purchasePrice, useStore, type PackState } from '../data/store';
@@ -60,7 +60,7 @@ export function PackPill({ product, prefix }: { product: Product; prefix?: boole
   const color = PACK_COLOR[st];
   const { t } = useT();
   return (
-    <Pill color={late ? 'red' : color} icon={st === 'ok' ? <Check size={13} /> : undefined}>
+    <Pill color={late ? 'red' : color} icon={prefix ? late ? <AlertTriangle size={16} strokeWidth={2.4} /> : <Package size={16} strokeWidth={2.4} /> : st === 'ok' ? <Check size={13} /> : undefined}>
       {prefix ? t('pack.prefix') : ''}
       {product.pack.existing ? t('pack.existing') : t(`pack.${st}`)}
       {late ? t('pack.late') : ''}

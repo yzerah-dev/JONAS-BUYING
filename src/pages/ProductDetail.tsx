@@ -3,7 +3,10 @@ import { useState, type ReactNode } from 'react';
 import { CONTAINER_CAPACITY } from '../data/types';
 import { Link, useNavigate, useParams, useLocation } from 'react-router-dom';
 import {
+  BadgeCheck,
   Copy,
+  Hammer,
+  Ship,
   FileQuestion,
   Megaphone,
   MessageCircle,
@@ -148,21 +151,23 @@ export default function ProductDetail() {
             Réf. <b>{p.ref}</b> · EAN : {p.ean}
             {p.supplierRef ? ` · Réf. fournisseur : ${p.supplierRef}` : ''}
           </div>
-          <div className="row wrap">
+          <div className="row wrap pd-status">
             {p.developed ? (
-              <Pill color="green" icon={<Check size={13} />}>
+              <Pill color="green" icon={<BadgeCheck size={16} strokeWidth={2.4} />}>
                 Développé
               </Pill>
             ) : (
-              <Pill color="violet">En développement</Pill>
+              <Pill color="violet" icon={<Hammer size={16} strokeWidth={2.4} />}>
+                En développement
+              </Pill>
             )}
             {q.open > 0 && (
-              <Pill color="blue" icon={<ShoppingCart size={13} />}>
+              <Pill color="blue" icon={<ShoppingCart size={16} strokeWidth={2.4} />}>
                 En commande
               </Pill>
             )}
             {q.nextArrival && (
-              <Pill color="grey" icon={<Calendar size={13} />}>
+              <Pill color="grey" icon={<Ship size={16} strokeWidth={2.4} />}>
                 Prochain arrivage : {weekLabel(q.nextArrival)}
               </Pill>
             )}

@@ -54,8 +54,8 @@ export function AiResearchButton({ p }: { p: Product }) {
     }
   };
   return (
-    <button type="button" className="btn sm primary" disabled={busy} onClick={run} title="Claude analyse la photo : désignation, code douanier, droits, normes, marquages, documents à demander">
-      {busy ? <Loader2 size={14} className="spin" /> : <Sparkles size={14} />} {busy ? 'Recherche en cours…' : p.aiResearch ? 'Refaire la recherche IA' : 'Recherche IA'}
+    <button type="button" className="btn sm primary ai-btn" disabled={busy} onClick={run} title="Claude analyse la photo : désignation, code douanier, droits, normes, marquages, documents à demander">
+      {busy ? <Loader2 size={14} className="spin" /> : <Sparkles size={16} strokeWidth={2.4} />} {busy ? 'Recherche en cours…' : p.aiResearch ? 'Refaire la recherche IA' : 'Recherche IA'}
     </button>
   );
 }
