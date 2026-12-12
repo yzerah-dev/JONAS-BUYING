@@ -55,7 +55,7 @@ import ProductEdit from '../components/ProductEdit';
 import ProductInfoView from '../components/ProductInfoView';
 import { PackExistingToggle } from '../components/OrderLineEdit';
 import { AiResearchButton, AiResearchCard } from '../components/AiResearch';
-import { BrandLogo, ContainerStatusPill, PackPill, Pill, ProformaStatusPill, Progress, Tabs, ValidationCircuit, PA } from '../components/ui';
+import { ContainerStatusPill, PackPill, Pill, ProformaStatusPill, Progress, Tabs, ValidationCircuit, PA } from '../components/ui';
 import { PriceGridCard } from '../components/PriceGrid';
 import { gridOf } from '../lib/priceGridOf';
 import LabelAdviceCard from '../components/LabelAdviceCard';
@@ -135,17 +135,19 @@ export default function ProductDetail() {
         </button>
       </div>
 
-      <div className="card pad row wrap gap-lg">
+      <div className="card pad row wrap gap-lg pd-head">
         <ProductGallery key={p.id} product={p} />
-        {state.brands.some((b) => b.id === brand.id) ? (
-          <Link to={`/marques/${brand.id}`} className="br-link" title="Charte graphique, images produit et packs de la marque">
-            <BrandLogo brand={brand} size={20} />
-            <small>Espace marque · {(brand.assets ?? []).length} fichier(s)</small>
-          </Link>
-        ) : (
-          <BrandLogo brand={brand} size={20} />
-        )}
         <div className="col" style={{ gap: 8 }}>
+          {state.brands.some((b) => b.id === brand.id) ? (
+            <Link to={`/marques/${brand.id}`} className="br-chip" title="Charte graphique, images produit et packs de la marque">
+              <b>{brand.name}</b>
+              <small>Espace marque · {(brand.assets ?? []).length} fichier(s)</small>
+            </Link>
+          ) : (
+            <span className="br-chip">
+              <b>{brand.name}</b>
+            </span>
+          )}
           <h2 style={{ fontSize: 26, color: 'var(--green-dark)' }}>{p.name}</h2>
           <div className="muted">
             Réf. <b>{p.ref}</b> · EAN : {p.ean}

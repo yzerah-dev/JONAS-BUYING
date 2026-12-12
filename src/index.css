@@ -17306,3 +17306,65 @@ select option {
   background: linear-gradient(135deg, var(--green-2), var(--green-dark));
   box-shadow: 0 3px 10px color-mix(in srgb, var(--green) 35%, transparent);
 }
+
+/* Fiche produit : grande photo ; la marque passe en étiquette au-dessus du nom */
+.pd-head {
+  align-items: flex-start;
+}
+.pd-head .gallery-box {
+  width: 380px;
+}
+.pd-head .gal-main {
+  width: 380px;
+  height: 320px;
+  font-size: 160px;
+}
+.pd-head .gal-thumb {
+  width: 56px;
+  height: 56px;
+}
+.pd-head .gal-strip {
+  justify-content: flex-start;
+}
+.br-chip {
+  align-self: flex-start;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 4px 12px;
+  border-radius: 999px;
+  background: var(--green-softer);
+  border: 1px solid var(--green-soft);
+  color: var(--green-dark);
+  text-decoration: none;
+  font-size: 12px;
+}
+.br-chip b {
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+.br-chip small {
+  font-size: 11px;
+  font-weight: 600;
+  opacity: 0.8;
+}
+a.br-chip:hover {
+  background: var(--green-soft);
+}
+@media (max-width: 640px) {
+  .pd-head .gallery-box,
+  .pd-head .gal-main {
+    width: 100%;
+  }
+  .pd-head .gal-main {
+    height: 260px;
+  }
+}
+.pd-head > .col {
+  flex: 1 1 420px;
+  min-width: 0;
+  align-self: center;
+}
+.pd-head > .kpis {
+  flex: 1 1 100%;
+}
