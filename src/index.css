@@ -17368,3 +17368,33 @@ a.br-chip:hover {
 .pd-head > .kpis {
   flex: 1 1 100%;
 }
+
+/* Tag « Mettre à jour ERP » */
+.erp-tag.sm {
+  font-size: 10px;
+  padding: 1px 7px;
+  gap: 4px;
+  vertical-align: middle;
+}
+.erp-box {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+  padding: 8px 12px;
+  border-radius: 12px;
+  background: var(--orange-soft);
+  color: #a3550a;
+  font-size: 13px;
+}
+.erp-box small {
+  opacity: 0.8;
+}
+.erp-filter {
+  color: #a3550a;
+  border-color: #f6c58d;
+}
+.erp-filter.on {
+  background: var(--orange);
+  color: #fff;
+}

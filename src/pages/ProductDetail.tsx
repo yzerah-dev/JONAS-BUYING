@@ -1,3 +1,4 @@
+import ErpTag, { ErpUpdateBox } from '../components/ErpTag';
 import ImportedTag from '../components/ImportedTag';
 import { useState, type ReactNode } from 'react';
 import { CONTAINER_CAPACITY } from '../data/types';
@@ -110,6 +111,7 @@ export default function ProductDetail() {
         </button>
         <h1>Fiche produit</h1>
         <ImportedTag tag={p.imported} />
+        <ErpTag p={p} />
         <div className="grow" />
         {canQuote(currentUser(state)) && (
           <button className="btn" onClick={() => setRfq(true)}>
@@ -177,6 +179,7 @@ export default function ProductDetail() {
             <PackExistingToggle p={p} />
             <AiResearchButton p={p} />
           </div>
+          <ErpUpdateBox p={p} />
         </div>
         <div className="grow" />
         <div className="kpis" style={{ gridTemplateColumns: `repeat(${canPriceGrid(u) ? 8 : 6}, minmax(100px, 1fr))` }}>

@@ -352,6 +352,8 @@ export type Action =
   | { type: 'markDeveloped'; productId: string }
   /** « Déjà développé · pack existant » : saute toutes les étapes pack (ou les rétablit) */
   | { type: 'setPackExisting'; productId: string; on: boolean }
+  /** ERP mis à jour : retire le tag « Mettre à jour ERP » */
+  | { type: 'clearErpUpdate'; productId: string }
   | { type: 'reassignPack'; productId: string; designer?: string; weekOf?: ISODate; /** date de rendu exacte */ deadline?: ISODate }
   | { type: 'startPack'; productId: string }
   | { type: 'planPack'; productId: string; date: ISODate | null }
@@ -708,6 +710,8 @@ export function isAllowed(s: State, a: Action): boolean {
       return s.products.some((p) => p.id === a.productId) && canDesignations(u);
     case 'setProductText':
       return !!a.name.trim() && canEditProduct(u) && s.products.some((p) => p.id === a.productId);
+    case 'clearErpUpdate':
+      return canEditProduct(u) && !!s.products.find((x) => x.id === a.productId)?.erpUpdate;
     case 'setPackExisting': {
       const p = s.products.find((x) => x.id === a.productId);
       return !!p && (canEditProduct(u) || can(u, 'pack.assign')) && !!p.pack.existing !== a.on;
@@ -3290,6 +3294,8 @@ function applyAction(s: State, a: Action): State {
       });
     case 'toggleUrgent':
       return mapP(s, a.productId, (p) => ({ ...p, urgent: !p.urgent }));
+    case 'clearErpUpdate':
+      return mapP(s, a.productId, (p) => ({ ...p, erpUpdate: undefined }));
     case 'setPackExisting':
       return mapP(s, a.productId, (p) => {
         if (a.on) {
@@ -3659,6 +3665,8 @@ function describe(s: State, a: Action): { target?: string; text: string } | null
     }
     case 'markDeveloped':
       return { target: ref(a.productId), text: 'Marqué développé' };
+    case 'clearErpUpdate':
+      return { target: ref(a.productId), text: 'ERP mis à jour (tag retiré)' };
     case 'setPackExisting':
       return { target: ref(a.productId), text: a.on ? 'Déjà développé · pack existant : étapes pack sautées' : 'Pack à gérer de nouveau (étapes pack rétablies)' };
     case 'reassignPack':

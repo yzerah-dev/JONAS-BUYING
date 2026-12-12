@@ -229,6 +229,8 @@ export interface Product {
   id: string;
   /** Produit repris d'un ancien fichier (tableau de suivi, base articles TCI) : tag « Importé » */
   imported?: ImportTag;
+  /** Données à reporter dans l'ERP (TCI) : les documents fournisseur (facture, packing list) font foi. Tag « Mettre à jour ERP » */
+  erpUpdate?: ErpUpdate;
   /** Référence JONAS */
   ref: string;
   /** Code-barres EAN-13 JONAS */
@@ -413,6 +415,14 @@ export interface Proforma {
 }
 
 /** Origine d'une donnée reprise d'un fichier existant (tag « Importé ») */
+/** Écart entre la fiche (d'après facture / packing list) et l'ERP : à corriger dans l'ERP */
+export interface ErpUpdate {
+  at: ISODate;
+  /** Document qui fait foi (facture, packing list, PI) */
+  source: string;
+  fields: { label: string; erp: string; doc: string }[];
+}
+
 export interface ImportTag {
   /** Fichier ou système d'origine (ex. « Suivi 2025-2026 · DECEMBRE ») */
   source: string;

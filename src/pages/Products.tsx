@@ -1,9 +1,10 @@
+import ErpTag from '../components/ErpTag';
 import { productSize } from '../lib/productSize';
 import { CartButton, CartQty } from '../components/Cart';
 import { useCanOrder } from '../lib/cart';
 import { useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { FileQuestion, LayoutGrid, List, Search, X } from 'lucide-react';
+import { FileQuestion, LayoutGrid, List, RefreshCw, Search, X } from 'lucide-react';
 import { brandOf, byId, canQuote, currentUser, matchTrack, orderedProductIds, packTrack, productQuantities, TRACK_ORDER, useStore, type TrackFilter } from '../data/store';
 import PackTrackDots from '../components/PackTrack';
 import { BrandLogo, ProductPic, Pill, ProductThumb, PA } from '../components/ui';
@@ -41,6 +42,9 @@ export default function Products() {
   const [sortBy, setSortBy] = useState<'ref' | 'pack'>('ref');
   // Base article : les produits commandés (proforma / commande en cours, en transit ou en stock) ; les autres à part
   const [noOrder, setNoOrder] = useState(false);
+  // Produits dont l'ERP est à corriger (PCB… d'après facture / packing list)
+  const [erpOnly, setErpOnly] = useState(false);
+  const erpCount = state.products.filter((p) => p.erpUpdate).length;
   // Rayon › Famille › Sous-famille › Sous-sous-famille : changer un niveau remet les niveaux en dessous à « tous »
   const pickF = (k: keyof typeof f) => (v: string) =>
     setF({
@@ -78,7 +82,8 @@ export default function Products() {
     const ordered = orderedProductIds(state);
     return state.products
       .map((p) => ({ p, qty: productQuantities(state, p.id) }))
-      .filter(({ p, qty }) => (ordered.has(p.id) || qty.stock > 0 || qty.inTransit > 0) !== noOrder)
+      .filter(({ p, qty }) => erpOnly || (ordered.has(p.id) || qty.stock > 0 || qty.inTransit > 0) !== noOrder)
+      .filter(({ p }) => !erpOnly || !!p.erpUpdate)
       .filter(({ p }) => !s || `${p.ref} ${p.name} ${p.ean} ${p.supplierRef ?? ''}`.toLowerCase().includes(s))
       .filter(({ p }) => f.brand === 'all' || p.brandId === f.brand)
       .filter(({ p }) => f.univers === 'all' || (p.univers ?? '') === f.univers)
@@ -98,7 +103,7 @@ export default function Products() {
           ? TRACK_ORDER[packTrack(a.p).status] - TRACK_ORDER[packTrack(b.p).status] || Number(packTrack(b.p).dieCutMissing) - Number(packTrack(a.p).dieCutMissing) || a.p.ref.localeCompare(b.p.ref)
           : 0,
       );
-  }, [state, q, f, sortBy, noOrder]);
+  }, [state, q, f, sortBy, noOrder, erpOnly]);
   const withoutOrder = useMemo(() => {
     const ordered = orderedProductIds(state);
     return state.products.filter((p) => {
@@ -129,6 +134,17 @@ export default function Products() {
             title="Articles créés sans commande (offres, duplications, développements)"
           >
             {noOrder ? '← Base article (commandés)' : `Sans commande (${withoutOrder})`}
+          </button>
+        )}
+        {(erpCount > 0 || erpOnly) && (
+          <button
+            type="button"
+            className={`btn sm erp-filter ${erpOnly ? 'on' : ''}`}
+            aria-pressed={erpOnly}
+            onClick={() => setErpOnly(!erpOnly)}
+            title="Fiches dont le PCB (ou une autre donnée) diffère de l'ERP : les documents fournisseur font foi, l'ERP est à corriger"
+          >
+            <RefreshCw size={14} /> Mettre à jour ERP ({erpCount})
           </button>
         )}
         <div className="grow" />
@@ -291,7 +307,7 @@ export default function Products() {
                 {!p.developed && <Pill color="violet">En dév.</Pill>}
               </div>
               <div>
-                <span className="ref-tag">{p.ref}</span> <span className="bold pcard-name">{p.name}</span>
+                <span className="ref-tag">{p.ref}</span> <ErpTag p={p} small /> <span className="bold pcard-name">{p.name}</span>
                 <div className="muted small">{byId(state.suppliers, p.supplierId).shortName}</div>
               </div>
               <div className="mini-grid">
@@ -369,7 +385,7 @@ export default function Products() {
                     <div className="row">
                       <ProductThumb product={p} size={38} />
                       <div>
-                        <span className="ref-tag">{p.ref}</span>
+                        <span className="ref-tag">{p.ref}</span> <ErpTag p={p} small />
                         <div className="small">{p.name}</div>
                       </div>
                     </div>
