@@ -17229,3 +17229,9 @@ select option {
     flex-wrap: wrap;
   }
 }
+
+/* Pictogramme à la place d'une vignette de galerie illisible */
+.gal-thumb .gal-emoji.sm {
+  font-size: 20px;
+  line-height: 1;
+}

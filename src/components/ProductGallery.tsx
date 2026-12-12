@@ -9,12 +9,13 @@ import { toast } from './ui-shared';
 import { useT } from '../i18n/context';
 import PhotoLightbox from './PhotoLightbox';
 
-function Thumb({ photo, alt, active, onClick }: { photo: ProductPhoto; alt: string; active: boolean; onClick: () => void }) {
+function Thumb({ photo, alt, emoji, active, onClick }: { photo: ProductPhoto; alt: string; emoji: string; active: boolean; onClick: () => void }) {
   const url = useBlobUrl(photo.fileId);
   const { t } = useT();
+  const [broken, setBroken] = useState<string>();
   return (
     <button type="button" className={`gal-thumb ${active ? 'active' : ''}`} onClick={onClick} aria-label={photo.kind ? `${alt} · ${t(`ph.kind.${photo.kind}`)}` : alt} aria-pressed={active}>
-      {url && <img src={url} alt="" />}
+      {url && broken !== url ? <img src={url} alt="" onError={() => setBroken(url)} /> : <span className="gal-emoji sm">{emoji}</span>}
       {photo.kind && <span className={`gal-kind k-${photo.kind}`}>{t(`ph.kind.${photo.kind}`)}</span>}
     </button>
   );
@@ -34,7 +35,10 @@ export default function ProductGallery({ product }: { product: Product }) {
   const [zoom, setZoom] = useState(false);
   const input = useRef<HTMLInputElement>(null);
   const cur = photos[Math.min(sel, photos.length - 1)];
-  const url = useBlobUrl(cur?.fileId);
+  const url0 = useBlobUrl(cur?.fileId);
+  // Miniature Google Drive refusée (navigateur non connecté au compte Google) : pictogramme plutôt qu'une image cassée
+  const [broken, setBroken] = useState<string>();
+  const url = url0 && broken !== url0 ? url0 : undefined;
   const canEdit = allowed({ type: 'setProductPhotos', productId: product.id, photos: [] });
   const add = useAddPhotos(product);
   const setList = (list: ProductPhoto[]) => dispatch({ type: 'setProductPhotos', productId: product.id, photos: list });
@@ -63,7 +67,7 @@ export default function ProductGallery({ product }: { product: Product }) {
         title={url ? t('ph.zoom') : undefined}
         style={{ background: product.tint, cursor: url ? 'zoom-in' : undefined }}
       >
-        {url ? <img className="product-pic" src={url} alt={product.name} /> : <span className="gal-emoji">{product.emoji}</span>}
+        {url ? <img className="product-pic" src={url} alt={product.name} onError={() => setBroken(url)} /> : <span className="gal-emoji">{product.emoji}</span>}
         {over && <div className="gal-over">{t('ph.dropHere')}</div>}
         {idx === 0 && photos.length > 1 && <span className="gal-badge">{t('ph.main')}</span>}
         {cur?.kind && <span className={`gal-badge gal-kind-big k-${cur.kind}`}>{t(`ph.kind.${cur.kind}`)}</span>}
@@ -71,7 +75,7 @@ export default function ProductGallery({ product }: { product: Product }) {
       {(photos.length > 1 || canEdit) && (
         <div className="gal-strip">
           {photos.map((p, i) => (
-            <Thumb key={p.fileId} photo={p} alt={t('ph.view', { n: i + 1 })} active={i === idx} onClick={() => setSel(i)} />
+            <Thumb key={p.fileId} photo={p} emoji={product.emoji} alt={t('ph.view', { n: i + 1 })} active={i === idx} onClick={() => setSel(i)} />
           ))}
           {canEdit && (
             <label className="gal-thumb gal-add" title={t('ph.addMany')}>
