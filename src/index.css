@@ -17242,12 +17242,12 @@ select option {
   align-items: center;
 }
 .pd-status .pill {
-  gap: 7px;
-  padding: 6px 14px 6px 10px;
-  font-size: 13px;
+  gap: 8px;
+  padding: 4px 16px 4px 8px;
+  font-size: 14px;
 }
 .pd-emo {
-  font-size: 20px;
+  font-size: 30px;
   line-height: 1;
   font-family: 'Apple Color Emoji', 'Segoe UI Emoji', 'Noto Color Emoji', sans-serif;
 }
