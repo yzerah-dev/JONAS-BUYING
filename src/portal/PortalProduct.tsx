@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { lazy, Suspense, useState } from 'react';
 import AssortmentCard from '../components/AssortmentCard';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { ArrowLeft, FileText, LayoutGrid, List, Package, Search } from 'lucide-react';
@@ -16,6 +16,7 @@ import SupplierCompliance from './SupplierCompliance';
 import SupplierPackRounds from './SupplierPackRounds';
 import PackDecision, { LastPackRejection } from './PackDecision';
 import ProductChat from '../components/ProductChat';
+const ProductMatrix = lazy(() => import('../components/ProductMatrix'));
 
 type Tab = 'all' | 'order' | 'pack' | 'dev';
 
@@ -295,6 +296,11 @@ export function PortalProductDetail() {
             </section>
           )}
         </div>
+      </div>
+      <div className="mt">
+        <Suspense fallback={null}>
+          <ProductMatrix key={`mx-${p.id}`} p={p} mode="supplier" />
+        </Suspense>
       </div>
       <div className="mt">
         <SupplierCompliance product={p} />

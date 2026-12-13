@@ -56,6 +56,7 @@ import type {
   User,
   ValidationStep,
 } from './types';
+import { MATRIX_AUTO_CODES, MATRIX_CHECK_CODES, MATRIX_CODE_RX, MATRIX_JONAS_CODES } from './matrixCodes';
 import { ROLE_DEFS, can, canSee, canValidateStep, isForwarder, isSupplier, type Module, type Perm } from './permissions';
 import { addCur, type CurSum } from '../lib/curr';
 import { CONTAINER_CAPACITY, DEV_STAGES, REAPPRO_TYPES, VALIDATION_LABELS, VALIDATION_STEPS } from './types';
@@ -354,6 +355,8 @@ export type Action =
   | { type: 'setPackExisting'; productId: string; on: boolean }
   /** ERP mis à jour : retire le tag « Mettre à jour ERP » */
   | { type: 'clearErpUpdate'; productId: string }
+  | { type: 'setMatrix'; productId: string; values: Record<string, string> }
+  | { type: 'checkMatrix'; productId: string; code: string; ok: boolean }
   | { type: 'reassignPack'; productId: string; designer?: string; weekOf?: ISODate; /** date de rendu exacte */ deadline?: ISODate }
   | { type: 'startPack'; productId: string }
   | { type: 'planPack'; productId: string; date: ISODate | null }
@@ -712,6 +715,18 @@ export function isAllowed(s: State, a: Action): boolean {
       return !!a.name.trim() && canEditProduct(u) && s.products.some((p) => p.id === a.productId);
     case 'clearErpUpdate':
       return canEditProduct(u) && !!s.products.find((x) => x.id === a.productId)?.erpUpdate;
+    case 'setMatrix': {
+      // Matrice de référencement : JONAS remplit tout ; le fournisseur seulement sa part (pas les champs JONAS ni les champs calculés)
+      const p = s.products.find((x) => x.id === a.productId);
+      const codes = Object.keys(a.values);
+      if (!p || !codes.length || !codes.every((c) => MATRIX_CODE_RX.test(c) && !MATRIX_AUTO_CODES.has(c))) return false;
+      if (isSupplier(u)) return p.supplierId === u.supplierId && codes.every((c) => !MATRIX_JONAS_CODES.has(c));
+      return canEditProduct(u);
+    }
+    case 'checkMatrix': {
+      const p = s.products.find((x) => x.id === a.productId);
+      return !!p && canEditProduct(u) && MATRIX_CHECK_CODES.has(a.code) && (!a.ok || !!p.matrix?.values[a.code]?.trim());
+    }
     case 'setPackExisting': {
       const p = s.products.find((x) => x.id === a.productId);
       return !!p && (canEditProduct(u) || can(u, 'pack.assign')) && !!p.pack.existing !== a.on;
@@ -3296,6 +3311,29 @@ function applyAction(s: State, a: Action): State {
       return mapP(s, a.productId, (p) => ({ ...p, urgent: !p.urgent }));
     case 'clearErpUpdate':
       return mapP(s, a.productId, (p) => ({ ...p, erpUpdate: undefined }));
+    case 'setMatrix':
+      return mapP(s, a.productId, (p) => {
+        const checked = { ...p.matrix?.checked };
+        for (const c of Object.keys(a.values)) {
+          // Une valeur modifiée par le fournisseur doit être revalidée ; saisie par JONAS, elle vaut validation
+          if (!MATRIX_CHECK_CODES.has(c)) continue;
+          if (isSupplier(currentUser(s)) || !a.values[c].trim()) delete checked[c];
+          else checked[c] = { at: nowStamp(), by: me };
+        }
+        const values = { ...p.matrix?.values };
+        for (const [c, v] of Object.entries(a.values)) {
+          if (v.trim()) values[c] = v.trim();
+          else delete values[c];
+        }
+        return { ...p, matrix: { values, checked, at: nowStamp(), by: me } };
+      });
+    case 'checkMatrix':
+      return mapP(s, a.productId, (p) => {
+        const checked = { ...p.matrix?.checked };
+        if (a.ok) checked[a.code] = { at: nowStamp(), by: me };
+        else delete checked[a.code];
+        return { ...p, matrix: { values: { ...p.matrix?.values }, ...p.matrix, checked } };
+      });
     case 'setPackExisting':
       return mapP(s, a.productId, (p) => {
         if (a.on) {
@@ -3667,6 +3705,12 @@ function describe(s: State, a: Action): { target?: string; text: string } | null
       return { target: ref(a.productId), text: 'Marqué développé' };
     case 'clearErpUpdate':
       return { target: ref(a.productId), text: 'ERP mis à jour (tag retiré)' };
+    case 'setMatrix': {
+      const n = Object.keys(a.values).length;
+      return { target: ref(a.productId), text: `Référencement : ${n} champ${n > 1 ? 's' : ''} mis à jour (${Object.keys(a.values).slice(0, 8).join(', ')}${n > 8 ? '…' : ''})` };
+    }
+    case 'checkMatrix':
+      return { target: ref(a.productId), text: `Référencement : ${a.code} ${a.ok ? 'validé par JONAS' : 'à revoir'}` };
     case 'setPackExisting':
       return { target: ref(a.productId), text: a.on ? 'Déjà développé · pack existant : étapes pack sautées' : 'Pack à gérer de nouveau (étapes pack rétablies)' };
     case 'reassignPack':

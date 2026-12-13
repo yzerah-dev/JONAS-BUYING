@@ -1,9 +1,10 @@
 import ErpTag, { ErpUpdateBox } from '../components/ErpTag';
 import ImportedTag from '../components/ImportedTag';
-import { useState, type ReactNode } from 'react';
+import { lazy, Suspense, useState, type ReactNode } from 'react';
 import { CONTAINER_CAPACITY } from '../data/types';
 import { Link, useNavigate, useParams, useLocation } from 'react-router-dom';
 import {
+  ClipboardList,
   Copy,
   FileQuestion,
   Megaphone,
@@ -71,7 +72,9 @@ import { unreadCount } from '../lib/chat';
 import { TODAY, dec, fdate, fshort, money, num, weekLabel } from '../lib/format';
 import { cur0, curSumLabel, sumCur } from '../lib/curr';
 
-type Tab = 'info' | 'conformite' | 'overview' | 'design' | 'marketing' | 'discussion' | 'dev' | 'commandes' | 'production' | 'logistique' | 'stock' | 'docs';
+const ProductMatrix = lazy(() => import('../components/ProductMatrix'));
+
+type Tab = 'info' | 'referencement' | 'conformite' | 'overview' | 'design' | 'marketing' | 'discussion' | 'dev' | 'commandes' | 'production' | 'logistique' | 'stock' | 'docs';
 
 export default function ProductDetail() {
   const { id } = useParams();
@@ -209,6 +212,7 @@ export default function ProductDetail() {
         onChange={setTab}
         tabs={[
           { id: 'info', label: 'Informations produit', icon: <Info size={16} /> },
+          { id: 'referencement', label: 'Référencement', icon: <ClipboardList size={16} /> },
           { id: 'conformite', label: 'Conformité', icon: <ShieldCheck size={16} /> },
           { id: 'overview', label: 'Vue d’ensemble', icon: <LayoutGrid size={16} /> },
           { id: 'design', label: 'Design & Pack', icon: <Palette size={16} /> },
@@ -233,6 +237,11 @@ export default function ProductDetail() {
           <LandedCostCard key={`lc-${p.id}-${p.customs?.hs ?? ''}-${p.customs?.duty ?? ''}-${p.customs?.antidumping ?? ''}`} p={p} />
           <AssortmentCard key={p.id} p={p} />
         </>
+      )}
+      {tab === 'referencement' && (
+        <Suspense fallback={<div className="card pad muted small">Chargement…</div>}>
+          <ProductMatrix key={p.id} p={p} />
+        </Suspense>
       )}
       {tab === 'conformite' && <ComplianceTab key={p.id} p={p} />}
       {tab === 'overview' && (

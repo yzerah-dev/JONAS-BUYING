@@ -231,6 +231,8 @@ export interface Product {
   imported?: ImportTag;
   /** Données à reporter dans l'ERP (TCI) : les documents fournisseur (facture, packing list) font foi. Tag « Mettre à jour ERP » */
   erpUpdate?: ErpUpdate;
+  /** Matrice de référencement (onglet « Référencement ») : valeurs par code de champ (ID01, CS03…), part JONAS et part fournisseur */
+  matrix?: ProductMatrix;
   /** Référence JONAS */
   ref: string;
   /** Code-barres EAN-13 JONAS */
@@ -416,6 +418,14 @@ export interface Proforma {
 
 /** Origine d'une donnée reprise d'un fichier existant (tag « Importé ») */
 /** Écart entre la fiche (d'après facture / packing list) et l'ERP : à corriger dans l'ERP */
+export interface ProductMatrix {
+  values: Record<string, string>;
+  /** Champs « fournisseur → validé JONAS » contrôlés (code douanier, textes FR…) */
+  checked?: Record<string, { at: string; by: string }>;
+  at?: string;
+  by?: string;
+}
+
 export interface ErpUpdate {
   at: ISODate;
   /** Document qui fait foi (facture, packing list, PI) */
