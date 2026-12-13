@@ -1,4 +1,5 @@
 import { ContainerDocLink, ContainerPapers } from '../components/ContainerDoc';
+import ContainerLots from '../components/ContainerLots';
 import LoadingPlanButtons from '../components/LoadingPlanButtons';
 import { Fragment, useMemo, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
@@ -315,7 +316,8 @@ export default function Containers() {
 function ContainerDetail({ c, onClose }: { c: Container; onClose: () => void }) {
   const { state, dispatch } = useStore();
   const auth = useAuth();
-  const [tab, setTab] = useState<'produits' | 'documents' | 'historique'>('produits');
+  const lotCount = state.products.reduce((n, p) => n + (p.lots?.filter((l) => l.containerId === c.id).length ?? 0), 0);
+  const [tab, setTab] = useState<'produits' | 'lots' | 'documents' | 'historique'>('produits');
   const [eta, setEta] = useState(containerEta(c));
   const sup = byId(state.suppliers, c.supplierId);
   const cbm = containerCbm(state, c);
@@ -492,6 +494,7 @@ function ContainerDetail({ c, onClose }: { c: Container; onClose: () => void }) 
             onChange={setTab}
             options={[
               { id: 'produits', label: `Produits (${c.allocations.length})` },
+              { id: 'lots', label: `Lots (${lotCount})` },
               { id: 'documents', label: 'Documents' },
               { id: 'historique', label: 'Suivi' },
             ]}
@@ -535,6 +538,7 @@ function ContainerDetail({ c, onClose }: { c: Container; onClose: () => void }) 
               </tbody>
             </table>
           )}
+          {tab === 'lots' && <ContainerLots c={c} />}
           {tab === 'documents' && (
             <div className="mt">
               {c.documents.length ? (

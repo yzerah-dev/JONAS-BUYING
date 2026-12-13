@@ -1,7 +1,7 @@
 // Matrice de référencement produit JONAS : quels champs s'appliquent à un produit, valeurs déjà connues par la fiche,
 // champs calculés et complétude. Les définitions viennent de « Matrice_referencement_produit_Jonas.xlsx » (data/matrixData.ts).
 import type { Product, Supplier } from '../data/types';
-import { MATRIX_ARBO, MATRIX_BLOCKS, MATRIX_FIELDS } from '../data/matrixData';
+import { MATRIX_ARBO, MATRIX_BLOCKS, MATRIX_FIELDS as ALL_FIELDS } from '../data/matrixData';
 
 /** j = JONAS, f = fournisseur, v = fournisseur puis validé JONAS, a = calculé */
 export type MatrixWho = 'j' | 'f' | 'v' | 'a';
@@ -22,7 +22,42 @@ export interface MatrixField {
 
 export const REGIME_CODES = ['CL10', 'CL11', 'CL12'];
 export const STANDARD = 'Standard / bazar';
-export { MATRIX_BLOCKS, MATRIX_FIELDS };
+/** Champs déjà tenus par la fiche produit (Informations produit) : repris tels quels, jamais ressaisis dans la matrice */
+export const SHEET_CODES = new Set(['ID01', 'ID02', 'ID05', 'ID06', 'ID07', 'ID08', 'CL01', 'CL02', 'CL03', 'CL04', 'CL05', 'CL06']);
+/**
+ * Champs de la matrice retirés : ID09 (Acheteur) à la demande de JONAS, et tout ce que l'application tient déjà ailleurs
+ * (pas de double saisie) : fiche produit, grille tarifaire, commandes / conteneurs, emballage PPWR, display, photos, conformité (FDS, DoC, RDUE).
+ */
+export const APP_CODES = new Set([
+  // Identification et classement : fiche produit
+  ...['ID01', 'ID02', 'ID03', 'ID04', 'ID05', 'ID06', 'ID07', 'ID08'],
+  ...['CL01', 'CL02', 'CL03', 'CL04', 'CL05', 'CL06'],
+  // Achat & prix : prix fournisseur, port, prix de revient, grille tarifaire (prix de vente, PVC, TVA), date de besoin, ETA des conteneurs
+  ...['CO01', 'CO02', 'CO04', 'CO08', 'CO09', 'CO10', 'CO11', 'CO12', 'CO13'],
+  // Produit : description EN, matière, couleur, poids, code douanier
+  ...['PR01', 'PR02', 'PR03', 'PR11', 'PR20'],
+  // Emballage : type, fichiers et validation du pack (onglet Pack) ; matériaux d'emballage (module PPWR)
+  ...['PK01', 'PK13', 'PK14'],
+  ...['EM01', 'EM02', 'EM03', 'EM04', 'EM05', 'EM06', 'EM07', 'EM08', 'EM09', 'EM10'],
+  // Carton : colisage, dimensions, CBM, poids
+  ...['CT01', 'CT03', 'CT04', 'CT05', 'CT06', 'CT07'],
+  // Display : module display du produit
+  ...['DP01', 'DP02', 'DP03', 'DP04', 'DP05', 'DP06', 'DP07', 'DP08', 'DP09', 'DP10', 'DP11', 'DP12'],
+  // Conformité : DoC, RDUE, documents ; FDS (classification, pictogrammes, mentions H / P) ; RDUE bois
+  ...['GE10', 'GE13', 'GE14'],
+  ...['CP01', 'CP02', 'CP03', 'CP04', 'CP05', 'CP06'],
+  ...['BO02', 'BO03', 'BO04'],
+  // Photos & médias : galerie et visuels ; description FR
+  ...['ME01', 'ME02', 'ME03', 'ME04', 'ME05', 'ME06', 'ME07'],
+  'TT04',
+]);
+export const REMOVED_CODES = new Set(['ID09', ...APP_CODES]);
+export const MATRIX_FIELDS = ALL_FIELDS.filter((f) => !REMOVED_CODES.has(f.code));
+/** Personne responsable UE : KOMPASS par défaut, d'autres peuvent être ajoutées */
+export const RESP_UE_DEFAULT = 'KOMPASS';
+/** Valeurs mises d'office tant que personne ne les a changées */
+const DEFAULTS: Record<string, string> = { GE02: RESP_UE_DEFAULT };
+export { MATRIX_BLOCKS };
 
 export const isYes = (v?: string) => !!v && /^OUI/i.test(v.trim());
 
@@ -92,6 +127,12 @@ export function factValues(p: Product, supplier?: Supplier, brandName?: string):
     ID05: p.name,
     ID06: brandName,
     ID08: p.ean,
+    ID07: p.gamme,
+    CL01: p.sousSousFamille,
+    CL02: p.rayon,
+    CL03: p.famille,
+    CL04: p.sousFamille,
+    CL05: p.saison,
     CL06: p.collection,
     CO01: p.paSupplier?.price,
     CO02: p.paSupplier?.currency,
@@ -153,7 +194,8 @@ export function matrixView(p: Product, supplier?: Supplier, brandName?: string, 
   const saved = { ...p.matrix?.values, ...draft };
   for (const k of Object.keys(saved)) if (!isFilled(saved[k])) delete saved[k];
   const facts = factValues(p, supplier, brandName);
-  const base: Record<string, string> = { ...facts, ...saved };
+  for (const k of SHEET_CODES) delete saved[k];
+  const base: Record<string, string> = { ...DEFAULTS, ...saved, ...facts };
   const auto = autoValues(base);
   const values = { ...base, ...auto };
   const source: MatrixView['source'] = {};

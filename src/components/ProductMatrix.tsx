@@ -6,7 +6,7 @@ import { ArrowLeft, ArrowRight, CheckCircle2, ClipboardList, Lock, Save, Sparkle
 import type { Product } from '../data/types';
 import { brandOf, canEditProduct, currentUser, useStore } from '../data/store';
 import { isSupplier } from '../data/permissions';
-import { ARBO, REGIME_CODES, arboLabel, blockTitle, isFilled, matrixView, type MatrixField } from '../lib/matrix';
+import { ARBO, REGIME_CODES, RESP_UE_DEFAULT, SHEET_CODES, arboLabel, blockTitle, isFilled, matrixView, type MatrixField } from '../lib/matrix';
 import { MATRIX_LISTS } from '../data/matrixData';
 import { toast } from './ui-shared';
 import { useT } from '../i18n';
@@ -57,13 +57,23 @@ export default function ProductMatrix({ p, mode = 'jonas' }: { p: Product; mode?
   const [view, setView] = useState<'simple' | 'complete'>('simple');
   const [cur, setCur] = useState<number>();
   const [editRegimes, setEditRegimes] = useState(false);
+  /** Champs à liste où l'on ajoute une nouvelle valeur (« + Ajouter ») */
+  const [adding, setAdding] = useState<Record<string, boolean>>({});
+  // Personne responsable UE : KOMPASS + celles déjà saisies sur les autres produits
+  const respUe = useMemo(
+    () =>
+      [...new Set([RESP_UE_DEFAULT, ...state.products.map((x) => x.matrix?.values.GE02?.trim() ?? '').filter(Boolean)])].sort((a, b) =>
+        a === RESP_UE_DEFAULT ? -1 : b === RESP_UE_DEFAULT ? 1 : a.localeCompare(b),
+      ),
+    [state.products],
+  );
   const saved = useMemo(() => matrixView(p, supplier, brand), [p, supplier, brand]);
   const mv = useMemo(() => matrixView(p, supplier, brand, draft), [p, supplier, brand, draft]);
   const fr = mode === 'jonas' || lang === 'fr';
   const L = (f: MatrixField) => (fr ? f.fr : f.en);
   const canJonas = mode === 'jonas' && canEditProduct(u) && !isSupplier(u);
   const canSupplier = mode === 'supplier' && isSupplier(u) && u.supplierId === p.supplierId;
-  const editable = (f: MatrixField) => f.who !== 'a' && (canJonas || (canSupplier && f.who !== 'j'));
+  const editable = (f: MatrixField) => f.who !== 'a' && !SHEET_CODES.has(f.code) && (canJonas || (canSupplier && f.who !== 'j'));
   /** À remplir par moi (d'après les valeurs enregistrées : un champ ne disparaît pas pendant la saisie) */
   // JONAS : sa part (colonnes bleues) + les valeurs fournisseur à valider ; fournisseur : sa part (orange / jaune)
   const mine = (f: MatrixField) => (mode === 'jonas' ? f.who === 'j' && !REGIME_CODES.includes(f.code) : f.who === 'f' || f.who === 'v');
@@ -107,7 +117,7 @@ export default function ProductMatrix({ p, mode = 'jonas' }: { p: Product; mode?
     if (!editable(f))
       return (
         <div className="mx-ro" id={id} aria-label={aria}>
-          {isFilled(v) ? v : <span className="muted">{t('mx.toFillBy', { who: otherName(f) })}</span>}
+          {isFilled(v) ? v : <span className="muted">{SHEET_CODES.has(f.code) ? t('mx.inSheet') : t('mx.toFillBy', { who: otherName(f) })}</span>}
         </div>
       );
     if (f.list === 'OUINON' || f.list === 'USBC')
@@ -120,6 +130,34 @@ export default function ProductMatrix({ p, mode = 'jonas' }: { p: Product; mode?
           ))}
         </div>
       );
+    if (f.code === 'GE02') {
+      if (adding[f.code])
+        return (
+          <span className="mx-unit">
+            <input id={id} aria-label={aria} className="mx-input" autoFocus value={v === RESP_UE_DEFAULT ? '' : v} placeholder={t('mx.newRespUe')} onChange={(e) => set(f.code, e.target.value)} />
+            <button type="button" className="btn ghost sm" onClick={() => (setAdding((a) => ({ ...a, [f.code]: false })), set(f.code, RESP_UE_DEFAULT))}>
+              {t('mx.cancelAdd')}
+            </button>
+          </span>
+        );
+      return (
+        <select
+          id={id}
+          aria-label={aria}
+          className="mx-input"
+          value={v}
+          onChange={(e) => (e.target.value === '+' ? (setAdding((a) => ({ ...a, [f.code]: true })), set(f.code, '')) : set(f.code, e.target.value))}
+        >
+          {!respUe.includes(v) && v && <option value={v}>{v}</option>}
+          {respUe.map((o) => (
+            <option key={o} value={o}>
+              {o}
+            </option>
+          ))}
+          <option value="+">{t('mx.addRespUe')}</option>
+        </select>
+      );
+    }
     if (f.list === 'ARBO')
       return (
         <>
@@ -205,7 +243,9 @@ export default function ProductMatrix({ p, mode = 'jonas' }: { p: Product; mode?
           </button>
         </div>
       </div>
-      <p className="small muted mx-intro">{view === 'simple' ? t('mx.introSimple') : t('mx.introComplete')}</p>
+      <p className="small muted mx-intro">
+        {view === 'simple' ? t('mx.introSimple') : t('mx.introComplete')} {t('mx.elsewhere')}
+      </p>
 
       <div className="mx-sum">
         <div className="mx-pct" aria-label={t('mx.completion')}>

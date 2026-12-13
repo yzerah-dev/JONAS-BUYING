@@ -499,6 +499,11 @@ input.input {
   font-weight: 600;
   box-shadow: var(--shadow);
 }
+.tabs button svg {
+  width: 20px;
+  height: 20px;
+  flex-shrink: 0;
+}
 .tabs button.active {
   background: var(--green);
   color: #fff;
