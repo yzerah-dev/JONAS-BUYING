@@ -5,6 +5,7 @@ import type { PriceGridData, PriceParams } from '../lib/priceGrid';
 import type { PpwrCompany, PpwrData, PpwrDoc } from '../lib/ppwr';
 import { REQUEST_ITEMS, applyAnswer, reqItem, type Area, type ComplianceData } from '../lib/compliance';
 import type {
+  ProductLot,
   AiResearch,
   StoredFile,
   Brand,
@@ -357,6 +358,8 @@ export type Action =
   | { type: 'clearErpUpdate'; productId: string }
   | { type: 'setMatrix'; productId: string; values: Record<string, string> }
   | { type: 'checkMatrix'; productId: string; code: string; ok: boolean }
+  | { type: 'addLot'; productId: string; lot: Omit<ProductLot, 'id' | 'at' | 'by'> }
+  | { type: 'removeLot'; productId: string; lotId: string }
   | { type: 'reassignPack'; productId: string; designer?: string; weekOf?: ISODate; /** date de rendu exacte */ deadline?: ISODate }
   | { type: 'startPack'; productId: string }
   | { type: 'planPack'; productId: string; date: ISODate | null }
@@ -722,6 +725,15 @@ export function isAllowed(s: State, a: Action): boolean {
       if (!p || !codes.length || !codes.every((c) => MATRIX_CODE_RX.test(c) && !MATRIX_AUTO_CODES.has(c))) return false;
       if (isSupplier(u)) return p.supplierId === u.supplierId && codes.every((c) => !MATRIX_JONAS_CODES.has(c));
       return canEditProduct(u);
+    }
+    case 'addLot':
+    case 'removeLot': {
+      // Lots : JONAS ou le fournisseur du produit
+      const p = s.products.find((x) => x.id === a.productId);
+      if (!p || !(isSupplier(u) ? p.supplierId === u.supplierId : canEditProduct(u))) return false;
+      if (a.type === 'removeLot') return !!p.lots?.some((l) => l.id === a.lotId);
+      const lot = a.lot.lot.trim();
+      return !!lot && !p.lots?.some((l) => l.lot.toLowerCase() === lot.toLowerCase()) && (a.lot.qty === undefined || a.lot.qty > 0);
     }
     case 'checkMatrix': {
       const p = s.products.find((x) => x.id === a.productId);
@@ -3327,6 +3339,13 @@ function applyAction(s: State, a: Action): State {
         }
         return { ...p, matrix: { values, checked, at: nowStamp(), by: me } };
       });
+    case 'addLot':
+      return mapP(s, a.productId, (p) => ({
+        ...p,
+        lots: [...(p.lots ?? []), { ...a.lot, lot: a.lot.lot.trim(), id: `LOT-${Date.now().toString(36)}-${(p.lots?.length ?? 0) + 1}`, at: nowStamp(), by: me }],
+      }));
+    case 'removeLot':
+      return mapP(s, a.productId, (p) => ({ ...p, lots: (p.lots ?? []).filter((l) => l.id !== a.lotId) }));
     case 'checkMatrix':
       return mapP(s, a.productId, (p) => {
         const checked = { ...p.matrix?.checked };
@@ -3709,6 +3728,10 @@ function describe(s: State, a: Action): { target?: string; text: string } | null
       const n = Object.keys(a.values).length;
       return { target: ref(a.productId), text: `Référencement : ${n} champ${n > 1 ? 's' : ''} mis à jour (${Object.keys(a.values).slice(0, 8).join(', ')}${n > 8 ? '…' : ''})` };
     }
+    case 'addLot':
+      return { target: ref(a.productId), text: `Lot ${a.lot.lot.trim()} enregistré${a.lot.qty ? ` · ${a.lot.qty} pcs` : ''}${a.lot.containerId ? ` · ${a.lot.containerId}` : ''}` };
+    case 'removeLot':
+      return { target: ref(a.productId), text: `Lot ${s.products.find((p) => p.id === a.productId)?.lots?.find((l) => l.id === a.lotId)?.lot ?? a.lotId} retiré` };
     case 'checkMatrix':
       return { target: ref(a.productId), text: `Référencement : ${a.code} ${a.ok ? 'validé par JONAS' : 'à revoir'}` };
     case 'setPackExisting':

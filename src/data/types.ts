@@ -233,6 +233,8 @@ export interface Product {
   erpUpdate?: ErpUpdate;
   /** Matrice de référencement (onglet « Référencement ») : valeurs par code de champ (ID01, CS03…), part JONAS et part fournisseur */
   matrix?: ProductMatrix;
+  /** Suivi des lots de fabrication (n° de lot, dates, quantité, commande et conteneur) */
+  lots?: ProductLot[];
   /** Référence JONAS */
   ref: string;
   /** Code-barres EAN-13 JONAS */
@@ -418,6 +420,21 @@ export interface Proforma {
 
 /** Origine d'une donnée reprise d'un fichier existant (tag « Importé ») */
 /** Écart entre la fiche (d'après facture / packing list) et l'ERP : à corriger dans l'ERP */
+export interface ProductLot {
+  id: string;
+  lot: string;
+  /** Date de fabrication */
+  madeOn?: string;
+  /** DLU / DLC / date limite d'utilisation */
+  useBy?: string;
+  qty?: number;
+  proformaId?: string;
+  containerId?: string;
+  note?: string;
+  at: string;
+  by: string;
+}
+
 export interface ProductMatrix {
   values: Record<string, string>;
   /** Champs « fournisseur → validé JONAS » contrôlés (code douanier, textes FR…) */
