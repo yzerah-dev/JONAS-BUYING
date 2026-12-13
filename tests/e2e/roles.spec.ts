@@ -58,12 +58,13 @@ test.describe('Rôles et visibilité des modules', () => {
       await expect(validateButton()).toHaveCount(0);
     }
 
-    for (const who of ['Direction', 'Moinard']) {
-      await openPack(who);
-      await expect(validateButton(), `${who} doit pouvoir valider son étape`).toHaveCount(1);
-      await validateButton().click();
-      await expect(validateButton()).toHaveCount(0);
-    }
+    // Moinard désactivé pour le moment : la validation Direction envoie le pack directement au fournisseur
+    await openPack('Direction');
+    await expect(validateButton(), 'Direction doit pouvoir valider son étape').toHaveCount(1);
+    await validateButton().click();
+    await expect(validateButton()).toHaveCount(0);
+    await openPack('Moinard');
+    await expect(validateButton()).toHaveCount(0);
 
     await openPack('Logistique');
     await expect(validateButton()).toHaveCount(0);
@@ -71,8 +72,8 @@ test.describe('Rôles et visibilité des modules', () => {
     const valid = page.getByRole('region', { name: 'Validation du pack' });
     await expect(valid).toContainText('2 / 3 validé(s)');
     await expect(valid.locator('.pk-vlist li.done')).toHaveCount(2);
+    await expect(valid.locator('.pk-vlist li.done').nth(1)).toContainText('Désactivée');
     await expect(valid.locator('.pk-vlist li.pending')).toContainText('Fournisseur');
-    await expect(valid.locator('.pk-vh')).toHaveCount(2);
   });
 
   test('le pilote accède aux paramètres', async ({ page }) => {
@@ -83,16 +84,16 @@ test.describe('Rôles et visibilité des modules', () => {
   });
 });
 
-test('fournisseur : le pack validé par Moinard arrive tout seul dans le portail', async ({ page }) => {
+test('fournisseur : le pack validé par la Direction arrive tout seul dans le portail (Moinard désactivé)', async ({ page }) => {
   await resetApp(page);
-  // Circuit interne complet sur CP-C042
-  for (const who of ['Direction', 'Moinard']) {
+  // Circuit interne sur CP-C042 : Direction seule
+  for (const who of ['Direction']) {
     await loginAs(page, who);
     await go(page, 'produits/CP-C042');
     await page.getByRole('button', { name: 'Design & Pack' }).click();
     await page.getByRole('region', { name: 'Prochaine action' }).getByRole('button', { name: 'Valider le pack' }).click();
   }
-  // Validé par Moinard : le pack part tout seul chez le fournisseur (plus de « Forwarder » à faire)
+  // Validé par la Direction : le pack part tout seul chez le fournisseur
   // Le fournisseur Tide valide le pack
   await loginAs(page, 'Mr. Chen');
   await expect(page).toHaveURL(/#\/portail$/);

@@ -5,7 +5,7 @@ import { expect, go, loginAs, resetApp, STORAGE_KEY, test, toast } from './fixtu
 
 const state = (page: Page) => page.evaluate((k) => JSON.parse(localStorage.getItem(k) ?? '{}'), STORAGE_KEY) as Promise<State>;
 
-test('display : ajout, die cut, display fini, circuit Direction → Moinard → fournisseur ; produit terminé quand les deux sont validés', async ({ page }) => {
+test('display : ajout, die cut, display fini, circuit Direction → fournisseur (Moinard désactivé) ; produit terminé quand les deux sont validés', async ({ page }) => {
   await resetApp(page);
   // Produit dont le pack est déjà validé par tout le circuit
   const s0 = await state(page);
@@ -66,13 +66,10 @@ test('display : ajout, die cut, display fini, circuit Direction → Moinard → 
   await pane.getByRole('button', { name: /Valider le display \(Direction\)/ }).click();
   pp = (await state(page)).products.find((x) => x.id === p.id)!;
   expect(pp.display?.validations.direction.state).toBe('done');
-  expect(pp.display?.validations.moinard.state).toBe('pending');
-
-  // Moinard valide → le display part chez le fournisseur, qui le valide dans son portail
-  await loginAs(page, 'Moinard');
-  await go(page, `produits/${p.id}`);
-  await page.locator('.tabs').getByRole('button', { name: 'Design & Pack' }).click();
-  await pane.getByRole('button', { name: /Valider le display \(Moinard\)/ }).click();
+  // Moinard désactivé pour le moment : validé par la Direction, le display part directement chez le fournisseur
+  expect(pp.display?.validations.moinard).toMatchObject({ state: 'done', via: 'off' });
+  expect(pp.display?.validations.fournisseur.state).toBe('pending');
+  expect(pp.display?.sentToSupplier).toBe(true);
   await loginAs(page, s0.users.find((u) => u.role === 'fournisseur' && u.supplierId === p.supplierId)!.name);
   await go(page, 'portail/packs');
   const card = page.locator('.sr-card', { hasText: p.ref });

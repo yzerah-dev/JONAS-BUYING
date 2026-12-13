@@ -60,7 +60,7 @@ import type {
 import { MATRIX_AUTO_CODES, MATRIX_CHECK_CODES, MATRIX_CODE_RX, MATRIX_JONAS_CODES } from './matrixCodes';
 import { ROLE_DEFS, can, canSee, canValidateStep, isForwarder, isSupplier, type Module, type Perm } from './permissions';
 import { addCur, type CurSum } from '../lib/curr';
-import { CONTAINER_CAPACITY, DEV_STAGES, REAPPRO_TYPES, VALIDATION_LABELS, VALIDATION_STEPS } from './types';
+import { CONTAINER_CAPACITY, DEV_STAGES, REAPPRO_TYPES, VALIDATION_LABELS, VALIDATION_STEPS, MOINARD_OFF } from './types';
 import { TODAY, addDays, diffDays, parse, weekStart } from '../lib/format';
 import { validLogin } from '../lib/portalAccess';
 
@@ -2466,10 +2466,17 @@ function applyAction(s: State, a: Action): State {
         const v = { ...tr.validations };
         const idx = VALIDATION_STEPS.findIndex((st) => v[st].state !== 'done');
         if (idx < 0) return p;
-        v[VALIDATION_STEPS[idx]] = { state: 'done', date: TODAY };
+        v[VALIDATION_STEPS[idx]] = VALIDATION_STEPS[idx] === 'moinard' && MOINARD_OFF ? { state: 'done', date: TODAY, via: 'off', by: me } : { state: 'done', date: TODAY };
         if (idx + 1 < VALIDATION_STEPS.length) v[VALIDATION_STEPS[idx + 1]] = { state: 'pending' };
+        // Moinard désactivé : validé par la Direction, le pack saute l'étape Moinard
+        let last = idx;
+        if (MOINARD_OFF && VALIDATION_STEPS[idx + 1] === 'moinard') {
+          v.moinard = { state: 'done', date: TODAY, via: 'off', by: me };
+          v.fournisseur = { state: 'pending' };
+          last = idx + 1;
+        }
         // Validé par Moinard (avant-dernière étape) : le pack (ou le display) part tout seul chez le fournisseur
-        const toSupplier = VALIDATION_STEPS[idx + 1] === 'fournisseur' || idx === VALIDATION_STEPS.length - 1;
+        const toSupplier = VALIDATION_STEPS[last + 1] === 'fournisseur' || last === VALIDATION_STEPS.length - 1;
         return putTrack(p, a.target, { validations: v, sentToSupplier: toSupplier ? true : tr.sentToSupplier });
       });
     case 'validateLegal':
@@ -3576,7 +3583,9 @@ function describe(s: State, a: Action): { target?: string; text: string } | null
       const p = s.products.find((x) => x.id === a.productId);
       const st = p && VALIDATION_STEPS.find((v) => p.pack.validations[v].state !== 'done');
       const st2 = p && a.target === 'display' && p.display ? VALIDATION_STEPS.find((v) => p.display!.validations[v].state !== 'done') : st;
-      return { target: ref(a.productId), text: `${a.target === 'display' ? 'Display' : 'Pack'} validé${st2 ? ` (étape ${VALIDATION_LABELS[st2]})` : ''}` };
+      const skip =
+        MOINARD_OFF && st2 === 'direction' ? ' — Moinard désactivé, envoyé directement au fournisseur' : MOINARD_OFF && st2 === 'moinard' ? ' — Moinard désactivé, envoyé au fournisseur' : '';
+      return { target: ref(a.productId), text: `${a.target === 'display' ? 'Display' : 'Pack'} validé${st2 ? ` (étape ${VALIDATION_LABELS[st2]})` : ''}${skip}` };
     }
     case 'validateLegal':
       return { target: ref(a.productId), text: a.via === 'ia' ? 'Partie légale validée par le contrôle IA du pack (à la place de Moinard)' : 'Validation légale forcée (sans Moinard)' };

@@ -1,6 +1,6 @@
 // Rôles, modules visibles et droits d'action.
 // Matrice unique : utilisée par l'interface (affichage) ET par le store (contrôle des actions).
-import type { Role, User, ValidationStep } from './types';
+import { MOINARD_OFF, type Role, type User, type ValidationStep } from './types';
 
 export type Module = 'home' | 'proformas' | 'produits' | 'developpement' | 'design' | 'conteneurs' | 'fournisseurs' | 'finance' | 'parametres' | 'journal' | 'booking';
 
@@ -115,6 +115,8 @@ export function canValidateStep(u: User, step: ValidationStep): boolean {
   if (!u.active) return false;
   if (u.role === 'pilote') return true; // arbitrage
   if (step === 'fournisseur') return u.role === 'fournisseur';
+  // Moinard désactivé : la Direction peut faire passer un pack resté chez Moinard
+  if (step === 'moinard' && MOINARD_OFF && u.validationStep === 'direction') return true;
   return u.validationStep === step;
 }
 

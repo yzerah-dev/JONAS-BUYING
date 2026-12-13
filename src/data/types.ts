@@ -91,6 +91,8 @@ export interface BrandAsset {
 /** Circuit de validation du pack : un pack uploadé part directement chez la Direction, puis Moinard, puis le fournisseur */
 export type ValidationStep = 'direction' | 'moinard' | 'fournisseur';
 export const VALIDATION_STEPS: ValidationStep[] = ['direction', 'moinard', 'fournisseur'];
+/** Validation Moinard désactivée pour le moment : quand la Direction (Rudy, Yoni) valide, le pack part directement au fournisseur */
+export const MOINARD_OFF = true;
 export const VALIDATION_LABELS: Record<ValidationStep, string> = {
   direction: 'Direction',
   moinard: 'Moinard',
@@ -100,8 +102,8 @@ export const VALIDATION_LABELS: Record<ValidationStep, string> = {
 export interface Validation {
   state: 'done' | 'pending' | 'todo';
   date?: ISODate;
-  /** Partie légale validée sans Moinard : par le contrôle IA du pack, ou forcée par une personne habilitée */
-  via?: 'ia' | 'force';
+  /** Partie légale validée sans Moinard : par le contrôle IA du pack, forcée par une personne habilitée, ou étape désactivée (off) */
+  via?: 'ia' | 'force' | 'off';
   by?: string;
 }
 

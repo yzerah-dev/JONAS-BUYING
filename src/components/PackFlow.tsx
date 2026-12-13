@@ -105,7 +105,7 @@ function Validations({ p }: { p: Product }) {
               <b>{VALIDATION_LABELS[s]}</b>
               <span className="pk-vstate">
                 {st === 'done'
-                  ? `${v[s].via === 'ia' ? 'Validé par le contrôle IA' : v[s].via === 'force' ? `Validation forcée${v[s].by ? ` par ${v[s].by}` : ''}` : 'Validé'}${v[s].date ? ` le ${fdate(v[s].date)}` : ''}`
+                  ? `${v[s].via === 'ia' ? 'Validé par le contrôle IA' : v[s].via === 'force' ? `Validation forcée${v[s].by ? ` par ${v[s].by}` : ''}` : v[s].via === 'off' ? 'Désactivée pour le moment (Direction → fournisseur)' : 'Validé'}${v[s].date ? ` le ${fdate(v[s].date)}` : ''}`
                   : st === 'pending'
                     ? waiting
                       ? 'Attend la nouvelle version du designer'
