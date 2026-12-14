@@ -4462,6 +4462,27 @@ export function proformaTotals(s: State, pf: Proforma) {
   };
 }
 
+/**
+ * Avancement des packs d'une proforma, par produit : die cut reçu, pack fait (au moins une version déposée), pack validé.
+ * Un pack existant (produit déjà développé) ou déjà validé compte comme fait à chaque étape.
+ */
+export function packProgress(s: State, pf: Proforma) {
+  let dieCut = 0;
+  let made = 0;
+  let valid = 0;
+  for (const l of pf.lines) {
+    const p = byId(s.products, l.productId);
+    const done = packDone(p) || !!p.pack.existing;
+    const files = p.pack.files ?? [];
+    // Un pack déjà fait a forcément eu son die cut
+    const isMade = done || p.pack.artworkVersions > 0 || files.some((f) => f.kind === 'pack');
+    if (isMade || p.pack.dieCut === 'received' || files.some((f) => f.kind === 'diecut')) dieCut++;
+    if (isMade) made++;
+    if (done) valid++;
+  }
+  return { dieCut, made, valid, total: pf.lines.length };
+}
+
 /** Quantité maximale d'une ligne dans ce conteneur : quantité de la proforma moins ce qui est déjà dans les autres conteneurs */
 export function maxAllocQty(s: State, containerId: string, proformaId: string, productId: string) {
   const line = s.proformas.find((p) => p.id === proformaId)?.lines.find((l) => l.productId === productId);

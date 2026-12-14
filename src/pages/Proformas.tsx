@@ -12,6 +12,7 @@ import {
   shipmentLabel,
   pendingRevision,
   pendingVersion,
+  packProgress,
   proformaTotals,
   useAuth,
   useStore,
@@ -510,6 +511,29 @@ function AmountCell({ p, deposit, amountCur, currency }: { p: Proforma; deposit:
   );
 }
 
+/** Les 3 étapes des packs de la commande : die cut reçus, packs faits, packs validés (combien sur combien) */
+function PackSteps({ p, state, compact }: { p: Proforma; state: State; compact?: boolean }) {
+  const g = packProgress(state, p);
+  const steps: [string, string, number][] = [
+    ['Die cut', 'DC', g.dieCut],
+    ['Pack fait', 'Fait', g.made],
+    ['Validé', 'Val.', g.valid],
+  ];
+  return (
+    <span className={`pf-steps ${compact ? 'compact' : ''}`} aria-label="Avancement des packs">
+      {steps.map(([label, short, n]) => (
+        <span key={label} className={n === g.total ? 'ok' : n ? 'part' : 'none'} title={`${label} : ${n} sur ${g.total}`}>
+          <small>{compact ? short : label}</small>
+          <b>
+            {n === g.total ? <Check size={14} strokeWidth={3} /> : null}
+            {n}/{g.total}
+          </b>
+        </span>
+      ))}
+    </span>
+  );
+}
+
 function PackCell({ ok, total, done }: { ok: number; total: number; done: boolean }) {
   return done ? (
     <span className="pf-ok">OK</span>
@@ -598,15 +622,13 @@ function PfCard({ p, state, showMoney, onSign, onOpen, move }: RowProps) {
         <EtdEta p={p} state={state} />
         <div className="pfg-row">
           <StatusDot status={p.status} />
-          <span className={packsDone ? 'pfx-ok' : 'pfx-packs'} title="Packs validés">
-            {packsDone ? (
-              <>
-                <Check size={18} strokeWidth={3} /> OK
-              </>
-            ) : (
-              `${t.packsOk}/${t.packsTotal}`
-            )}
-          </span>
+          {packsDone ? (
+            <span className="pfx-ok" title="Packs validés">
+              <Check size={18} strokeWidth={3} /> OK
+            </span>
+          ) : (
+            <PackSteps p={p} state={state} compact />
+          )}
         </div>
         <div className="pfg-row">
           {showMoney ? (
@@ -678,9 +700,7 @@ function Row({ p, state, showMoney, onSign, onOpen, move }: RowProps) {
             <Check size={22} strokeWidth={3} /> OK
           </span>
         ) : (
-          <span className="pfx-packs">
-            {t.packsOk}/{t.packsTotal}
-          </span>
+          <PackSteps p={p} state={state} />
         )}
       </td>
       <td>
@@ -741,9 +761,7 @@ function Card({ p, state, showMoney, onSign, onOpen, move }: RowProps) {
           <b>{p.id}</b>
           <small>{title}</small>
         </span>
-        <span className="pf-line-pack">
-          <PackCell ok={t.packsOk} total={t.packsTotal} done={packsDone} />
-        </span>
+        <span className="pf-line-pack">{packsDone ? <PackCell ok={t.packsOk} total={t.packsTotal} done /> : <PackSteps p={p} state={state} compact />}</span>
         <span className="pf-line-week" title={`ETD ${fdate(pfDates(state, p).etd)} · ETA ${fdate(pfDates(state, p).eta)}`}>
           {weekLabel(pfDates(state, p).etd)}
         </span>
@@ -777,7 +795,7 @@ function Card({ p, state, showMoney, onSign, onOpen, move }: RowProps) {
             </div>
             <div>
               <small>Pack</small>
-              <PackCell ok={t.packsOk} total={t.packsTotal} done={packsDone} />
+              {packsDone ? <PackCell ok={t.packsOk} total={t.packsTotal} done /> : <PackSteps p={p} state={state} />}
             </div>
           </div>
           <div className="pf-card-bottom">
