@@ -30,7 +30,7 @@ export const SHEET_CODES = new Set(['ID01', 'ID02', 'ID05', 'ID06', 'ID07', 'ID0
  */
 export const APP_CODES = new Set([
   // Identification et classement : fiche produit
-  ...['ID01', 'ID02', 'ID03', 'ID04', 'ID05', 'ID06', 'ID07', 'ID08'],
+  ...['ID01', 'ID02', 'ID03', 'ID04', 'ID05', 'ID06', 'ID07', 'ID08', 'ID10'],
   ...['CL01', 'CL02', 'CL03', 'CL04', 'CL05', 'CL06'],
   // Achat & prix : prix fournisseur, port, prix de revient, grille tarifaire (prix de vente, PVC, TVA), date de besoin, ETA des conteneurs
   ...['CO01', 'CO02', 'CO04', 'CO08', 'CO09', 'CO10', 'CO11', 'CO12', 'CO13'],

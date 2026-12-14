@@ -27,13 +27,14 @@ test('référencement : régimes → seuls les blocs concernés ; JONAS remplit 
   await expect(toast(page)).toContainText('Référencement');
   await expect(mx.getByLabel('ID03 Réf. fournisseur')).toHaveCount(0);
 
-  // Vue complète : le bloc Textile est là, pas Cosmétique ni Jouets ; pas de blocs tenus ailleurs dans l'app (Display, Photos ; Identification réduite à la date de création)
+  // Vue complète : le bloc Textile est là, pas Cosmétique ni Jouets ; pas de blocs tenus ailleurs dans l'app (Identification, Display, Photos)
   await mx.getByRole('button', { name: 'Vue complète' }).click();
   await expect(steps).toContainText('Textile / chaussure / maroquinerie');
   await expect(steps).not.toContainText('Cosmétique');
   await expect(steps).not.toContainText('Jouets');
   await expect(steps).not.toContainText('Display');
   await expect(steps).not.toContainText('Photos');
+  await expect(steps).not.toContainText('Identification');
   // Personne responsable UE : liste déroulante, KOMPASS déjà mis (donc rien à faire en vue simple), « + Ajouter » pour une autre
   await steps.getByRole('button', { name: /Conformité générale/ }).click();
   const resp = mx.getByLabel('GE02 Personne responsable UE');
