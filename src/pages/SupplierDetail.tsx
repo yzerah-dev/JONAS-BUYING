@@ -44,6 +44,7 @@ import { EditSupplierButton } from '../components/NewSupplier';
 import { mailRecipients } from '../lib/mail/outbox';
 import PortalAccess from '../components/PortalAccess';
 import SupplierContacts from '../components/SupplierContacts';
+import SupplierProfileCard from '../components/SupplierProfileCard';
 import { SupplierLogoEdit } from '../components/SupplierLogoEdit';
 import { CONTAINER_STATUSES, type Currency, type SupplierTerms } from '../data/types';
 import { ContainerStatusPill, Kpi, Pill, ProductThumb, ProformaStatusPill, Ring, Seg, SupplierLogo, Tabs } from '../components/ui';
@@ -135,6 +136,7 @@ export default function SupplierDetail() {
       </div>
 
       <TermsCard supplierId={sup.id} />
+      <SupplierProfileCard key={`sp-${sup.id}`} supplier={sup} />
 
       <Tabs<Tab>
         value={tab}

@@ -5,6 +5,7 @@ import type { PriceGridData, PriceParams } from '../lib/priceGrid';
 import type { PpwrCompany, PpwrData, PpwrDoc } from '../lib/ppwr';
 import { REQUEST_ITEMS, applyAnswer, reqItem, type Area, type ComplianceData } from '../lib/compliance';
 import type {
+  SupplierAudit,
   ProductLot,
   AiResearch,
   StoredFile,
@@ -57,7 +58,8 @@ import type {
   User,
   ValidationStep,
 } from './types';
-import { MATRIX_AUTO_CODES, MATRIX_CHECK_CODES, MATRIX_CODE_RX, MATRIX_JONAS_CODES } from './matrixCodes';
+import { MATRIX_CHECK_CODES, MATRIX_CODE_RX } from './matrixCodes';
+import { LINKED_CARTON, isAutoCode, isJonasCode } from './matrixRules';
 import { ROLE_DEFS, can, canSee, canValidateStep, isForwarder, isSupplier, type Module, type Perm } from './permissions';
 import { addCur, type CurSum } from '../lib/curr';
 import { CONTAINER_CAPACITY, DEV_STAGES, REAPPRO_TYPES, VALIDATION_LABELS, VALIDATION_STEPS, MOINARD_OFF } from './types';
@@ -210,6 +212,8 @@ export type Action =
   | { type: 'logSupplierMail'; supplierId: string; proformaId?: string; subject: string; to: string[]; ok: boolean; demo?: boolean }
   | { type: 'addSupplier'; supplier: Supplier }
   | { type: 'updateSupplier'; supplier: Supplier }
+  /** Conditions et usine du fournisseur (incoterm, port, audits) : JONAS ou le fournisseur lui-même */
+  | { type: 'setSupplierProfile'; supplierId: string; incoterm?: string; port?: string; audit?: SupplierAudit }
   | { type: 'cancelOrder'; id: string }
   | { type: 'cancelProforma'; id: string; reason: string }
   | { type: 'restoreProforma'; id: string }
@@ -356,7 +360,7 @@ export type Action =
   | { type: 'setPackExisting'; productId: string; on: boolean }
   /** ERP mis à jour : retire le tag « Mettre à jour ERP » */
   | { type: 'clearErpUpdate'; productId: string }
-  | { type: 'setMatrix'; productId: string; values: Record<string, string> }
+  | { type: 'setMatrix'; productId: string; values: Record<string, string>; /** Valeurs proposées (IA, règles) : à vérifier par JONAS */ proposed?: boolean }
   | { type: 'checkMatrix'; productId: string; code: string; ok: boolean }
   | { type: 'addLot'; productId: string; lot: Omit<ProductLot, 'id' | 'at' | 'by'> }
   | { type: 'removeLot'; productId: string; lotId: string }
@@ -722,8 +726,11 @@ export function isAllowed(s: State, a: Action): boolean {
       // Matrice de référencement : JONAS remplit tout ; le fournisseur seulement sa part (pas les champs JONAS ni les champs calculés)
       const p = s.products.find((x) => x.id === a.productId);
       const codes = Object.keys(a.values);
-      if (!p || !codes.length || !codes.every((c) => MATRIX_CODE_RX.test(c) && !MATRIX_AUTO_CODES.has(c))) return false;
-      if (isSupplier(u)) return p.supplierId === u.supplierId && codes.every((c) => !MATRIX_JONAS_CODES.has(c));
+      if (!p || !codes.length || !codes.every((c) => MATRIX_CODE_RX.test(c) && !isAutoCode(c))) return false;
+      // Carton (tenu par la fiche) : nombre positif ou vide
+      for (const c of codes) if (c in LINKED_CARTON && a.values[c].trim() && !(Number(a.values[c].replace(',', '.')) > 0 && Number(a.values[c].replace(',', '.')) < 10000)) return false;
+      if (a.proposed && isSupplier(u)) return false;
+      if (isSupplier(u)) return p.supplierId === u.supplierId && codes.every((c) => !isJonasCode(c));
       return canEditProduct(u);
     }
     case 'addLot':
@@ -737,7 +744,7 @@ export function isAllowed(s: State, a: Action): boolean {
     }
     case 'checkMatrix': {
       const p = s.products.find((x) => x.id === a.productId);
-      return !!p && canEditProduct(u) && MATRIX_CHECK_CODES.has(a.code) && (!a.ok || !!p.matrix?.values[a.code]?.trim());
+      return !!p && canEditProduct(u) && (MATRIX_CHECK_CODES.has(a.code) || !!p.matrix?.proposed?.[a.code]) && (!a.ok || !!p.matrix?.values[a.code]?.trim());
     }
     case 'setPackExisting': {
       const p = s.products.find((x) => x.id === a.productId);
@@ -968,6 +975,13 @@ export function isAllowed(s: State, a: Action): boolean {
         s.suppliers.some((x) => x.id === a.supplier.id) &&
         !s.suppliers.some((x) => x.id !== a.supplier.id && x.name.trim().toLowerCase() === a.supplier.name.trim().toLowerCase())
       );
+    }
+    case 'setSupplierProfile': {
+      if (!s.suppliers.some((x) => x.id === a.supplierId)) return false;
+      if (a.incoterm !== undefined && a.incoterm && !/^[A-Z]{3}$/.test(a.incoterm)) return false;
+      const before = s.suppliers.find((x) => x.id === a.supplierId);
+      if (isSupplier(u)) return u.supplierId === a.supplierId && (a.audit?.lastJonas ?? undefined) === (before?.audit?.lastJonas ?? undefined);
+      return canAddSupplier(u) || canEditProduct(u);
     }
     case 'setPortalAccess': {
       if (!canPortalAccess(u) || !s.suppliers.some((x) => x.id === a.supplierId) || !a.name.trim() || !validLogin(a.login)) return false;
@@ -2245,6 +2259,20 @@ function applyAction(s: State, a: Action): State {
       return { ...s, suppliers: [...s.suppliers, a.supplier] };
     case 'updateSupplier':
       return { ...s, suppliers: s.suppliers.map((x) => (x.id === a.supplier.id ? { ...a.supplier, id: x.id } : x)) };
+    case 'setSupplierProfile':
+      return {
+        ...s,
+        suppliers: s.suppliers.map((x) =>
+          x.id === a.supplierId
+            ? {
+                ...x,
+                ...(a.incoterm !== undefined ? { incoterm: a.incoterm || undefined } : {}),
+                ...(a.port !== undefined ? { port: a.port.trim() } : {}),
+                ...(a.audit !== undefined ? { audit: { ...a.audit, at: nowStamp(), by: me } } : {}),
+              }
+            : x,
+        ),
+      };
     case 'requestSplit': {
       const u = currentUser(s);
       return mapPF(s, a.id, (pf) => ({
@@ -3340,11 +3368,23 @@ function applyAction(s: State, a: Action): State {
           else checked[c] = { at: nowStamp(), by: me };
         }
         const values = { ...p.matrix?.values };
+        const proposed = { ...p.matrix?.proposed };
+        const patch: Partial<Product> = {};
         for (const [c, v] of Object.entries(a.values)) {
+          // Carton : la valeur va sur la fiche produit (une seule valeur dans l'app)
+          if (c in LINKED_CARTON) {
+            const n = Number(v.replace(',', '.'));
+            if (n > 0) (patch as Record<string, number>)[LINKED_CARTON[c]] = LINKED_CARTON[c] === 'pcb' ? Math.round(n) : n;
+            continue;
+          }
           if (v.trim()) values[c] = v.trim();
           else delete values[c];
+          if (a.proposed && v.trim()) proposed[c] = true;
+          else delete proposed[c];
         }
-        return { ...p, matrix: { values, checked, at: nowStamp(), by: me } };
+        const q = { ...p, ...patch };
+        if ((patch.cartonL || patch.cartonW || patch.cartonH) && q.cartonL && q.cartonW && q.cartonH) q.cbmCarton = Math.round(((q.cartonL * q.cartonW * q.cartonH) / 1e6) * 10000) / 10000;
+        return { ...q, matrix: { values, checked, proposed: Object.keys(proposed).length ? proposed : undefined, at: nowStamp(), by: me } };
       });
     case 'addLot':
       return mapP(s, a.productId, (p) => ({
@@ -3356,6 +3396,12 @@ function applyAction(s: State, a: Action): State {
     case 'checkMatrix':
       return mapP(s, a.productId, (p) => {
         const checked = { ...p.matrix?.checked };
+        // Valeur proposée (IA, règles) vérifiée par JONAS : elle devient une valeur normale
+        if (p.matrix?.proposed?.[a.code]) {
+          const proposed = { ...p.matrix.proposed };
+          if (a.ok) delete proposed[a.code];
+          return { ...p, matrix: { ...p.matrix, proposed: Object.keys(proposed).length ? proposed : undefined } };
+        }
         if (a.ok) checked[a.code] = { at: nowStamp(), by: me };
         else delete checked[a.code];
         return { ...p, matrix: { values: { ...p.matrix?.values }, ...p.matrix, checked } };
@@ -3510,6 +3556,8 @@ function describe(s: State, a: Action): { target?: string; text: string } | null
     }
     case 'updateSupplier':
       return { target: a.supplier.id, text: `Fournisseur modifié : ${a.supplier.name}` };
+    case 'setSupplierProfile':
+      return { target: a.supplierId, text: `Conditions / usine mises à jour${a.incoterm ? ` · ${a.incoterm}` : ''}${a.port ? ` ${a.port}` : ''}` };
     case 'addSupplier':
       return { target: a.supplier.id, text: `Nouveau fournisseur : ${a.supplier.name} (${a.supplier.city}, ${a.supplier.country})` };
     case 'logSupplierMail':
@@ -3735,7 +3783,10 @@ function describe(s: State, a: Action): { target?: string; text: string } | null
       return { target: ref(a.productId), text: 'ERP mis à jour (tag retiré)' };
     case 'setMatrix': {
       const n = Object.keys(a.values).length;
-      return { target: ref(a.productId), text: `Référencement : ${n} champ${n > 1 ? 's' : ''} mis à jour (${Object.keys(a.values).slice(0, 8).join(', ')}${n > 8 ? '…' : ''})` };
+      return {
+        target: ref(a.productId),
+        text: `Référencement : ${n} champ${n > 1 ? 's' : ''} ${a.proposed ? 'proposé(s) automatiquement, à vérifier' : 'mis à jour'} (${Object.keys(a.values).slice(0, 8).join(', ')}${n > 8 ? '…' : ''})`,
+      };
     }
     case 'addLot':
       return { target: ref(a.productId), text: `Lot ${a.lot.lot.trim()} enregistré${a.lot.qty ? ` · ${a.lot.qty} pcs` : ''}${a.lot.containerId ? ` · ${a.lot.containerId}` : ''}` };

@@ -37,6 +37,20 @@ export interface Supplier {
   contacts?: Contact[];
   /** Langue des e-mails (avec l'anglais) : chinois, français ou anglais seul */
   lang?: 'zh' | 'fr' | 'en';
+  /** Incoterm des offres (avec le port de chargement) */
+  incoterm?: string;
+  /** Usine : audits (une fois pour tous les produits du fournisseur) */
+  audit?: SupplierAudit;
+}
+
+export interface SupplierAudit {
+  /** Audit social (amfori BSCI, SMETA) : note et date */
+  social?: string;
+  iso9001?: boolean;
+  /** Date du dernier audit de l'usine par JONAS */
+  lastJonas?: string;
+  at?: string;
+  by?: string;
 }
 
 /** Photo d'un produit : fichier dans le stockage (navigateur + bucket « files ») */
@@ -441,6 +455,8 @@ export interface ProductMatrix {
   values: Record<string, string>;
   /** Champs « fournisseur → validé JONAS » contrôlés (code douanier, textes FR…) */
   checked?: Record<string, { at: string; by: string }>;
+  /** Valeurs proposées automatiquement (IA, règles), pas encore vérifiées par JONAS */
+  proposed?: Record<string, true>;
   at?: string;
   by?: string;
 }

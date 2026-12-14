@@ -74,6 +74,7 @@ import { TODAY, dec, fdate, fshort, money, num, weekLabel } from '../lib/format'
 import { cur0, curSumLabel, sumCur } from '../lib/curr';
 
 const ProductMatrix = lazy(() => import('../components/ProductMatrix'));
+const MatrixPanel = lazy(() => import('../components/MatrixPanel'));
 
 type Tab = 'info' | 'referencement' | 'conformite' | 'overview' | 'design' | 'marketing' | 'discussion' | 'dev' | 'commandes' | 'production' | 'logistique' | 'stock' | 'docs';
 
@@ -235,17 +236,26 @@ export default function ProductDetail() {
       {tab === 'info' && (
         <>
           <ProductInfoView product={p} />
+          <Suspense fallback={<div className="card pad muted small">Chargement…</div>}>
+            <MatrixPanel key={`mx-info-${p.id}`} p={p} place="info" />
+          </Suspense>
           <LandedCostCard key={`lc-${p.id}-${p.customs?.hs ?? ''}-${p.customs?.duty ?? ''}-${p.customs?.antidumping ?? ''}`} p={p} />
           <AssortmentCard key={p.id} p={p} />
         </>
       )}
       {tab === 'referencement' && (
         <Suspense fallback={<div className="card pad muted small">Chargement…</div>}>
-          <ProductMatrix key={p.id} p={p} />
-          <ProductLots p={p} />
+          <ProductMatrix key={p.id} p={p} onGo={(pl) => setTab(pl === 'pack' ? 'design' : pl)} />
         </Suspense>
       )}
-      {tab === 'conformite' && <ComplianceTab key={p.id} p={p} />}
+      {tab === 'conformite' && (
+        <>
+          <Suspense fallback={<div className="card pad muted small">Chargement…</div>}>
+            <MatrixPanel key={`mx-conformite-${p.id}`} p={p} place="conformite" />
+          </Suspense>
+          <ComplianceTab key={p.id} p={p} />
+        </>
+      )}
       {tab === 'overview' && (
         <div className="split3">
           <div className="col gap-lg">
@@ -275,12 +285,30 @@ export default function ProductDetail() {
           <div className="card pad mt">
             <LabelAdviceCard p={p} />
           </div>
+          <Suspense fallback={<div className="card pad muted small">Chargement…</div>}>
+            <MatrixPanel key={`mx-pack-${p.id}`} p={p} place="pack" />
+          </Suspense>
         </>
       )}
       {tab === 'dev' && <DevCard p={p} />}
-      {tab === 'commandes' && <OrdersCard p={p} state={state} />}
+      {tab === 'commandes' && (
+        <>
+          <OrdersCard p={p} state={state} />
+          <Suspense fallback={<div className="card pad muted small">Chargement…</div>}>
+            <MatrixPanel key={`mx-commandes-${p.id}`} p={p} place="commandes" />
+          </Suspense>
+        </>
+      )}
       {tab === 'production' && <ProductionCard p={p} state={state} />}
-      {tab === 'logistique' && <LogisticsCard p={p} state={state} />}
+      {tab === 'logistique' && (
+        <>
+          <LogisticsCard p={p} state={state} />
+          <Suspense fallback={<div className="card pad muted small">Chargement…</div>}>
+            <MatrixPanel key={`mx-logistique-${p.id}`} p={p} place="logistique" />
+          </Suspense>
+          <ProductLots p={p} />
+        </>
+      )}
       {tab === 'stock' && (
         <div className="grid2">
           <StockCard p={p} state={state} />

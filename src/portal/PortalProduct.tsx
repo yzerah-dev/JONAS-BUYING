@@ -17,7 +17,7 @@ import SupplierPackRounds from './SupplierPackRounds';
 import PackDecision, { LastPackRejection } from './PackDecision';
 import ProductChat from '../components/ProductChat';
 import ProductLots from '../components/ProductLots';
-const ProductMatrix = lazy(() => import('../components/ProductMatrix'));
+const MatrixPanel = lazy(() => import('../components/MatrixPanel'));
 
 type Tab = 'all' | 'order' | 'pack' | 'dev';
 
@@ -300,7 +300,7 @@ export function PortalProductDetail() {
       </div>
       <div className="mt">
         <Suspense fallback={null}>
-          <ProductMatrix key={`mx-${p.id}`} p={p} mode="supplier" />
+          <MatrixPanel key={`mx-${p.id}`} p={p} mode="supplier" />
         </Suspense>
         <ProductLots p={p} />
       </div>

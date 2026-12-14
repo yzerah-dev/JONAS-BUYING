@@ -20,7 +20,7 @@ test('conteneur : onglet Lots, ajout d’un lot pour un produit du conteneur, vi
   await expect(box.locator('tbody')).toContainText('LOT-CTN-01');
 
   await go(page, `produits/${pid}`);
-  await page.getByRole('button', { name: 'Référencement' }).click();
+  await page.locator('.tabs button', { hasText: 'Logistique & Conteneurs' }).click();
   const lots = page.locator('section.lots');
   await expect(lots.locator('tbody tr')).toContainText('LOT-CTN-01');
   await expect(lots.locator('tbody tr')).toContainText('PLAN-031');

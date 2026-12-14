@@ -1,0 +1,344 @@
+// Champs du référencement à leur place dans la fiche produit (un seul endroit par information) :
+// Informations produit, Commandes, Design & Pack, Logistique, Conformité. Jaune = rempli par le fournisseur, vert = par JONAS,
+// auto = calculé par l'application. Côté portail : une seule page « À compléter » avec tous les champs du fournisseur.
+import { useMemo, useState } from 'react';
+import { CheckCircle2, Lock, Save, Sparkles } from 'lucide-react';
+import type { Product } from '../data/types';
+import { brandOf, canEditProduct, currentUser, useStore } from '../data/store';
+import { isSupplier } from '../data/permissions';
+import {
+  ARBO,
+  PIECES_CODE,
+  PLACES,
+  REGIME_CODES,
+  RESP_UE_DEFAULT,
+  arboLabel,
+  blockTitle,
+  fieldFilled,
+  isFilled,
+  matrixView,
+  pieceCount,
+  piecesOf,
+  type MatrixField,
+  type MatrixPlace,
+  type Piece,
+} from '../lib/matrix';
+import { MATRIX_LISTS } from '../data/matrixData';
+import { toast } from './ui-shared';
+import { useT } from '../i18n';
+
+const LONG = /description|INCI|liste |formule|avertissement|précautions|adresse|composition|ingrédients|textes|fabricant/i;
+const UNIT = /\((cm|mm|g|kg|ml|m³|jours|mois|°C|h|€|%|UVC|d)\b[^)]*\)/i;
+const REGIMES = MATRIX_LISTS.REGIME ?? [];
+
+type Mode = 'jonas' | 'supplier';
+
+export default function MatrixPanel({ p, place, mode = 'jonas' }: { p: Product; place?: MatrixPlace; mode?: Mode }) {
+  const { state, dispatch } = useStore();
+  const { t, lang } = useT();
+  const u = currentUser(state);
+  const supplier = state.suppliers.find((s) => s.id === p.supplierId);
+  const brand = p.brandId ? brandOf(state.brands, p.brandId).name : undefined;
+  const [draft, setDraft] = useState<Record<string, string>>({});
+  const [adding, setAdding] = useState(false);
+  const [editRegimes, setEditRegimes] = useState(false);
+  const mv = useMemo(() => matrixView(p, supplier, brand, draft), [p, supplier, brand, draft]);
+  const fr = mode === 'jonas' || lang === 'fr';
+  const L = (f: MatrixField) => (fr ? f.fr : f.en);
+  const canJonas = mode === 'jonas' && canEditProduct(u) && !isSupplier(u);
+  const canSupplier = mode === 'supplier' && isSupplier(u) && u.supplierId === p.supplierId;
+  const editable = (f: MatrixField) => f.who !== 'a' && (canJonas || (canSupplier && f.who !== 'j'));
+  const respUe = useMemo(
+    () =>
+      [...new Set([RESP_UE_DEFAULT, ...state.products.map((x) => x.matrix?.values.GE02?.trim() ?? '').filter(Boolean)])].sort((a, b) =>
+        a === RESP_UE_DEFAULT ? -1 : b === RESP_UE_DEFAULT ? 1 : a.localeCompare(b),
+      ),
+    [state.products],
+  );
+
+  // Champs affichés : ceux de l'onglet (JONAS) ; côté fournisseur, seulement les siens, tous onglets confondus
+  const fields = mv.fields.filter((f) => (place ? f.place === place : true) && (mode === 'supplier' ? f.who === 'f' || f.who === 'v' : !REGIME_CODES.includes(f.code)));
+  const showRegimes = mode === 'jonas' && place === 'conformite';
+  const dirty = Object.keys(draft).length;
+  const set = (code: string, v: string) => setDraft((d) => ({ ...d, [code]: v }));
+  const val = (f: MatrixField) => draft[f.code] ?? mv.values[f.code] ?? '';
+  const proposed = (f: MatrixField) => !!p.matrix?.proposed?.[f.code] && !(f.code in draft);
+
+  if (!fields.length && !showRegimes) return null;
+
+  function save() {
+    const values = Object.fromEntries(Object.entries(draft).filter(([c, v]) => (mv.source[c] === 'fiche' ? true : (p.matrix?.values[c] ?? '') !== v.trim())));
+    if (Object.keys(values).length) {
+      dispatch({ type: 'setMatrix', productId: p.id, values });
+      toast(t('mx.saved', { n: Object.keys(values).length }));
+    }
+    setDraft({});
+    setAdding(false);
+  }
+
+  function toggleRegime(r: string) {
+    const curR = mv.regimesSuggested ? [] : [...mv.regimes];
+    const next = curR.includes(r) ? curR.filter((x) => x !== r) : curR.length < 3 ? [...curR, r] : curR;
+    setDraft((d) => ({ ...d, ...Object.fromEntries(REGIME_CODES.map((c, i) => [c, next[i] ?? ''])) }));
+  }
+
+  function pieces(f: MatrixField, id: string, aria: string) {
+    const v = { ...mv.values, ...draft };
+    const n = pieceCount(v);
+    const ps: Piece[] = Array.from({ length: n }, (_, i) => piecesOf(v)[i] ?? {});
+    const ro = !editable(f);
+    const put = (i: number, k: keyof Piece, x: string) => set(f.code, JSON.stringify(ps.map((q, j) => (j === i ? { ...q, [k]: x } : q))));
+    const cols: [keyof Piece, string, string][] = [
+      ['l', t('mx.len'), 'cm'],
+      ['w', t('mx.wid'), 'cm'],
+      ['h', t('mx.hei'), 'cm'],
+      ['d', t('mx.dia'), 'cm'],
+      ['c', t('mx.cap'), 'ml / g'],
+    ];
+    return (
+      <div className="mx-pieces-w">
+        <table className="mx-pieces" id={id} aria-label={aria}>
+          <thead>
+            <tr>
+              <th />
+              {cols.map(([k, label, unit]) => (
+                <th key={k}>
+                  {label} <small>({unit})</small>
+                </th>
+              ))}
+            </tr>
+          </thead>
+          <tbody>
+            {ps.map((q, i) => (
+              <tr key={i}>
+                <th>{t('mx.piece', { n: i + 1 })}</th>
+                {cols.map(([k, label]) => (
+                  <td key={k}>
+                    {ro ? (
+                      (q[k] ?? '—')
+                    ) : (
+                      <input className="mx-input" inputMode="decimal" aria-label={`${t('mx.piece', { n: i + 1 })} ${label}`} value={q[k] ?? ''} onChange={(e) => put(i, k, e.target.value)} />
+                    )}
+                  </td>
+                ))}
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+    );
+  }
+
+  function input(f: MatrixField) {
+    const v = val(f);
+    const id = `mx-${p.id}-${f.code}`;
+    const aria = `${f.code} ${L(f)}`;
+    if (f.code === PIECES_CODE) return pieces(f, id, aria);
+    if (!editable(f))
+      return (
+        <div className="mx-ro" id={id} aria-label={aria}>
+          {isFilled(v) ? v : <span className="muted">{f.who === 'a' ? t('mx.who.a') : t('mx.toFillBy', { who: f.who === 'j' ? 'JONAS' : t('mx.theSupplier') })}</span>}
+        </div>
+      );
+    if (f.list === 'OUINON' || f.list === 'USBC')
+      return (
+        <div className="mx-yn" role="radiogroup" aria-label={aria} id={id}>
+          {MATRIX_LISTS[f.list].map((o) => (
+            <button key={o} type="button" role="radio" aria-checked={v === o} className={v === o ? 'on' : ''} onClick={() => set(f.code, v === o ? '' : o)}>
+              {fr ? o.split(' / ')[0].replace('OUI', 'Oui').replace('NON', 'Non') : (o.split(' / ')[1] ?? o)}
+            </button>
+          ))}
+        </div>
+      );
+    if (f.code === 'GE02') {
+      if (adding)
+        return (
+          <span className="mx-unit">
+            <input id={id} aria-label={aria} className="mx-input" autoFocus value={v === RESP_UE_DEFAULT ? '' : v} placeholder={t('mx.newRespUe')} onChange={(e) => set(f.code, e.target.value)} />
+            <button type="button" className="btn ghost sm" onClick={() => (setAdding(false), set(f.code, RESP_UE_DEFAULT))}>
+              {t('mx.cancelAdd')}
+            </button>
+          </span>
+        );
+      return (
+        <select id={id} aria-label={aria} className="mx-input" value={v} onChange={(e) => (e.target.value === '+' ? (setAdding(true), set(f.code, '')) : set(f.code, e.target.value))}>
+          {!respUe.includes(v) && v && <option value={v}>{v}</option>}
+          {respUe.map((o) => (
+            <option key={o} value={o}>
+              {o}
+            </option>
+          ))}
+          <option value="+">{t('mx.addRespUe')}</option>
+        </select>
+      );
+    }
+    if (f.list === 'ARBO')
+      return (
+        <>
+          <input id={id} aria-label={aria} className="mx-input" list="mx-arbo" value={v} placeholder={t('mx.arboPh')} onChange={(e) => set(f.code, e.target.value)} />
+          <datalist id="mx-arbo">
+            {ARBO.map((a) => (
+              <option key={a[0]} value={arboLabel(a)}>
+                {a[2]} › {a[3]} › {a[4]}
+              </option>
+            ))}
+          </datalist>
+        </>
+      );
+    if (f.list && MATRIX_LISTS[f.list])
+      return (
+        <select id={id} aria-label={aria} className="mx-input" value={v} onChange={(e) => set(f.code, e.target.value)}>
+          <option value="">{t('mx.choose')}</option>
+          {!MATRIX_LISTS[f.list].includes(v) && v && <option value={v}>{v}</option>}
+          {MATRIX_LISTS[f.list].map((o) => (
+            <option key={o} value={o}>
+              {o}
+            </option>
+          ))}
+        </select>
+      );
+    if (LONG.test(f.fr)) return <textarea id={id} aria-label={aria} className="mx-input" rows={3} value={v} onChange={(e) => set(f.code, e.target.value)} />;
+    const unit = f.fr.match(UNIT)?.[1];
+    return (
+      <span className="mx-unit">
+        <input id={id} aria-label={aria} className="mx-input" inputMode={unit ? 'decimal' : undefined} value={v} onChange={(e) => set(f.code, e.target.value)} />
+        {unit && <i>{unit}</i>}
+      </span>
+    );
+  }
+
+  function row(f: MatrixField) {
+    const src = mv.source[f.code];
+    const me = editable(f);
+    const filled = fieldFilled(f, { ...mv.values, ...draft });
+    return (
+      <div key={f.code} className={`mx-q who-${f.who === 'v' ? 'f' : f.who} ${me ? 'me' : 'other'} ${f.req && !filled ? 'todo' : ''}`}>
+        <label htmlFor={`mx-${p.id}-${f.code}`} className="mx-ql">
+          {!me && <Lock size={11} className="muted" aria-hidden />}{' '}
+          {L(f)
+            .replace(UNIT, '')
+            .replace(/ – auto$/, '')
+            .trim()}
+          {f.req && f.who !== 'a' ? <b className="mx-req"> *</b> : null}
+        </label>
+        <div className="mx-qv">
+          {input(f)}
+          <div className="mx-hint">
+            {src === 'fiche' && !(f.code in draft) && <span>{t('mx.fromSheet')}</span>}
+            {src === 'auto' && <span>{f.who === 'a' ? t('mx.auto') : t('mx.autoEdit')}</span>}
+            {proposed(f) &&
+              (canJonas ? (
+                <>
+                  <span className="mx-tocheck">
+                    <Sparkles size={12} /> {t('mx.proposed')}
+                  </span>
+                  <button type="button" className="btn xs" onClick={() => dispatch({ type: 'checkMatrix', productId: p.id, code: f.code, ok: true })}>
+                    {t('mx.check')}
+                  </button>
+                </>
+              ) : (
+                <span className="mx-tocheck">{t('mx.proposed')}</span>
+              ))}
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  // Regroupés par thème : onglet (portail fournisseur) puis bloc de la matrice
+  const groups = (place ? [place] : PLACES)
+    .map((pl) => ({
+      pl,
+      blocks: [...new Set(fields.filter((f) => f.place === pl).map((f) => f.bloc))].map((b) => ({ b, fs: fields.filter((f) => f.place === pl && f.bloc === b) })),
+    }))
+    .filter((g) => g.blocks.length || (showRegimes && g.pl === 'conformite'));
+  const todo = fields.filter((f) => editable(f) && f.req && !fieldFilled(f, mv.values)).length;
+
+  return (
+    <section className="card pad mx mxp" aria-label={place ? t(`mx.place.${place}`) : t('mx.toComplete')}>
+      <div className="mx-head">
+        <div className="card-title" style={{ margin: 0 }}>
+          {place ? t('mx.refTitle', { what: t(`mx.place.${place}`) }) : t('mx.toComplete')}
+        </div>
+        <span className={`mx-chip ${todo ? 'warn' : 'ok'}`}>{todo ? t('mx.myTodo', { n: todo }) : t('mx.myDone')}</span>
+      </div>
+      <p className="small muted mx-intro">
+        {mode === 'supplier' ? t('mx.toCompleteSub') : t('mx.legend')}{' '}
+        {mode === 'jonas' && (
+          <>
+            <span className="mx-key f">{t('mx.keyF')}</span> <span className="mx-key j">{t('mx.keyJ')}</span> <span className="mx-key a">{t('mx.keyA')}</span>
+          </>
+        )}
+      </p>
+
+      {showRegimes && canJonas && <p className="xs muted">{t('mx.aiHint')}</p>}
+      {showRegimes && (
+        <div className="mx-sum">
+          <div className="mx-reg">
+            <span className="xs muted">{t('mx.regimes')}</span>
+            {mv.regimes.map((r) => (
+              <span key={r} className={`mx-rg ${mv.regimesSuggested ? 'sugg' : ''}`}>
+                {r}
+              </span>
+            ))}
+            {mv.regimesSuggested && (
+              <span className="xs muted" title={t('mx.suggestedHint')}>
+                <Sparkles size={12} /> {t('mx.suggested')}
+              </span>
+            )}
+            {canJonas && (
+              <button type="button" className="btn xs" aria-expanded={editRegimes} onClick={() => setEditRegimes((x) => !x)}>
+                {t('mx.editRegimes')}
+              </button>
+            )}
+          </div>
+          {editRegimes && canJonas && (
+            <div className="mx-regpick" role="group" aria-label={t('mx.regimes')}>
+              {REGIMES.map((r) => {
+                const on = !mv.regimesSuggested && mv.regimes.includes(r);
+                return (
+                  <button key={r} type="button" className={`mx-rgbtn ${on ? 'on' : ''}`} aria-pressed={on} onClick={() => toggleRegime(r)}>
+                    {r}
+                  </button>
+                );
+              })}
+              <span className="xs muted">{t('mx.max3')}</span>
+              {dirty > 0 && (
+                <button type="button" className="btn xs primary" onClick={() => (save(), setEditRegimes(false))}>
+                  {t('mx.save')}
+                </button>
+              )}
+            </div>
+          )}
+        </div>
+      )}
+
+      {groups.map((g) => (
+        <div key={g.pl} className="mxp-group">
+          {!place && <h3 className="mxp-place">{t(`mx.place.${g.pl}`)}</h3>}
+          {g.blocks.map(({ b, fs }) => (
+            <div key={b} className="mxp-block">
+              <h4>{blockTitle(mv.blocks.find((x) => x.index === b)?.name ?? '')}</h4>
+              <div className="mx-qs">{fs.map(row)}</div>
+            </div>
+          ))}
+        </div>
+      ))}
+
+      {!fields.length && !showRegimes && (
+        <div className="mx-done">
+          <CheckCircle2 size={22} className="green" /> {t('mx.allDone')}
+        </div>
+      )}
+      {(canJonas || canSupplier) && fields.some(editable) && (
+        <div className="mx-form-f mxp-foot">
+          {dirty > 0 && <span className="xs muted">{t('mx.pending', { n: dirty })}</span>}
+          <span className="grow" />
+          <button type="button" className="btn sm primary" disabled={!dirty} onClick={save}>
+            <Save size={14} /> {t('mx.save')}
+          </button>
+        </div>
+      )}
+    </section>
+  );
+}

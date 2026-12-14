@@ -17832,3 +17832,150 @@ a.br-chip:hover {
     background: rgba(99, 102, 241, 0.18);
   }
 }
+
+/* Référencement à sa place : jaune = fournisseur, vert = JONAS, gris = calculé */
+.mx-q.who-f {
+  border-left: 4px solid #f5c518;
+  padding-left: 10px;
+}
+.mx-q.who-j {
+  border-left: 4px solid #22c55e;
+  padding-left: 10px;
+}
+.mx-q.who-a {
+  border-left: 4px solid #cbd5e1;
+  padding-left: 10px;
+}
+.mx-key {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 11px;
+  font-weight: 600;
+  padding: 1px 8px;
+  border-radius: 999px;
+  margin-right: 4px;
+}
+.mx-key.f {
+  background: #fff6cc;
+  color: #8a6a00;
+}
+.mx-key.j {
+  background: #dcfce7;
+  color: #166534;
+}
+.mx-key.a {
+  background: #eef2f6;
+  color: #475569;
+}
+.mx-chip.sup {
+  background: #fff6cc;
+  color: #8a6a00;
+}
+.mxp {
+  margin-top: 14px;
+}
+.mxp-place {
+  margin: 18px 0 4px;
+  font-size: 16px;
+}
+.mxp-block h4 {
+  margin: 14px 0 2px;
+  font-size: 12px;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--muted, #6b7280);
+}
+.mxp-foot {
+  position: sticky;
+  bottom: 0;
+  background: var(--card, #fff);
+  padding-top: 10px;
+}
+.mx-pieces {
+  border-collapse: collapse;
+  width: 100%;
+  font-size: 13px;
+}
+.mx-pieces th,
+.mx-pieces td {
+  padding: 3px 4px;
+  text-align: left;
+  font-weight: 500;
+}
+.mx-pieces th small {
+  color: var(--muted, #6b7280);
+  font-weight: 400;
+}
+.mx-pieces .mx-input {
+  width: 100%;
+  min-width: 56px;
+}
+.mxd {
+  width: 100%;
+  border-collapse: collapse;
+  margin-top: 12px;
+  font-size: 13px;
+}
+.mxd th,
+.mxd td {
+  padding: 9px 8px;
+  border-top: 1px solid var(--line, #e5e7eb);
+  text-align: left;
+  vertical-align: top;
+}
+.mxd thead th {
+  border-top: 0;
+  font-size: 11px;
+  text-transform: uppercase;
+  color: var(--muted, #6b7280);
+}
+.mxd .c {
+  text-align: center;
+  white-space: nowrap;
+}
+.mxd .r {
+  text-align: right;
+}
+.mxd tr.ok th {
+  color: var(--green);
+}
+.mxd-list.f {
+  color: #8a6a00;
+}
+.mxd-list.j {
+  color: #166534;
+}
+.mxd-list em {
+  color: #b45309;
+  font-style: normal;
+}
+.sp-grid {
+  display: grid;
+  grid-template-columns: minmax(160px, 260px) minmax(0, 360px);
+  gap: 10px 16px;
+  align-items: center;
+}
+@media (max-width: 640px) {
+  .sp-grid {
+    grid-template-columns: 1fr;
+  }
+  .mxd thead {
+    display: none;
+  }
+  .mxd tr {
+    display: grid;
+    grid-template-columns: 1fr auto;
+  }
+}
+
+.mx-pieces-w {
+  max-width: 100%;
+  overflow-x: auto;
+}
+@media (max-width: 640px) {
+  .mx-q {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 6px;
+  }
+}

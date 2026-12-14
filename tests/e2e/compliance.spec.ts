@@ -109,7 +109,7 @@ test('Conformité : remplir par IA, RDUE, DUE-C signée, FDS, demande au fournis
   await tab(page, 'Conformité').click();
   await expect(page.getByRole('region', { name: 'Demande au fournisseur' })).toContainText('Boîte · Carton / papier · 48 g');
   await sub(page, /FDS/).click();
-  await expect(page.getByLabel('N° ONU')).toHaveValue('UN3082');
+  await expect(page.getByLabel('N° ONU', { exact: true })).toHaveValue('UN3082');
   await page.getByRole('button', { name: 'Clore la demande' }).click();
   await expect(page.getByRole('region', { name: 'Demande au fournisseur' })).toContainText('close le');
 });

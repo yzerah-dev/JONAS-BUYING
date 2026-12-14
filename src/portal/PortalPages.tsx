@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import SupplierProfileCard from '../components/SupplierProfileCard';
 import { Link, useSearchParams } from 'react-router-dom';
 import { AlertTriangle, Boxes, Calendar, Check, Container as Ctn, Download, Euro, FileText, LayoutGrid, List, Package, Pencil, Scissors, Send, Ship, Truck, Upload } from 'lucide-react';
 import {
@@ -150,6 +151,7 @@ export function PortalHome() {
         )}
       </div>
       <PortalFlow />
+      <SupplierProfileCard key={`sp-${supplier!.id}`} supplier={supplier!} />
       {supplier!.logo && (
         <div className="card pad mt">
           <SupplierLogoEdit supplier={supplier!} size={64} />

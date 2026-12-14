@@ -179,6 +179,14 @@ export default function ComplianceTab({ p }: { p: Product }) {
     try {
       const est = await aiEstimate(state, p);
       const r = autofill(state, p, me, est);
+      // Référencement : régimes et conformité générale proposés, à vérifier par JONAS
+      // Chargé à la demande : la matrice reste hors du paquet principal
+      const { proposeCompliance } = await import('../lib/matrix');
+      const mx = proposeCompliance(p, byId(state.suppliers, p.supplierId), est ? est.standards.map((x) => x.ref) : null);
+      if (Object.keys(mx).length) {
+        dispatch({ type: 'setMatrix', productId: p.id, values: mx, proposed: true });
+        r.filled.push({ area: 'Référencement', text: `${Object.keys(mx).length} information(s) proposée(s) à vérifier (régimes, conformité générale)` });
+      }
       if (r.ppwr) dispatch({ type: 'setPpwr', productId: p.id, data: r.ppwr, label: 'rempli automatiquement' });
       dispatch({
         type: 'setCompliance',
