@@ -1,6 +1,8 @@
 import { useRef, useState, type ReactNode } from 'react';
 import { Check, Download, FileText, Upload } from 'lucide-react';
-import { useAuth, useStore } from '../data/store';
+import { currentUser, useAuth, useStore } from '../data/store';
+import { isForwarder, isSupplier } from '../data/permissions';
+import ContainerDocSearch from './ContainerDocSearch';
 import type { Container } from '../data/types';
 import { forwarderScope, newFileId, putBlob, supplierScope } from '../lib/files';
 import { downloadContainerDoc } from '../lib/containerDocs';
@@ -76,16 +78,17 @@ export function ContainerDocLink({ c, doc, className = 'icon-btn' }: { c: Contai
   );
 }
 
-/** Les 3 documents du conteneur, chacun avec son rond : BL, Packing List, Facture */
+/** Les 4 documents du conteneur, chacun avec son rond : BL, Packing List, Facture, Telex release */
 const ROUNDS: { doc: string; label: Key; hint: Key }[] = [
   { doc: 'BL.pdf', label: 'cl.bl', hint: 'cl.blHint' },
   { doc: 'Packing List.xlsx', label: 'cl.pl', hint: 'cl.plHint' },
   { doc: 'Invoice.pdf', label: 'cl.invoice', hint: 'cl.invoiceHint' },
+  { doc: 'Telex Release.pdf', label: 'cl.telex', hint: 'cl.telexHint' },
 ];
 
-/** N° de conteneur et plomb, puis 3 ronds à uploader (BL, Packing List, Facture) */
+/** N° de conteneur et plomb, puis 4 ronds à uploader (BL, Packing List, Facture, Telex release) et la recherche dans les mails / le Drive */
 export function ContainerPapers({ c }: { c: Container }) {
-  const { dispatch } = useStore();
+  const { state, dispatch } = useStore();
   const auth = useAuth();
   const { t } = useT();
   const [num, setNum] = useState(c.number ?? '');
@@ -94,6 +97,9 @@ export function ContainerPapers({ c }: { c: Container }) {
   const valid = /^[A-Z]{4}\d{7}$/.test(clean);
   const canNumber = auth.allowed({ type: 'setContainerNumber', containerId: c.id, number: 'ABCD1234567' });
   const canUpload = auth.allowed({ type: 'addContainerDoc', containerId: c.id, doc: 'BL.pdf' });
+  // Recherche dans Gmail / Drive : l'équipe JONAS (sa propre boîte Google)
+  const me = currentUser(state);
+  const canSearch = canUpload && !isSupplier(me) && !isForwarder(me);
   const changed = clean !== (c.number ?? '') || seal.trim().toUpperCase() !== (c.seal ?? '');
   return (
     <div className="ctp">
@@ -153,6 +159,7 @@ export function ContainerPapers({ c }: { c: Container }) {
           );
         })}
       </div>
+      {canSearch && <ContainerDocSearch c={c} />}
     </div>
   );
 }

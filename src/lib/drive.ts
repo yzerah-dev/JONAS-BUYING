@@ -54,7 +54,7 @@ export async function driveToken(clientId: string): Promise<string> {
   return v;
 }
 
-function requestToken(clientId: string, scope: string): Promise<string> {
+export function requestToken(clientId: string, scope: string): Promise<string> {
   return loadGis().then(
     (gis) =>
       new Promise((resolve, reject) => {
@@ -120,7 +120,7 @@ export const guessKind = (name: string, folder = ''): DriveKind => {
   return 'oldpack';
 };
 
-async function list(tok: string, q: string, pageSize = 50): Promise<{ id: string; name: string; mimeType: string; size?: string; modifiedTime?: string; webViewLink?: string }[]> {
+export async function list(tok: string, q: string, pageSize = 50): Promise<{ id: string; name: string; mimeType: string; size?: string; modifiedTime?: string; webViewLink?: string }[]> {
   const params = new URLSearchParams({
     q,
     pageSize: String(pageSize),

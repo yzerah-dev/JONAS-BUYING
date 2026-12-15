@@ -1,4 +1,4 @@
-// Conteneur : n° de conteneur + plomb, et BL / Packing List / Facture à déposer (3 ronds)
+// Conteneur : n° de conteneur + plomb, BL / Packing List / Facture / Telex release à déposer (4 ronds), recherche mails & Drive
 import { expect, go, resetApp, test, toast } from './fixtures';
 
 test('détail du conteneur : saisir le n° de conteneur et déposer BL, Packing List et Facture', async ({ page }) => {
@@ -22,6 +22,7 @@ test('détail du conteneur : saisir le n° de conteneur et déposer BL, Packing 
     ['BL', 'BL.pdf'],
     ['Packing List', 'Packing List.xlsx'],
     ['Facture', 'Invoice.pdf'],
+    ['Telex release', 'Telex Release.pdf'],
   ]) {
     await page
       .locator('.ctp-round', { hasText: doc })
@@ -29,6 +30,15 @@ test('détail du conteneur : saisir le n° de conteneur et déposer BL, Packing 
       .setInputFiles({ name: `${name}`, mimeType: 'application/pdf', buffer: Buffer.from('%PDF-1.4') });
     await expect(toast(page)).toContainText(`${doc} déposé`);
   }
-  await expect(page.locator('.ctp-round.done')).toHaveCount(3);
+  await expect(page.locator('.ctp-round.done')).toHaveCount(4);
   await expect(page.locator('.ctp-round', { hasText: 'Facture' }).getByRole('button', { name: 'Télécharger Facture' })).toBeVisible();
+  await expect(page.locator('.ctp-round', { hasText: 'Telex release' }).getByRole('button', { name: 'Télécharger Telex release' })).toBeVisible();
+
+  // Recherche des documents dans les mails et le Drive (démo : connexion Google non configurée)
+  await page.getByRole('button', { name: 'Rechercher docs (mails & Drive)' }).click();
+  const dlg = page.getByRole('dialog', { name: 'Rechercher les documents du conteneur' });
+  await expect(dlg).toContainText('MSCU1234567');
+  await expect(dlg).toContainText(/connexion Google|Lancer la recherche/);
+  await dlg.getByRole('button', { name: 'Fermer' }).first().click();
+  await expect(dlg).toHaveCount(0);
 });

@@ -11128,7 +11128,7 @@ tr.pf-moving td,
 }
 .ctp-rounds {
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
+  grid-template-columns: repeat(4, minmax(0, 1fr));
   gap: 10px;
 }
 .ctp-round {
@@ -18130,4 +18130,71 @@ a.br-chip:hover {
   max-width: 100%;
   max-height: 100%;
   object-fit: contain;
+}
+
+/* Conteneur : 4 documents (BL, Packing List, Facture, Telex release) et recherche mails / Drive */
+@media (max-width: 640px) {
+  .ctp-rounds {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+.ctp-search {
+  margin-top: 10px;
+  width: 100%;
+  justify-content: center;
+}
+.cds-dialog {
+  max-width: 860px;
+}
+.cds-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 6px;
+  max-height: 55vh;
+  overflow: auto;
+}
+.cds-list li {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) 170px auto;
+  gap: 10px;
+  align-items: center;
+  padding: 8px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+}
+.cds-name b {
+  display: block;
+  font-size: 13px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.cds-name small {
+  display: block;
+  color: var(--muted, #6b7280);
+  font-size: 11px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.cds-src {
+  display: inline-flex;
+  padding: 6px;
+  border-radius: 8px;
+  background: #eef2f6;
+}
+.cds-src.gmail {
+  background: #fde8e7;
+  color: #c5221f;
+}
+.cds-src.drive {
+  background: #e6f4ea;
+  color: #188038;
+}
+@media (max-width: 640px) {
+  .cds-list li {
+    grid-template-columns: auto minmax(0, 1fr);
+  }
 }
