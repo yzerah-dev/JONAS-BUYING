@@ -52,8 +52,17 @@ function SearchDialog({ c, byForwarder, onClose }: { c: Container; byForwarder: 
       }
       setPick(p);
       setPhase('done');
-    } catch {
-      setErrors(['Connexion Google annulée ou impossible.']);
+    } catch (e) {
+      const m = (e as Error)?.message;
+      setErrors([
+        m === 'popup_blocked'
+          ? 'La fenêtre de connexion Google a été bloquée par le navigateur : autorisez les fenêtres pop-up pour ce site puis relancez.'
+          : m === 'popup_closed' || m === 'refused'
+            ? 'Connexion Google annulée.'
+            : m === 'timeout'
+              ? 'Pas de réponse de Google : vérifiez la fenêtre de connexion (elle peut être derrière celle-ci) puis relancez.'
+              : 'Connexion Google impossible.',
+      ]);
       setPhase('idle');
     }
   };
@@ -111,7 +120,8 @@ function SearchDialog({ c, byForwarder, onClose }: { c: Container; byForwarder: 
         </>
       ) : phase === 'search' || phase === 'import' ? (
         <p className="small">
-          <Loader2 size={15} className="spin" /> {phase === 'search' ? 'Recherche dans les mails et le Drive…' : 'Ajout des documents…'}
+          <Loader2 size={15} className="spin" />{' '}
+          {phase === 'search' ? 'Connexion Google puis recherche dans les mails et le Drive (quelques secondes ; acceptez l’autorisation Google si elle s’affiche)…' : 'Ajout des documents…'}
         </p>
       ) : !docs.length ? (
         <p className="small muted">Aucun document trouvé avec ces références.</p>

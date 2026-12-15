@@ -24,7 +24,18 @@ const API = 'https://www.googleapis.com/drive/v3';
 export const DRIVE_MAX = 60 * 1024 * 1024;
 
 type TokenClient = { requestAccessToken: (o?: { prompt?: string }) => void };
-export type Gis = { accounts: { oauth2: { initTokenClient: (c: { client_id: string; scope: string; callback: (r: { access_token?: string; error?: string }) => void }) => TokenClient } } };
+export type Gis = {
+  accounts: {
+    oauth2: {
+      initTokenClient: (c: {
+        client_id: string;
+        scope: string;
+        callback: (r: { access_token?: string; error?: string }) => void;
+        error_callback?: (e: { type?: string; message?: string }) => void;
+      }) => TokenClient;
+    };
+  };
+};
 
 let token: { value: string; until: number } | null = null;
 let gisLoading: Promise<Gis> | null = null;
@@ -58,8 +69,16 @@ export function requestToken(clientId: string, scope: string): Promise<string> {
   return loadGis().then(
     (gis) =>
       new Promise((resolve, reject) => {
+        // Fenêtre Google fermée, bloquée ou sans réponse : on n'attend pas indéfiniment
+        const timer = setTimeout(() => reject(new Error('timeout')), 90_000);
+        const done = (f: () => void) => (clearTimeout(timer), f());
         gis.accounts.oauth2
-          .initTokenClient({ client_id: clientId, scope, callback: (r) => (r.access_token ? resolve(r.access_token) : reject(new Error(r.error || 'refused'))) })
+          .initTokenClient({
+            client_id: clientId,
+            scope,
+            callback: (r) => done(() => (r.access_token ? resolve(r.access_token) : reject(new Error(r.error || 'refused')))),
+            error_callback: (e) => done(() => reject(new Error(e?.type === 'popup_closed' ? 'popup_closed' : e?.type === 'popup_failed_to_open' ? 'popup_blocked' : 'refused'))),
+          })
           .requestAccessToken({ prompt: '' });
       }),
   );

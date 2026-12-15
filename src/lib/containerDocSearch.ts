@@ -3,7 +3,7 @@
 // dans le navigateur (lecture seule) ; rien n'est modifié dans Gmail ni dans Drive.
 import type { State } from '../data/store';
 import type { Container } from '../data/types';
-import { driveToken, list, requestToken } from './drive';
+import { list, requestToken } from './drive';
 
 export type CtnDoc = 'BL.pdf' | 'Packing List.xlsx' | 'Invoice.pdf' | 'Telex Release.pdf';
 export const CTN_DOCS: CtnDoc[] = ['BL.pdf', 'Packing List.xlsx', 'Invoice.pdf', 'Telex Release.pdf'];
@@ -46,14 +46,21 @@ export function containerTerms(s: State, c: Container): string[] {
 }
 
 const GMAIL = 'https://gmail.googleapis.com/gmail/v1/users/me';
-const GMAIL_SCOPE = 'https://www.googleapis.com/auth/gmail.readonly';
-let gmailTok: { value: string; until: number } | null = null;
-async function gmailToken(clientId: string) {
-  if (gmailTok && gmailTok.until > Date.now()) return gmailTok.value;
-  const v = await requestToken(clientId, GMAIL_SCOPE);
-  gmailTok = { value: v, until: Date.now() + 50 * 60 * 1000 };
-  return v;
+// Une seule autorisation Google pour les deux (deux fenêtres en même temps se bloquent l'une l'autre)
+const SCOPES = 'https://www.googleapis.com/auth/gmail.readonly https://www.googleapis.com/auth/drive.readonly';
+let docsTok: { value: string; until: number } | null = null;
+let pending: Promise<string> | null = null;
+export async function docsToken(clientId: string): Promise<string> {
+  if (docsTok && docsTok.until > Date.now()) return docsTok.value;
+  pending ??= requestToken(clientId, SCOPES)
+    .then((v) => {
+      docsTok = { value: v, until: Date.now() + 50 * 60 * 1000 };
+      return v;
+    })
+    .finally(() => (pending = null));
+  return pending;
 }
+const gmailToken = docsToken;
 
 type Part = { filename?: string; mimeType?: string; body?: { attachmentId?: string; size?: number }; parts?: Part[] };
 const flat = (p?: Part): Part[] => (p ? [p, ...(p.parts ?? []).flatMap(flat)] : []);
@@ -67,10 +74,24 @@ async function searchGmail(clientId: string, terms: string[]): Promise<FoundDoc[
   if (!r.ok) throw new Error(r.status === 401 || r.status === 403 ? 'auth' : `gmail ${r.status}`);
   const ids = (((await r.json()) as { messages?: { id: string }[] }).messages ?? []).map((m) => m.id);
   const out: FoundDoc[] = [];
-  for (const id of ids) {
-    const m = await fetch(`${GMAIL}/messages/${id}?format=full`, { headers: H }).then((x) => (x.ok ? x.json() : null));
-    if (!m) continue;
-    const hs = m.payload?.headers as { name: string; value: string }[] | undefined;
+  // Messages lus en parallèle (par paquets de 8) : quelques secondes au lieu d'un mail après l'autre
+  const msgs: ({ id: string } & Record<string, unknown>)[] = [];
+  for (let i = 0; i < ids.length; i += 8)
+    msgs.push(
+      ...(
+        await Promise.all(
+          ids.slice(i, i + 8).map((id) =>
+            fetch(`${GMAIL}/messages/${id}?format=full`, { headers: H }).then(
+              (x) => (x.ok ? x.json() : null),
+              () => null,
+            ),
+          ),
+        )
+      ).filter(Boolean),
+    );
+  for (const m of msgs as { id: string; threadId?: string; snippet?: string; internalDate?: string; payload?: Part & { headers?: { name: string; value: string }[] } }[]) {
+    const id = m.id;
+    const hs = m.payload?.headers;
     const subject = header(hs, 'subject');
     const from = header(hs, 'from');
     const text = `${subject} ${m.snippet ?? ''}`;
@@ -98,10 +119,13 @@ async function searchGmail(clientId: string, terms: string[]): Promise<FoundDoc[
 }
 
 async function searchDrive(clientId: string, terms: string[]): Promise<FoundDoc[]> {
-  const tok = await driveToken(clientId);
+  const tok = await docsToken(clientId);
   const out = new Map<string, FoundDoc>();
-  for (const term of terms) {
-    for (const f of await list(tok, `name contains '${term.replace(/\\/g, '\\\\').replace(/'/g, "\\'")}' and trashed = false`, 30)) {
+  const lists = await Promise.all(
+    terms.map((term) => list(tok, `name contains '${term.replace(/\\/g, '\\\\').replace(/'/g, "\\'")}' and trashed = false`, 30).then((fs) => fs.map((f) => ({ f, term })))),
+  );
+  for (const { f, term } of lists.flat()) {
+    {
       if (f.mimeType.startsWith('application/vnd.google-apps') || out.has(f.id)) continue;
       out.set(f.id, {
         key: `d:${f.id}`,
@@ -120,12 +144,19 @@ async function searchDrive(clientId: string, terms: string[]): Promise<FoundDoc[
   return [...out.values()];
 }
 
-/** Recherche dans Gmail et Drive ; chaque source peut échouer seule (l'autre reste affichée) */
+const within = <T>(p: Promise<T>, ms: number) => Promise.race([p, new Promise<T>((_, no) => setTimeout(() => no(new Error('timeout')), ms))]);
+const why = (e: unknown) => {
+  const m = (e as Error)?.message;
+  return m === 'auth' ? 'accès refusé' : m === 'timeout' ? 'trop long, réessayez' : 'recherche impossible';
+};
+
+/** Recherche dans Gmail et Drive : autorisation Google d'abord (une fenêtre), puis les deux sources en parallèle, 45 s au plus */
 export async function searchContainerDocs(clientId: string, terms: string[]): Promise<{ docs: FoundDoc[]; errors: string[] }> {
+  await docsToken(clientId);
   const errors: string[] = [];
   const [g, d] = await Promise.all([
-    searchGmail(clientId, terms).catch((e) => (errors.push(`Gmail : ${(e as Error).message === 'auth' ? 'accès refusé' : 'recherche impossible'}`), [] as FoundDoc[])),
-    searchDrive(clientId, terms).catch((e) => (errors.push(`Drive : ${(e as Error).message === 'auth' ? 'accès refusé' : 'recherche impossible'}`), [] as FoundDoc[])),
+    within(searchGmail(clientId, terms), 45_000).catch((e) => (errors.push(`Gmail : ${why(e)}`), [] as FoundDoc[])),
+    within(searchDrive(clientId, terms), 45_000).catch((e) => (errors.push(`Drive : ${why(e)}`), [] as FoundDoc[])),
   ]);
   const docs = [...g, ...d].sort((a, b) => Number(!a.guess) - Number(!b.guess) || (b.date ?? '').localeCompare(a.date ?? ''));
   return { docs, errors };
@@ -143,7 +174,7 @@ export async function fetchFoundDoc(clientId: string, f: FoundDoc): Promise<Blob
     for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
     return new Blob([bytes], { type: f.mimeType });
   }
-  const tok = await driveToken(clientId);
+  const tok = await docsToken(clientId);
   const r = await fetch(`https://www.googleapis.com/drive/v3/files/${encodeURIComponent(f.driveId!)}?alt=media&supportsAllDrives=true`, { headers: { Authorization: `Bearer ${tok}` } });
   if (!r.ok) throw new Error(`drive ${r.status}`);
   return r.blob();
