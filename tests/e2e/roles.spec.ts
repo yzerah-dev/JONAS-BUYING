@@ -1,4 +1,4 @@
-import { expect, go, loginAs, resetApp, sidebarItems, test, toast } from './fixtures';
+import { expect, go, loginAs, resetApp, sidebarItems, test, toast, openDesign } from './fixtures';
 
 test.describe('Rôles et visibilité des modules', () => {
   test.beforeEach(async ({ page }) => {
@@ -49,7 +49,7 @@ test.describe('Rôles et visibilité des modules', () => {
     const openPack = async (who: string) => {
       await loginAs(page, who);
       await go(page, 'produits/CP-C042');
-      await page.getByRole('button', { name: 'Design & Pack' }).click();
+      await openDesign(page);
     };
 
     // Plus d'étape David : le pack uploadé est chez la Direction ; Moinard attend son tour
@@ -90,7 +90,7 @@ test('fournisseur : le pack validé par la Direction arrive tout seul dans le po
   for (const who of ['Direction']) {
     await loginAs(page, who);
     await go(page, 'produits/CP-C042');
-    await page.getByRole('button', { name: 'Design & Pack' }).click();
+    await openDesign(page);
     await page.getByRole('region', { name: 'Prochaine action' }).getByRole('button', { name: 'Valider le pack' }).click();
   }
   // Validé par la Direction : le pack part tout seul chez le fournisseur

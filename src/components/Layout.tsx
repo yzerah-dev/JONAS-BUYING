@@ -1,9 +1,10 @@
 import { lazy, Suspense, useEffect, useRef, useState } from 'react';
 import { UploadProgress } from './UploadProgress';
 import { Navigate, NavLink, Outlet, useLocation } from 'react-router-dom';
-import { BarChart3, CalendarCheck, ChevronLeft, Box, Boxes, Euro, History, Layers, ListChecks, Palette, Search, Settings, Tag, Truck } from 'lucide-react';
+import { BarChart3, CalendarCheck, CheckCircle2, ChevronLeft, Box, Boxes, Euro, History, Layers, ListChecks, Palette, Search, Settings, Tag, Truck } from 'lucide-react';
 import NotificationBell from './NotificationBell';
-import { currentUser, pendingQuotes, useStore } from '../data/store';
+import { currentUser, pendingQuotes, useAuth, useStore } from '../data/store';
+import { packsToValidate } from '../lib/packQueue';
 import { canSee, isSupplier, type Module } from '../data/permissions';
 import { useTableLabels } from './useTableLabels';
 import { ContainerGlyph, Toaster } from './ui';
@@ -61,6 +62,7 @@ function moduleOf(path: string): Module {
 
 export default function Layout() {
   const { state } = useStore();
+  const auth = useAuth();
   const user = currentUser(state);
   const mainRef = useRef<HTMLElement>(null);
   useTableLabels(mainRef);
@@ -85,6 +87,8 @@ export default function Layout() {
   const packOnly = user.role === 'validateur';
   if (packOnly && !/^\/produits\/[^/]+/.test(location.pathname)) return <Navigate to="/validation" replace />;
   const allowedHere = canSee(user, moduleOf(location.pathname));
+  // Direction (ou tout valideur) : accès direct à la validation simple des packs
+  const toValidate = packsToValidate(state, auth.allowed).filter((x) => x.step !== 'fournisseur').length;
 
   return (
     <div className="app">
@@ -106,6 +110,11 @@ export default function Layout() {
         </nav>
       ) : (
         <nav className="sidebar">
+          {toValidate > 0 && (
+            <NavLink to="/validation" className="nav-validate">
+              <CheckCircle2 size={22} strokeWidth={1.8} /> Packs à valider <span className="nav-badge">{toValidate}</span>
+            </NavLink>
+          )}
           {NAV.filter((n) => canSee(user, n.module)).map((n) => (
             <NavLink key={n.to} to={n.to}>
               <n.icon size={22} strokeWidth={1.8} /> {n.label}

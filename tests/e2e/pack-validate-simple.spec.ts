@@ -1,0 +1,23 @@
+// Validation de pack par la Direction : vue simple (le pack en grand, Valider / Refuser), le détail sur demande ; lien « Packs à valider »
+import { expect, go, loginAs, resetApp, test, toast } from './fixtures';
+
+test('Direction : la fiche produit montre la validation simple du pack, le détail sur demande', async ({ page }) => {
+  await resetApp(page);
+  await loginAs(page, 'Direction');
+  await expect(page.locator('.sidebar').getByRole('link', { name: /Packs à valider/ })).toBeVisible();
+  await go(page, 'produits/CP-C042');
+  await page.locator('.tabs').getByRole('button', { name: 'Design & Pack' }).click();
+  const slide = page.getByRole('region', { name: 'Pack CP-C042' });
+  await expect(slide.getByRole('button', { name: 'Valider' })).toBeVisible();
+  await expect(slide.getByRole('button', { name: 'Refuser' })).toBeVisible();
+  // Rien d'autre : planning, designer, fichiers cachés
+  await expect(page.getByRole('region', { name: 'Prochaine action' })).toHaveCount(0);
+  await page.getByRole('button', { name: /Voir le détail du pack/ }).click();
+  await expect(page.getByRole('region', { name: 'Prochaine action' })).toBeVisible();
+  await page.getByRole('button', { name: 'Revenir à la validation simple' }).click();
+  await slide.getByRole('button', { name: 'Valider' }).click();
+  await expect(toast(page)).toContainText('validé');
+  // Validé : la fiche revient au détail normal
+  await expect(slide).toHaveCount(0);
+  await expect(page.getByRole('region', { name: 'Prochaine action' })).toBeVisible();
+});

@@ -1,6 +1,6 @@
 // Contrôle IA du pack : demande de modifications au graphiste ; partie légale validée par l'IA ou forcée (au lieu de Moinard)
 import type { Page } from '@playwright/test';
-import { expect, go, loginAs, resetApp, test, toast } from './fixtures';
+import { expect, go, loginAs, resetApp, test, toast, openDesign } from './fixtures';
 
 async function seed(page: Page, verdict: 'conforme' | 'a_corriger', moinardPending: boolean) {
   await page.evaluate(
@@ -34,7 +34,7 @@ async function seed(page: Page, verdict: 'conforme' | 'a_corriger', moinardPendi
   );
   await go(page, 'produits/JO-N370');
   await page.reload();
-  await page.getByRole('button', { name: 'Design & Pack' }).click();
+  await openDesign(page);
 }
 
 test('textes à corriger : demande au graphiste en un clic, pack renvoyé avec la liste', async ({ page }) => {
@@ -58,7 +58,7 @@ test('partie légale : validée par le contrôle IA (conforme) au lieu de Moinar
   await expect(page.getByRole('button', { name: 'Valider par le contrôle IA' })).toHaveCount(0);
   await loginAs(page, 'Rudy Zerah');
   await go(page, 'produits/JO-N370');
-  await page.getByRole('button', { name: 'Design & Pack' }).click();
+  await openDesign(page);
   await page.getByRole('button', { name: 'Valider par le contrôle IA' }).click();
   await expect(toast(page)).toContainText('contrôle IA');
   const card = page.getByRole('region', { name: 'Validation du pack' });
@@ -91,7 +91,7 @@ test('pack chez le fournisseur : renvoi en un clic, e-mail préparé et tracé',
   });
   await go(page, 'produits/JO-N370');
   await page.reload();
-  await page.getByRole('button', { name: 'Design & Pack' }).click();
+  await openDesign(page);
   await page.getByRole('button', { name: 'Renvoyer le pack au fournisseur' }).click();
   await expect(toast(page)).toContainText('Pack renvoyé');
   await expect(page.locator('.mo-card').first()).toContainText('E-mail préparé');

@@ -1,5 +1,5 @@
 // Espace pack simplifié : brief marketing, die cut, ancien pack, pack, dossier pack, fiches qualité.
-import { expect, go, loginAs, resetApp, test, toast } from './fixtures';
+import { expect, go, loginAs, resetApp, test, toast, openDesign } from './fixtures';
 
 const PNG = Buffer.from('89504e470d0a1a0a0000000d49484452000000010000000108060000001f15c4890000000d4944415478da63f8cfc0f01f0005000201a5f1d9f30000000049454e44ae426082', 'hex');
 const file = (name: string, mimeType = 'application/octet-stream') => ({ name, mimeType, buffer: name.endsWith('.png') ? PNG : Buffer.from(`contenu ${name}`) });
@@ -8,7 +8,7 @@ test('Design & Pack : trois ronds (die cut, pack, documents) puis la validation'
   await resetApp(page);
   await loginAs(page, 'David');
   await go(page, 'produits/CP-T001');
-  await page.getByRole('button', { name: 'Design & Pack' }).click();
+  await openDesign(page);
   const space = page.locator('.pack-space');
   const round = (name: string) => space.getByRole('tab', { name: new RegExp(`^${name} :`) });
   await expect(space.locator('.ps-round')).toHaveCount(3);
@@ -53,7 +53,7 @@ test('Design & Pack : trois ronds (die cut, pack, documents) puis la validation'
   });
   await loginAs(page, designer);
   await go(page, 'produits/CP-T001');
-  await page.getByRole('button', { name: 'Design & Pack' }).click();
+  await openDesign(page);
   await expect(round('Pack')).toHaveAttribute('aria-selected', 'true');
   await expect(space).toContainText('Cible femme 25-40 ans');
   await expect(space.locator('.ps-inspi')).toHaveCount(2);
@@ -87,7 +87,7 @@ test('Design & Pack : trois ronds (die cut, pack, documents) puis la validation'
   {
     await loginAs(page, 'Rudy Zerah');
     await go(page, 'produits/CP-T001');
-    await page.getByRole('button', { name: 'Design & Pack' }).click();
+    await openDesign(page);
     await expect(next).toContainText(/Valider le pack V\d+/);
     await next.getByRole('button', { name: 'Valider le pack' }).click();
     await expect(toast(page)).toContainText('Pack validé');
@@ -123,7 +123,7 @@ test('portail fournisseur : dépôt du die cut et des fiches qualité, télécha
     return JSON.parse(localStorage.getItem(k)!).products.find((p: { ref: string }) => p.ref === ref).id as string;
   }, ref);
   await go(page, `produits/${id}`);
-  await page.getByRole('button', { name: 'Design & Pack' }).click();
+  await openDesign(page);
   await expect(page.getByRole('tab', { name: 'Die cut : uploadé' })).toBeVisible();
   await page.getByRole('tab', { name: 'Die cut : uploadé' }).click();
   await expect(page.getByRole('region', { name: 'Die cut' })).toContainText(`diecut-${ref}.pdf`);
@@ -135,7 +135,7 @@ test('refuser le pack avec une demande de modification écrite : le designer la 
   await resetApp(page);
   await loginAs(page, 'Rudy Zerah');
   await go(page, 'produits/CP-C042');
-  await page.getByRole('button', { name: 'Design & Pack' }).click();
+  await openDesign(page);
   const next = page.getByRole('region', { name: 'Prochaine action' });
   await next.getByRole('button', { name: 'Refuser et demander une modification' }).click();
   const send = next.getByRole('button', { name: 'Envoyer la demande de modification' });
@@ -157,7 +157,7 @@ test('refuser le pack avec une demande de modification écrite : le designer la 
   });
   await loginAs(page, designer);
   await go(page, 'produits/CP-C042');
-  await page.getByRole('button', { name: 'Design & Pack' }).click();
+  await openDesign(page);
   await expect(next).toContainText('Modifications demandées');
   await expect(next).toContainText('Logo plus grand, fond blanc');
   const [chooser] = await Promise.all([page.waitForEvent('filechooser'), next.getByRole('button', { name: 'Déposer la nouvelle version' }).click()]);
@@ -169,7 +169,7 @@ test('refuser le pack avec une demande de modification écrite : le designer la 
   // La Direction peut de nouveau valider
   await loginAs(page, 'Rudy Zerah');
   await go(page, 'produits/CP-C042');
-  await page.getByRole('button', { name: 'Design & Pack' }).click();
+  await openDesign(page);
   await expect(next.getByRole('button', { name: 'Valider le pack' })).toBeVisible();
 });
 
@@ -192,7 +192,7 @@ test('pack validé par tout le monde : pack, die cut et documents ne se supprime
   await resetApp(page);
   await loginAs(page, 'David');
   await go(page, 'produits/CP-T001');
-  await page.getByRole('button', { name: 'Design & Pack' }).click();
+  await openDesign(page);
   const space = page.locator('.pack-space');
   await space.getByRole('tab', { name: /^Die cut :/ }).click();
   await space.getByLabel('Déposer : Die cut').setInputFiles(file('diecut.pdf', 'application/pdf'));
@@ -202,7 +202,7 @@ test('pack validé par tout le monde : pack, die cut et documents ne se supprime
   await expect(space.getByRole('region', { name: 'Fiches qualité' }).getByTitle('Supprimer')).toHaveCount(1);
   // Toutes les validations faites
   await patchProduct(page, 'CP-T001', "for (const k of ['direction','moinard','fournisseur']) p.pack.validations[k] = { state: 'done', date: '2026-11-20' };");
-  await page.getByRole('button', { name: 'Design & Pack' }).click();
+  await openDesign(page);
   await space.getByRole('tab', { name: /^Documents :/ }).click();
   await expect(space.getByRole('region', { name: 'Fiches qualité' }).getByTitle('Supprimer')).toHaveCount(0);
   await expect(space.getByRole('region', { name: 'Fiches qualité' }).getByLabel('Verrouillé')).toHaveCount(1);
@@ -219,19 +219,19 @@ test('demander un nouveau pack (Direction, acheteur) : l’ancien pack est gard�
   });
   await loginAs(page, designer);
   await go(page, 'produits/CP-T001');
-  await page.getByRole('button', { name: 'Design & Pack' }).click();
+  await openDesign(page);
   await page.locator('.pack-space').getByLabel('Déposer : Pack', { exact: true }).setInputFiles(file('pack-ete.ai'));
   const next = page.getByRole('region', { name: 'Prochaine action' });
   // Designer et Moinard : pas de demande de nouveau pack
   await expect(next.getByRole('button', { name: 'Demander un nouveau pack' })).toHaveCount(0);
   await loginAs(page, 'Moinard');
   await go(page, 'produits/CP-T001');
-  await page.getByRole('button', { name: 'Design & Pack' }).click();
+  await openDesign(page);
   await expect(next.getByRole('button', { name: 'Demander un nouveau pack' })).toHaveCount(0);
   // Direction : demande avec le motif
   await loginAs(page, 'Rudy Zerah');
   await go(page, 'produits/CP-T001');
-  await page.getByRole('button', { name: 'Design & Pack' }).click();
+  await openDesign(page);
   await next.getByRole('button', { name: 'Demander un nouveau pack' }).click();
   await next.getByLabel('Demande de nouveau pack').fill('Nouvelle charte Camille Paris 2027.');
   await next.getByRole('button', { name: 'Envoyer la demande au designer' }).click();
@@ -240,7 +240,7 @@ test('demander un nouveau pack (Direction, acheteur) : l’ancien pack est gard�
   // Le designer : « Nouveau pack demandé », l'ancien pack est rangé dans « Ancien pack »
   await loginAs(page, designer);
   await go(page, 'produits/CP-T001');
-  await page.getByRole('button', { name: 'Design & Pack' }).click();
+  await openDesign(page);
   await expect(next).toContainText('Nouveau pack demandé');
   await expect(next).toContainText('Nouvelle charte Camille Paris 2027.');
   await expect(page.getByRole('region', { name: 'Ancien pack' })).toContainText('pack-ete.ai');
@@ -295,7 +295,7 @@ test('bouton Télécharger sous chaque rond : die cut, pack (dernière version),
   await resetApp(page);
   await loginAs(page, 'David');
   await go(page, 'produits/CP-T001');
-  await page.getByRole('button', { name: 'Design & Pack' }).click();
+  await openDesign(page);
   const space = page.locator('.pack-space');
   // Rien d'uploadé : pas de bouton
   await expect(space.getByRole('button', { name: /^Télécharger : / })).toHaveCount(0);
@@ -316,7 +316,7 @@ test('bouton Télécharger sous chaque rond : die cut, pack (dernière version),
   });
   await loginAs(page, designer);
   await go(page, 'produits/CP-T001');
-  await page.getByRole('button', { name: 'Design & Pack' }).click();
+  await openDesign(page);
   await space.getByLabel('Déposer : Pack', { exact: true }).setInputFiles(file('pack-v1.ai'));
   await space.getByLabel('Déposer : Pack', { exact: true }).setInputFiles(file('pack-v2.ai'));
   const [pk] = await Promise.all([page.waitForEvent('download'), space.getByRole('button', { name: 'Télécharger : Pack' }).click()]);
@@ -327,7 +327,7 @@ test('glisser-déposer un fichier directement sur un rond (die cut, documents, p
   await resetApp(page);
   await loginAs(page, 'David');
   await go(page, 'produits/CP-T001');
-  await page.getByRole('button', { name: 'Design & Pack' }).click();
+  await openDesign(page);
   const space = page.locator('.pack-space');
   const dropOn = async (name: RegExp, fileName: string) => {
     const dt = await page.evaluateHandle((n) => {
@@ -370,7 +370,7 @@ test('lien pack → proforma : dernier pack validé = « En production », nouve
   await expect(page.locator('main')).toContainText('En dev');
   await loginAs(page, 'Yoni Zerah');
   await go(page, 'produits/JO-J201');
-  await page.getByRole('button', { name: 'Design & Pack' }).click();
+  await openDesign(page);
   const next = page.getByRole('region', { name: 'Prochaine action' });
   await next.getByRole('button', { name: 'Valider le pack' }).click();
   await go(page, 'proformas/PF-2026-0148');
@@ -379,7 +379,7 @@ test('lien pack → proforma : dernier pack validé = « En production », nouve
   await expect(page.locator('main')).toContainText('Tous les packs validés (2/2) : statut → En production');
   // Un nouveau pack est demandé avant le booking : la proforma revient en dev
   await go(page, 'produits/JO-J201');
-  await page.getByRole('button', { name: 'Design & Pack' }).click();
+  await openDesign(page);
   await next.getByRole('button', { name: 'Demander un nouveau pack' }).click();
   await next.getByLabel('Demande de nouveau pack').fill('Nouvelle photo produit.');
   await next.getByRole('button', { name: 'Envoyer la demande au designer' }).click();

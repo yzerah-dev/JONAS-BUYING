@@ -45,6 +45,7 @@ import {
   type State,
   brandOf,
   purchasePrice,
+  useAuth,
 } from '../data/store';
 import { DEV_STAGES, type Product } from '../data/types';
 import { SITES } from '../data/seed';
@@ -73,6 +74,8 @@ import { unreadCount } from '../lib/chat';
 import { TODAY, dec, fdate, fshort, money, num, weekLabel } from '../lib/format';
 import { cur0, curSumLabel, sumCur } from '../lib/curr';
 
+import PackValidateSlide from '../components/PackValidateSlide';
+import { packsToValidate } from '../lib/packQueue';
 const ProductMatrix = lazy(() => import('../components/ProductMatrix'));
 const MatrixPanel = lazy(() => import('../components/MatrixPanel'));
 
@@ -81,9 +84,12 @@ type Tab = 'info' | 'referencement' | 'conformite' | 'overview' | 'design' | 'ma
 export default function ProductDetail() {
   const { id } = useParams();
   const { state } = useStore();
+  const auth = useAuth();
   const navigate = useNavigate();
   const location = useLocation();
   const [tab, setTab] = useState<Tab>('info');
+  // Pack à valider par moi : vue simple (le pack en grand, Valider / Refuser) ; le détail sur demande
+  const [packDetail, setPackDetail] = useState(false);
   const [rfq, setRfq] = useState(false);
   const [dup, setDup] = useState(false);
   // Par identifiant, ou par réf. JONAS (produit créé depuis le portail : identifiant provisoire, réf. attribuée à la signature)
@@ -93,6 +99,8 @@ export default function ProductDetail() {
   if (!p) return <div className="card empty">Produit introuvable.</div>;
   const q = productQuantities(state, p.id);
   const u = currentUser(state);
+  // Pack (pas le display) en attente de MA validation, hors étape fournisseur
+  const toValidate = packsToValidate(state, auth.allowed).find((x) => x.p.id === p.id && x.target === 'pack' && x.step !== 'fournisseur');
   const pg = gridOf(state, p);
   const brand = brandOf(state.brands, p.brandId);
   // Ouvert depuis une proforma (ou une fiche fournisseur) : « Retour » y revient, et ‹ › parcourent ses produits
@@ -276,8 +284,21 @@ export default function ProductDetail() {
       )}
       {tab === 'marketing' && <MarketingCard key={p.id} p={p} />}
       {tab === 'discussion' && <ProductChat p={p} />}
-      {tab === 'design' && (
+      {tab === 'design' && toValidate && !packDetail && (
         <>
+          <PackValidateSlide key={`pv-${p.id}-${toValidate.version}`} it={toValidate} />
+          <button type="button" className="btn ghost mt" onClick={() => setPackDetail(true)}>
+            Voir le détail du pack (planning, fichiers, étiquetage…)
+          </button>
+        </>
+      )}
+      {tab === 'design' && (!toValidate || packDetail) && (
+        <>
+          {toValidate && (
+            <button type="button" className="btn ghost mb" onClick={() => setPackDetail(false)}>
+              Revenir à la validation simple
+            </button>
+          )}
           <DesignCard p={p} full />
           <div className="card pad mt" aria-label="Display">
             <DisplayPane p={p} />

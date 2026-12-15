@@ -175,3 +175,11 @@ export async function signAsDirection(page: Page, pfId: string) {
   await page.getByRole('button', { name: 'Signer et tamponner' }).click();
   await expect(toast(page)).toContainText(`${pfId} signée et tamponnée`);
 }
+
+/** Onglet « Design & Pack » en vue détaillée (un valideur voit d'abord la validation simple du pack) */
+export async function openDesign(page: Page) {
+  await page.getByRole('button', { name: 'Design & Pack' }).click();
+  await page.locator('.vp-slide, .pack-space').first().waitFor();
+  const detail = page.getByRole('button', { name: /Voir le détail du pack/ });
+  if (await detail.count()) await detail.click();
+}
