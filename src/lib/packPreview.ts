@@ -6,8 +6,8 @@ import { blobUrl, driveThumb } from './blobUrl';
 
 export const PREVIEW_SIDE = 1600;
 const IMG = /\.(jpe?g|png|webp|gif|bmp)$/i;
-export const isPreviewable = (f: Pick<PackFile, 'name' | 'type' | 'id'>) =>
-  isDriveId(f.id) || f.type.startsWith('image/') || IMG.test(f.name) || f.type === 'application/pdf' || /\.(pdf|ai)$/i.test(f.name);
+export const isPreviewable = (f: Pick<PackFile, 'name' | 'type' | 'id'> & { preview?: string }) =>
+  !!f.preview || isDriveId(f.id) || f.type.startsWith('image/') || IMG.test(f.name) || f.type === 'application/pdf' || /\.(pdf|ai)$/i.test(f.name);
 const isPdfLike = (name: string, type: string) => type === 'application/pdf' || /\.(pdf|ai)$/i.test(name);
 
 function canvasJpeg(canvas: HTMLCanvasElement): Promise<Blob | undefined> {
@@ -53,11 +53,11 @@ const made = new Map<string, Promise<{ url?: string; blob?: Blob }>>();
  * `fresh` = aperçu créé à l'instant (à enregistrer pour les prochaines fois).
  */
 export async function previewOf(f: PackFile): Promise<{ url?: string; fresh?: Blob; size?: number }> {
-  if (isDriveId(f.id)) return { url: driveThumb(f.id, PREVIEW_SIDE) };
   if (f.preview) {
     const url = await blobUrl(f.preview);
     if (url) return { url, size: f.previewSize };
   }
+  if (isDriveId(f.id)) return { url: driveThumb(f.id, PREVIEW_SIDE) };
   let p = made.get(f.id);
   if (!p) {
     p = getBlob(f.id)

@@ -18095,6 +18095,8 @@ a.br-chip:hover {
   min-height: 320px;
 }
 .vp-prod-pic {
+  position: relative;
+  overflow: hidden;
   flex: 1;
   min-height: 0;
   display: flex;
@@ -18125,6 +18127,8 @@ a.br-chip:hover {
   }
 }
 .vp-prod-pic .product-pic {
+  position: static;
+  inset: auto;
   width: auto;
   height: auto;
   max-width: 100%;

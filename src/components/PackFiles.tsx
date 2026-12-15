@@ -225,8 +225,8 @@ export default function PackFiles({ p, round, onRound }: { p: Product; round?: P
   }
 
   async function view(f: PackFile) {
-    if (isPreviewable(f) && !isDriveId(f.id)) {
-      const list = (f.kind === 'pack' ? packs : of(f.kind)).filter((x) => isPreviewable(x) && !isDriveId(x.id));
+    if (isPreviewable(f) && (!!f.preview || !isDriveId(f.id))) {
+      const list = (f.kind === 'pack' ? packs : of(f.kind)).filter((x) => isPreviewable(x) && (!!x.preview || !isDriveId(x.id)));
       return setPv({ files: list, start: Math.max(0, list.indexOf(f)), title: SECTIONS.find((x) => x.kind === f.kind)?.title ?? f.name });
     }
     if (openIfDrive(f.id)) return;
@@ -436,13 +436,13 @@ export default function PackFiles({ p, round, onRound }: { p: Product; round?: P
               </button>
               {ok && (
                 <span className="ps-acts">
-                  {(r.id === 'pack' ? packs.slice(0, 1) : r.id === 'diecut' ? of('diecut') : []).some((f) => isPreviewable(f) && !isDriveId(f.id)) && (
+                  {(r.id === 'pack' ? packs.slice(0, 1) : r.id === 'diecut' ? of('diecut') : []).some((f) => isPreviewable(f) && (!!f.preview || !isDriveId(f.id))) && (
                     <button
                       type="button"
                       className="btn sm primary ps-dl"
                       aria-label={`Visualiser : ${r.label}`}
                       onClick={() => {
-                        const list = (r.id === 'pack' ? packs : of('diecut')).filter((f) => isPreviewable(f) && !isDriveId(f.id));
+                        const list = (r.id === 'pack' ? packs : of('diecut')).filter((f) => isPreviewable(f) && (!!f.preview || !isDriveId(f.id)));
                         setPv({ files: list, start: 0, title: r.label });
                       }}
                     >

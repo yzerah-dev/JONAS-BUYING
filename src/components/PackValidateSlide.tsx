@@ -33,8 +33,8 @@ function pdfImage(id: string, side: number) {
 /** Adresse de l'image à afficher pour un fichier pack (photo, PDF rendu, miniature Drive) */
 function usePackImage(f: PackFile | undefined, side: number): { url?: string; loading: boolean } {
   // Aperçu allégé enregistré au dépôt : affichage immédiat, sans charger le fichier d'origine
-  const light = f && !isDriveId(f.id) && side > 300 ? f.preview : undefined;
-  const direct = useBlobUrl(f && !isDriveId(f.id) ? (light ?? (isImage(f) ? f.id : undefined)) : undefined);
+  const light = f && side > 300 ? f.preview : undefined;
+  const direct = useBlobUrl(light ?? (f && !isDriveId(f.id) && isImage(f) ? f.id : undefined));
   const [pdf, setPdf] = useState<{ id: string; url?: string }>();
   const wantPdf = !!f && !light && !isDriveId(f.id) && !isImage(f) && isPdfLike(f);
   useEffect(() => {
@@ -46,6 +46,7 @@ function usePackImage(f: PackFile | undefined, side: number): { url?: string; lo
     };
   }, [f, side, wantPdf]);
   if (!f) return { loading: false };
+  if (light) return { url: direct, loading: !direct };
   if (isDriveId(f.id)) return { url: driveThumb(f.id, side), loading: false };
   if (light || isImage(f)) return { url: direct, loading: !direct };
   if (wantPdf) return pdf?.id === `${f.id}@${side}` ? { url: pdf.url, loading: false } : { loading: true };
