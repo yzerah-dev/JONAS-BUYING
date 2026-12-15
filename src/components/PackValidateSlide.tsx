@@ -159,7 +159,22 @@ function FileThumb({ f, on, onClick }: { f: PackFile; on: boolean; onClick: () =
 }
 
 /** Une diapositive : le pack, ses fichiers, et la décision */
-export default function PackValidateSlide({ it, pos, total, onPrev, onNext }: { it: PackItem; pos?: number; total?: number; onPrev?: () => void; onNext?: () => void }) {
+export default function PackValidateSlide({
+  it,
+  pos,
+  total,
+  onPrev,
+  onNext,
+  onDone,
+}: {
+  it: PackItem;
+  pos?: number;
+  total?: number;
+  onPrev?: () => void;
+  onNext?: () => void;
+  /** Après Valider / Refuser : passer au pack suivant à valider */
+  onDone?: () => void;
+}) {
   const { state, dispatch } = useStore();
   const auth = useAuth();
   const { p, target } = it;
@@ -248,6 +263,7 @@ export default function PackValidateSlide({ it, pos, total, onPrev, onNext }: { 
             e.preventDefault();
             if (!reason.trim()) return;
             dispatch({ type: 'rejectPack', productId: p.id, reason, target });
+            onDone?.();
             toast(`${p.ref} : refusé, commentaire envoyé au designer`);
           }}
         >
@@ -284,6 +300,7 @@ export default function PackValidateSlide({ it, pos, total, onPrev, onNext }: { 
             className="btn primary vp-big vp-yes"
             onClick={() => {
               dispatch({ type: 'validatePack', productId: p.id, target });
+              onDone?.();
               toast(`${p.ref} : ${what.toLowerCase()} validé`);
             }}
           >

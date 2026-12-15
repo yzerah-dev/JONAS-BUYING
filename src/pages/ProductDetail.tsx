@@ -100,7 +100,13 @@ export default function ProductDetail() {
   const q = productQuantities(state, p.id);
   const u = currentUser(state);
   // Pack (pas le display) en attente de MA validation, hors étape fournisseur
-  const toValidate = packsToValidate(state, auth.allowed).find((x) => x.p.id === p.id && x.target === 'pack' && x.step !== 'fournisseur');
+  const mine = packsToValidate(state, auth.allowed).filter((x) => x.target === 'pack' && x.step !== 'fournisseur');
+  const toValidate = mine.find((x) => x.p.id === p.id);
+  // Après Valider / Refuser : le produit suivant à valider (onglet Design & Pack gardé)
+  const nextToValidate = () => {
+    const nxt = mine.find((x) => x.p.id !== p.id);
+    if (nxt) navigate(`/produits/${nxt.p.id}`);
+  };
   const pg = gridOf(state, p);
   const brand = brandOf(state.brands, p.brandId);
   // Ouvert depuis une proforma (ou une fiche fournisseur) : « Retour » y revient, et ‹ › parcourent ses produits
@@ -286,7 +292,7 @@ export default function ProductDetail() {
       {tab === 'discussion' && <ProductChat p={p} />}
       {tab === 'design' && toValidate && !packDetail && (
         <>
-          <PackValidateSlide key={`pv-${p.id}-${toValidate.version}`} it={toValidate} />
+          <PackValidateSlide key={`pv-${p.id}-${toValidate.version}`} it={toValidate} onDone={nextToValidate} />
           <button type="button" className="btn ghost mt" onClick={() => setPackDetail(true)}>
             Voir le détail du pack (planning, fichiers, étiquetage…)
           </button>

@@ -159,6 +159,10 @@ test.describe('Espace Designer – démarrage des packs', () => {
     await go(page, 'design');
     await (await planCell(page, 'ABIR', 'S47')).click();
     await page.locator('.pk-row', { hasText: ref }).click();
+    // Pack à valider par le pilote : vue simple d'abord, le détail sur demande
+    const detail = page.getByRole('button', { name: /Voir le détail du pack/ });
+    await page.locator('.vp-slide, .pk-startbox').first().waitFor();
+    if (await detail.count()) await detail.click();
     await expect(page.locator('.pk-startbox')).toContainText('Commencé par ABIR');
   });
 

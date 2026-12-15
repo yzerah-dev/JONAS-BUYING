@@ -32,6 +32,8 @@ import {
   X,
 } from 'lucide-react';
 import PackFiles from '../components/PackFiles';
+import PackValidateSlide from '../components/PackValidateSlide';
+import { packsToValidate } from '../lib/packQueue';
 import DisplayPane from '../components/DisplayPane';
 import FilterChip from '../components/FilterChip';
 import AssignDesigner from '../components/AssignDesigner';
@@ -1379,6 +1381,23 @@ function PackPanel({ p, wide }: { p: Product; wide?: boolean }) {
 function PackSheet({ p, list, onPick, onClose }: { p: Product; list: Product[]; onPick: (id: string) => void; onClose: () => void }) {
   const i = list.findIndex((x) => x.id === p.id);
   const go = (d: number) => list.length > 1 && i >= 0 && onPick(list[(i + d + list.length) % list.length].id);
+  const { state } = useStore();
+  const auth = useAuth();
+  // Pack en attente de MA validation : vue simple (le pack en grand, Valider / Refuser), le détail sur demande
+  const mine = packsToValidate(state, auth.allowed).filter((x) => x.target === 'pack' && x.step !== 'fournisseur');
+  const toValidate = mine.find((x) => x.p.id === p.id);
+  /** Après Valider / Refuser : pack suivant à valider dans la liste (sinon le suivant ailleurs, sinon on ferme) */
+  const nextToValidate = () => {
+    const ids = new Set(mine.filter((x) => x.p.id !== p.id).map((x) => x.p.id));
+    const after = [...list.slice(i + 1), ...list.slice(0, Math.max(0, i))].find((x) => ids.has(x.id));
+    const nxt = after?.id ?? [...ids][0];
+    if (nxt) onPick(nxt);
+    else onClose();
+  };
+  // Détail ouvert pour ce pack seulement (le pack voisin repart sur la vue simple)
+  const [detailFor, setDetailFor] = useState<string>();
+  const detail = detailFor === p.id;
+  const setDetail = (on: boolean) => setDetailFor(on ? p.id : undefined);
   const nav = useRef({ go, onClose });
   useEffect(() => {
     nav.current = { go, onClose };
@@ -1429,7 +1448,23 @@ function PackSheet({ p, list, onPick, onClose }: { p: Product; list: Product[]; 
           </button>
         </header>
         <div className="pk-sheet-scroll">
-          <PackPanel key={p.id} p={p} wide />
+          {toValidate && !detail ? (
+            <>
+              <PackValidateSlide key={`pv-${p.id}-${toValidate.version}`} it={toValidate} onDone={nextToValidate} />
+              <button type="button" className="btn ghost mt" onClick={() => setDetail(true)}>
+                Voir le détail du pack (planning, fichiers, étiquetage…)
+              </button>
+            </>
+          ) : (
+            <>
+              {toValidate && (
+                <button type="button" className="btn ghost mb" onClick={() => setDetail(false)}>
+                  Revenir à la validation simple
+                </button>
+              )}
+              <PackPanel key={p.id} p={p} wide />
+            </>
+          )}
         </div>
       </div>
     </div>
