@@ -369,6 +369,8 @@ export type Action =
   | { type: 'planPack'; productId: string; date: ISODate | null }
   | { type: 'setPackBrief'; productId: string; brief: string }
   | { type: 'requestNewPack'; productId: string; reason: string }
+  /** Aperçu allégé créé à la première visualisation d'un fichier pack déposé avant cette fonction */
+  | { type: 'setPackFilePreview'; productId: string; fileId: string; preview: string; previewSize: number; target?: PackTarget }
   | { type: 'addPackFiles'; productId: string; kind: PackFileKind; files: Omit<PackFile, 'kind' | 'version' | 'uploadedAt' | 'uploadedBy'>[]; fromDrive?: boolean; target?: PackTarget }
   | { type: 'removePackFile'; productId: string; fileId: string; target?: PackTarget }
   | { type: 'setCapacity'; designer: string; capacity: number | null }
@@ -812,6 +814,12 @@ export function isAllowed(s: State, a: Action): boolean {
         a.brands.every((b) => b.id && b.name.trim()) &&
         s.products.every((p) => p.brandId === 'jonas' || a.brands.some((b) => b.id === p.brandId) || !s.brands.some((b) => b.id === p.brandId))
       );
+    case 'setPackFilePreview': {
+      const p = s.products.find((x) => x.id === a.productId);
+      const tr = p && trackOf(p, a.target);
+      if (!p || !tr?.files?.some((f) => f.id === a.fileId && !f.preview)) return false;
+      return isSupplier(u) ? p.supplierId === u.supplierId : !isForwarder(u);
+    }
     case 'addPackFiles':
       // Pack existant retrouvé dans Google Drive : importable aussi par l'équipe qui gère les fiches (Direction, acheteurs)
       // Display : die cut, fichier fini (versions) et dossier créa seulement
@@ -3268,6 +3276,11 @@ function applyAction(s: State, a: Action): State {
       const add = new Map(a.items.map((i) => [i.productId, i.photos]));
       return { ...s, products: s.products.map((p) => (add.has(p.id) ? withPhotos(p, [...allPhotos(p), ...add.get(p.id)!]) : p)) };
     }
+    case 'setPackFilePreview':
+      return mapP(s, a.productId, (p) => {
+        const tr = trackOf(p, a.target);
+        return putTrack(p, a.target, { files: (tr.files ?? []).map((f) => (f.id === a.fileId ? { ...f, preview: a.preview, previewSize: a.previewSize } : f)) });
+      });
     case 'addPackFiles':
       if (a.target === 'display')
         return mapP(s, a.productId, (p) => {

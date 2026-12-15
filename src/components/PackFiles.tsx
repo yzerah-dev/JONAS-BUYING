@@ -6,6 +6,8 @@ import { deleteBlob, newFileId, supplierScope, ext, fromDrop, fromInput, fsize, 
 import { fstamp } from '../lib/format';
 import { toast } from './ui-shared';
 import PdfViewer from './PdfViewer';
+import PackPreview from './PackPreview';
+import { isPreviewable, makePreview } from '../lib/packPreview';
 
 const IMAGE = new Set(['png', 'jpg', 'jpeg', 'gif', 'webp', 'svg']);
 const isImage = (f: PackFile) => IMAGE.has(ext(f.name));
@@ -120,6 +122,8 @@ export default function PackFiles({ p, round, onRound }: { p: Product; round?: P
   const [over, setOver] = useState<PackFileKind | null>(null);
   const [overRound, setOverRound] = useState<Round | null>(null);
   const [preview, setPreview] = useState<string | null>(null);
+  /** « Visualiser » : aperçu allégé, sans téléchargement */
+  const [pv, setPv] = useState<{ files: PackFile[]; start: number; title: string } | null>(null);
   const [allOpen, setAllOpen] = useState(false);
   const [docType, setDocType] = useState(QUALITY_TYPES[0]);
   // Rond ouvert : le designer arrive sur le pack ; les autres sur le premier rond à faire
@@ -156,7 +160,7 @@ export default function PackFiles({ p, round, onRound }: { p: Product; round?: P
     if (!picked.length) return toast('Brief marketing : déposez des photos (JPG, PNG, WEBP…)');
     setBusy(`Envoi de ${picked.length} fichier(s)…`);
     try {
-      const metas = [];
+      const metas: { id: string; name: string; path: string; size: number; type: string; docType?: string }[] = [];
       for (const [i, { file, path }] of picked.entries()) {
         const id = newFileId(supplierScope(p.supplierId), `${p.id}-${kind}`, i);
         await putBlob(id, file);
@@ -170,6 +174,27 @@ export default function PackFiles({ p, round, onRound }: { p: Product; round?: P
         });
       }
       dispatch({ type: 'addPackFiles', productId: p.id, kind, files: metas });
+      // Aperçu allégé (pack, die cut, ancien pack), créé en arrière-plan : le dépôt n'attend pas
+      if (['pack', 'diecut', 'oldpack'].includes(kind))
+        picked.forEach(({ file }, i) => {
+          const id = metas[i].id;
+          if (!isPreviewable({ id, name: file.name, type: file.type })) return;
+          void makePreview(file, file.name, file.type).then(async (pb) => {
+            if (!pb) return;
+            let pid = id;
+            if (pb !== file) {
+              pid = newFileId(supplierScope(p.supplierId), `${p.id}-preview`, i);
+              if (
+                !(await putBlob(pid, pb).then(
+                  () => true,
+                  () => false,
+                ))
+              )
+                return;
+            }
+            dispatch({ type: 'setPackFilePreview', productId: p.id, fileId: id, preview: pid, previewSize: pb.size });
+          });
+        });
       const title = SECTIONS.find((s) => s.kind === kind)!.title;
       toast(kind === 'pack' ? `Pack V${Math.max(p.pack.artworkVersions, ...packs.map((f) => f.version ?? 0)) + 1} envoyé en validation` : `${metas.length} fichier(s) ajouté(s) : ${title}`);
     } catch (e) {
@@ -200,6 +225,10 @@ export default function PackFiles({ p, round, onRound }: { p: Product; round?: P
   }
 
   async function view(f: PackFile) {
+    if (isPreviewable(f) && !isDriveId(f.id)) {
+      const list = (f.kind === 'pack' ? packs : of(f.kind)).filter((x) => isPreviewable(x) && !isDriveId(x.id));
+      return setPv({ files: list, start: Math.max(0, list.indexOf(f)), title: SECTIONS.find((x) => x.kind === f.kind)?.title ?? f.name });
+    }
     if (openIfDrive(f.id)) return;
     const blob = await getBlob(f.id);
     if (!blob) return toast('Fichier introuvable sur cet appareil.');
@@ -370,6 +399,7 @@ export default function PackFiles({ p, round, onRound }: { p: Product; round?: P
   return (
     <div className="pf-files pack-space">
       {viewed && <PdfViewer {...viewed} onClose={() => setViewed(null)} />}
+      {pv && <PackPreview p={p} files={pv.files} start={pv.start} title={pv.title} onClose={() => setPv(null)} />}
       {/* Trois ronds : die cut, pack, documents — vert quand c'est uploadé */}
       <div className="ps-rounds" role="tablist">
         {ROUNDS.map((r) => {
@@ -405,9 +435,24 @@ export default function PackFiles({ p, round, onRound }: { p: Product; round?: P
                 <small>{ok ? roundStatus(r.id) : 'À uploader'}</small>
               </button>
               {ok && (
-                <button type="button" className="btn sm ps-dl" aria-label={`Télécharger : ${r.label}`} onClick={() => downloadRound(r.id)} disabled={!!busy}>
-                  <Download size={14} /> Télécharger
-                </button>
+                <span className="ps-acts">
+                  {(r.id === 'pack' ? packs.slice(0, 1) : r.id === 'diecut' ? of('diecut') : []).some((f) => isPreviewable(f) && !isDriveId(f.id)) && (
+                    <button
+                      type="button"
+                      className="btn sm primary ps-dl"
+                      aria-label={`Visualiser : ${r.label}`}
+                      onClick={() => {
+                        const list = (r.id === 'pack' ? packs : of('diecut')).filter((f) => isPreviewable(f) && !isDriveId(f.id));
+                        setPv({ files: list, start: 0, title: r.label });
+                      }}
+                    >
+                      <Eye size={14} /> Visualiser
+                    </button>
+                  )}
+                  <button type="button" className="btn sm ps-dl" aria-label={`Télécharger : ${r.label}`} onClick={() => downloadRound(r.id)} disabled={!!busy}>
+                    <Download size={14} /> Télécharger
+                  </button>
+                </span>
               )}
             </div>
           );

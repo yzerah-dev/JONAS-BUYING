@@ -189,6 +189,9 @@ export interface PackFile {
   type: string;
   /** Numéro de version (fichiers pack) */
   version?: number;
+  /** Aperçu allégé (JPEG ≈ 1 600 px) pour vérifier à l'écran sans télécharger le fichier */
+  preview?: string;
+  previewSize?: number;
   uploadedAt: string;
   uploadedBy: string;
 }
