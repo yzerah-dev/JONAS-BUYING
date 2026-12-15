@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { Loader2, Plus, Send, X } from 'lucide-react';
 import { currentUser, manualCodes, nextProformaId, supplierTerms, UNASSIGNED, useAuth, useStore } from '../data/store';
 import { isSupplier } from '../data/permissions';
@@ -109,6 +109,8 @@ function NewProformaDialog({ onClose, onCreated }: { onClose: () => void; onCrea
     } else toast(t('po.none'));
   };
 
+  // Bouton cliqué : brouillon (commande interne à travailler) ou commande envoyée au fournisseur
+  const asDraft = useRef(false);
   const submit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!title.trim()) return toast(t('np.needTitle'));
@@ -131,9 +133,9 @@ function NewProformaDialog({ onClose, onCreated }: { onClose: () => void; onCrea
       await putBlob(fileId, file);
       f = { fileId, name: file.name, size: file.size, mime: isSheet(file) ? sheetMime(file) : file.type };
     }
-    let order: { source: typeof source; file?: { fileId: string; name: string; size: number; mime: string } } | undefined;
+    let order: { source: typeof source; file?: { fileId: string; name: string; size: number; mime: string }; draft?: boolean } | undefined;
     if (!supplierSide) {
-      order = { source };
+      order = { source, ...(asDraft.current && !file ? { draft: true } : {}) };
       if (orderFile && source !== 'saisie') {
         const fileId = newFileId(supplierScope(supplierId), id, 1);
         await putBlob(fileId, orderFile);
@@ -143,7 +145,15 @@ function NewProformaDialog({ onClose, onCreated }: { onClose: () => void; onCrea
     const ls1 = supplierSide ? ls0 : ls0.map((l) => (l.newProduct ? { ...l, newProduct: { ...l.newProduct, brandId: l.newProduct.brandId || newBrand, designer: newDesigner } } : l));
     const ls = await withLinePhotos(lines, ls1, supplierId, id);
     dispatch({ type: 'createProforma', id, supplierId, title, etd, eta, lines: ls, file: f, order });
-    toast(supplierSide ? t('np.createdSup', { id }) : file ? t('np.createdJonas', { id }) : t('po.created', { id }));
+    toast(
+      supplierSide
+        ? t('np.createdSup', { id })
+        : file
+          ? t('np.createdJonas', { id })
+          : order?.draft
+            ? `Commande ${id} enregistrée en brouillon : à travailler, puis « Valider et demander la proforma »`
+            : t('po.created', { id }),
+    );
     onClose();
     onCreated?.(id);
   };
@@ -295,7 +305,12 @@ function NewProformaDialog({ onClose, onCreated }: { onClose: () => void; onCrea
           <button type="button" className="btn" onClick={onClose}>
             {t('np.cancel')}
           </button>
-          <button type="submit" className="btn primary">
+          {!supplierSide && !file && (
+            <button type="submit" className="btn" onClick={() => (asDraft.current = true)} title="La commande reste interne : vous la travaillez, puis vous demandez la proforma">
+              Enregistrer en brouillon
+            </button>
+          )}
+          <button type="submit" className="btn primary" onClick={() => (asDraft.current = false)}>
             {supplierSide ? <Send size={16} /> : <Plus size={16} />} {supplierSide ? t('np.send') : file ? t('np.create') : t('po.create')}
           </button>
         </footer>

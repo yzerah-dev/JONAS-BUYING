@@ -52,7 +52,8 @@ export function detectMailEvents(prev: State, next: State): MailEvent[] {
   for (const pf of next.proformas) {
     const old = before.get(pf.id);
     // Commande JONAS : demande de proforma au fournisseur
-    if (!old && pf.order && !pf.versions?.length) out.push({ kind: 'order', supplierId: pf.supplierId, proformaId: pf.id });
+    // (pas pour un brouillon : l'e-mail part quand la commande est validée)
+    if (pf.order && !pf.order.draft && !pf.versions?.length && (!old || old.order?.draft)) out.push({ kind: 'order', supplierId: pf.supplierId, proformaId: pf.id });
     if (!old) continue;
     // Signature d'une version déposée par le fournisseur
     const signedNow = (pf.versions ?? []).some((v) => v.status === 'signee' && old.versions?.find((o) => o.version === v.version)?.status !== 'signee');

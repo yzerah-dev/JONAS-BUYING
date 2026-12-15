@@ -207,7 +207,11 @@ export type Action =
       eta: ISODate;
       lines: ImportLine[];
       /** Commande JONAS : origine des articles et fichier importé */
-      order?: { source: 'saisie' | 'excel' | 'bc' | 'ia' | 'panier'; file?: { fileId: string; name: string; size: number; mime: string } };
+      order?: {
+        source: 'saisie' | 'excel' | 'bc' | 'ia' | 'panier';
+        file?: { fileId: string; name: string; size: number; mime: string };
+        /** Brouillon : à travailler avant de demander la proforma */ draft?: boolean;
+      };
       /** Proforma déposée par le fournisseur (obligatoire côté fournisseur) */
       file?: { fileId: string; name: string; size: number; mime: string };
     }
@@ -219,6 +223,8 @@ export type Action =
   /** Conditions et usine du fournisseur (incoterm, port, audits) : JONAS ou le fournisseur lui-même */
   | { type: 'setSupplierProfile'; supplierId: string; incoterm?: string; port?: string; audit?: SupplierAudit }
   | { type: 'cancelOrder'; id: string }
+  /** Commande en brouillon validée : bon de commande envoyé, proforma demandée au fournisseur */
+  | { type: 'requestProforma'; id: string }
   | { type: 'cancelProforma'; id: string; reason: string }
   | { type: 'restoreProforma'; id: string }
   /** Annuler un produit d'une proforma pas encore signée (et le rétablir) */
@@ -1077,6 +1083,10 @@ export function isAllowed(s: State, a: Action): boolean {
       if (isSupplier(u)) return a.supplierId === u.supplierId && !!a.file;
       return can(u, 'proforma.edit') || can(u, 'proforma.sign');
     }
+    case 'requestProforma': {
+      const pf = s.proformas.find((x) => x.id === a.id);
+      return !!pf?.order?.draft && !pf.cancelled && pf.lines.length > 0 && !isSupplier(u) && (can(u, 'proforma.edit') || can(u, 'proforma.sign'));
+    }
     case 'requestSplit': {
       // Expédition partielle : le fournisseur (problème usine) ou JONAS (priorité) la demande, l'autre l'accepte
       const pf = s.proformas.find((x) => x.id === a.id);
@@ -1109,6 +1119,8 @@ export function isAllowed(s: State, a: Action): boolean {
       // JONAS (acheteurs, Direction, pilote) peut aussi déposer la proforma reçue du fournisseur (e-mail, WeChat…)
       if (!pf || !(isSupplier(u) ? pf.supplierId === u.supplierId : u.role === 'pilote' || (!isForwarder(u) && (can(u, 'proforma.edit') || can(u, 'proforma.sign'))))) return false;
       if (['en_transit', 'arrive'].includes(pf.status) || (pf.split && pf.split.part > 1)) return false;
+      // Brouillon : le fournisseur ne le voit pas tant que la commande n'est pas validée
+      if (isSupplier(u) && pf.order?.draft) return false;
       if (a.lines && !importLinesOk(s, pf.supplierId, a.lines)) return false;
       return !signedVersion(pf) || !!a.reason?.trim();
     }
@@ -2088,7 +2100,9 @@ function applyAction(s: State, a: Action): State {
         balanceDue: addDays(a.etd, terms.balanceDays),
         balanceDays: terms.balanceDays,
         documents: ['Conditions d’achat.pdf'],
-        order: bySupplier ? undefined : { at: nowStamp(), by: me, source: a.order?.source ?? 'saisie', file: a.order?.file },
+        order: bySupplier
+          ? undefined
+          : { at: nowStamp(), by: me, source: a.order?.source ?? 'saisie', file: a.order?.file, ...(a.order?.draft ? { draft: true } : { requestedAt: nowStamp(), requestedBy: me }) },
         versions: a.file
           ? [{ version: 1, fileId: a.file.fileId, name: a.file.name, size: a.file.size, type: a.file.mime, uploadedAt: nowStamp(), uploadedBy: me, status: 'a_signer', lines: mat.lines }]
           : undefined,
@@ -2098,13 +2112,21 @@ function applyAction(s: State, a: Action): State {
             user: me,
             text: bySupplier
               ? 'Proforma créée et déposée par le fournisseur'
-              : `Commande JONAS passée (${a.order?.source === 'excel' ? 'import Excel' : a.order?.source === 'bc' ? 'bon de commande' : a.order?.source === 'ia' ? 'assistant IA' : 'articles saisis'}) : en attente de la proforma du fournisseur`,
+              : a.order?.draft
+                ? `Commande en brouillon (${a.order?.source === 'excel' ? 'import Excel' : a.order?.source === 'bc' ? 'bon de commande' : a.order?.source === 'ia' ? 'assistant IA' : a.order?.source === 'panier' ? 'panier' : 'articles saisis'}) : à travailler avant de demander la proforma`
+                : `Commande JONAS passée (${a.order?.source === 'excel' ? 'import Excel' : a.order?.source === 'bc' ? 'bon de commande' : a.order?.source === 'ia' ? 'assistant IA' : 'articles saisis'}) : en attente de la proforma du fournisseur`,
           },
           ...(mat.created.length ? [{ date: TODAY, user: me, text: `${mat.created.length} produit(s) créé(s) depuis la proforma : ${mat.created.map((p) => p.ref).join(', ')}` }] : []),
         ],
       };
       return { ...s, products: withMaterialized(s.products, mat), proformas: [...s.proformas, pf] };
     }
+    case 'requestProforma':
+      return mapPF(s, a.id, (pf) => ({
+        ...pf,
+        order: { ...pf.order!, draft: undefined, requestedAt: nowStamp(), requestedBy: me },
+        history: [...pf.history, hist(me, 'Commande validée : bon de commande envoyé, proforma demandée au fournisseur')],
+      }));
     case 'cancelOrder': {
       // Ses quantités sortent aussi des conteneurs prévisionnels (sinon : conteneurs orphelins, pages en erreur)
       const next = withoutAllocations(s, a.id);
@@ -3618,6 +3640,8 @@ function describe(s: State, a: Action): { target?: string; text: string } | null
     }
     case 'updateSupplier':
       return { target: a.supplier.id, text: `Fournisseur modifié : ${a.supplier.name}` };
+    case 'requestProforma':
+      return { target: a.id, text: 'Commande validée : proforma demandée au fournisseur' };
     case 'setSupplierProfile':
       return { target: a.supplierId, text: `Conditions / usine mises à jour${a.incoterm ? ` · ${a.incoterm}` : ''}${a.port ? ` ${a.port}` : ''}` };
     case 'addSupplier':

@@ -23,7 +23,7 @@ export function notificationsFor(s: State): Notice[] {
 
   // Proformas à signer
   if (can(u, 'proforma.sign')) {
-    const n = s.proformas.filter((p) => p.status === 'a_signer');
+    const n = s.proformas.filter((p) => p.status === 'a_signer' && !p.order?.draft);
     if (n.length)
       add({ id: `sign-${n.map((p) => p.id).join(',')}`, level: 'orange', title: `${n.length} proforma(s) à signer`, detail: n.map((p) => p.id).join(', '), to: '/proformas?statut=a_signer' });
   }

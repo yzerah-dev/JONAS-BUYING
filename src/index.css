@@ -18269,3 +18269,19 @@ a.br-chip:hover {
   background: #fff;
   box-shadow: 0 1px 4px rgba(0, 0, 0, 0.12);
 }
+.pfx-st.draft {
+  background: #fff1e0;
+  color: #9a5b00;
+}
+.pfx-st.draft i {
+  background: #f59e0b;
+}
+.draft-banner {
+  display: flex;
+  gap: 14px;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  border-left: 4px solid #f59e0b;
+  margin-bottom: 12px;
+}

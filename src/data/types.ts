@@ -525,6 +525,11 @@ export interface PurchaseOrder {
   source: 'saisie' | 'excel' | 'bc' | 'ia' | 'panier';
   /** Fichier importé (Excel ou bon de commande), téléchargeable par le fournisseur */
   file?: { fileId: string; name: string; size: number; mime: string };
+  /** Brouillon : commande / offre travaillée en interne, pas encore envoyée ; le fournisseur ne la voit pas */
+  draft?: boolean;
+  /** Validée : proforma demandée au fournisseur (date, personne) */
+  requestedAt?: string;
+  requestedBy?: string;
 }
 
 export interface SplitRequest {

@@ -431,6 +431,13 @@ function useRowData(p: Proforma, state: State) {
 }
 
 function StatusCell({ p, onSign }: { p: Proforma; onSign?: (id: string) => void }) {
+  if (p.order?.draft)
+    return (
+      <div className="pf-sign">
+        <DraftDot />
+        <small className="pf-bk-wait">À travailler, puis demander la proforma</small>
+      </div>
+    );
   const revision = pendingRevision(p);
   if (revision)
     return (
@@ -573,6 +580,15 @@ function EtdEta({ p, state }: { p: Proforma; state: State }) {
   );
 }
 
+/** Commande en brouillon : pas encore envoyée au fournisseur */
+function DraftDot() {
+  return (
+    <span className="pfx-st draft">
+      <i /> Brouillon
+    </span>
+  );
+}
+
 /** Statut en pastille : point de couleur + libellé (maquette) */
 function StatusDot({ status }: { status: ProformaStatus }) {
   return (
@@ -621,7 +637,7 @@ function PfCard({ p, state, showMoney, onSign, onOpen, move }: RowProps) {
         </small>
         <EtdEta p={p} state={state} />
         <div className="pfg-row">
-          <StatusDot status={p.status} />
+          {p.order?.draft ? <DraftDot /> : <StatusDot status={p.status} />}
           {packsDone ? (
             <span className="pfx-ok" title="Packs validés">
               <Check size={18} strokeWidth={3} /> OK
@@ -704,9 +720,13 @@ function Row({ p, state, showMoney, onSign, onOpen, move }: RowProps) {
         )}
       </td>
       <td>
-        <StatusDot status={p.status} />
+        {p.order?.draft ? <DraftDot /> : <StatusDot status={p.status} />}
         {revision && <small className="pfx-note">Modification v{revision.version} à signer</small>}
-        {p.status === 'a_signer' && !pendingVersion(p) && <small className="pfx-note">Attente de la proforma du fournisseur</small>}
+        {p.order?.draft ? (
+          <small className="pfx-note">À travailler, puis demander la proforma</small>
+        ) : (
+          p.status === 'a_signer' && !pendingVersion(p) && <small className="pfx-note">Attente de la proforma du fournisseur</small>
+        )}
       </td>
       <td className="c">
         <EtdEta p={p} state={state} />

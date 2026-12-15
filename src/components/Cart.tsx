@@ -143,7 +143,7 @@ export function SupplierCartCard({ supplierId, onOrdered }: { supplierId: string
   const cbm = list.reduce((t, { p, qty }) => t + (p.pcb ? Math.ceil(qty / p.pcb) * p.cbmCarton : 0), 0);
   const fid = supplierId.replace(/\W/g, '');
   const setQty = (p: Product, qty: number) => dispatch({ type: 'setCartQty', productId: p.id, qty });
-  const order = () => {
+  const order = (draft = false) => {
     const id = nextProformaId(state);
     dispatch({
       type: 'createProforma',
@@ -153,10 +153,14 @@ export function SupplierCartCard({ supplierId, onOrdered }: { supplierId: string
       etd,
       eta: addDays(etd, 35),
       lines: list.map(({ p, qty }) => ({ productId: p.id, qty, price: purchasePrice(state, p.id).price })),
-      order: { source: 'panier' },
+      order: { source: 'panier', ...(draft ? { draft: true } : {}) },
     });
     dispatch({ type: 'clearCart', supplierId });
-    toast(`Commande ${id} validée : bon de commande envoyé à ${sup.shortName}, qui dépose sa proforma`);
+    toast(
+      draft
+        ? `Commande ${id} enregistrée en brouillon : à travailler, puis « Valider et demander la proforma »`
+        : `Commande ${id} validée : bon de commande envoyé à ${sup.shortName}, qui dépose sa proforma`,
+    );
     const last = (state.carts ?? []).length <= 1;
     onOrdered?.(id, last);
     if (last) navigate(`/proformas/${id}`);
@@ -252,7 +256,10 @@ export function SupplierCartCard({ supplierId, onOrdered }: { supplierId: string
           Chargement souhaité
           <input id={`ct-d-${fid}`} className="input" type="date" value={etd} onChange={(e) => setEtd(e.target.value)} />
         </label>
-        <button type="button" className="btn primary" disabled={!list.length} onClick={order}>
+        <button type="button" className="btn" disabled={!list.length} onClick={() => order(true)} title="La commande reste interne : vous la travaillez, puis vous demandez la proforma">
+          Enregistrer en brouillon (à travailler)
+        </button>
+        <button type="button" className="btn primary" disabled={!list.length} onClick={() => order()}>
           Valider · envoyer le bon de commande et demander la proforma
         </button>
       </div>

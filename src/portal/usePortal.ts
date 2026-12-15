@@ -18,7 +18,8 @@ export function usePortal() {
   const supplier = state.suppliers.find((s) => s.id === user.supplierId);
   const sid = supplier?.id;
   const products = state.products.filter((p) => p.supplierId === sid);
-  const proformas = state.proformas.filter((p) => p.supplierId === sid);
+  // Brouillons JONAS (commande pas encore validée) : invisibles pour le fournisseur
+  const proformas = state.proformas.filter((p) => p.supplierId === sid && !p.order?.draft);
   const containers = state.containers.filter((c) => c.supplierId === sid);
 
   const packsToValidate = products.filter(awaitsAny);

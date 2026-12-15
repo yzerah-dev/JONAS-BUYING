@@ -8,6 +8,7 @@ import { downloadPaymentProof } from '../lib/paymentProof';
 import { saveBlob } from '../lib/files';
 import {
   ArrowLeft,
+  Send,
   Boxes,
   Calendar,
   Check,
@@ -122,18 +123,21 @@ export default function ProformaDetail() {
         <button className="btn ghost" onClick={() => navigate(-1)}>
           <ArrowLeft size={20} />
         </button>
-        <h1>Proforma {pf.id}</h1>
+        <h1>
+          {pf.order?.draft ? 'Commande' : 'Proforma'} {pf.id}
+        </h1>
         {shipmentLabel(state, pf) && <span className="pill violet">{shipmentLabel(state, pf)}</span>}
-        <ProformaStatusPill status={pf.status} />
+        {pf.order?.draft ? <span className="pill orange">Brouillon · non envoyée</span> : <ProformaStatusPill status={pf.status} />}
         <ImportedTag tag={pf.imported} />
         <div className="grow" />
         <OrderDocsButtons pf={pf} />
         <BookingRequestButton pf={pf} />
         {pf.booking && <BookingState pf={pf} />}
         <AskNewProformaButton pf={pf} />
-        <SignButton pf={pf} />
+        {!pf.order?.draft && <SignButton pf={pf} />}
         <ProformaCancelButtons pf={pf} />
       </div>
+      <DraftBanner pf={pf} />
       <AskedBanner pf={pf} onUpload={() => setTab('documents')} />
 
       <div className="row wrap gap-lg" style={{ alignItems: 'stretch' }}>
@@ -700,6 +704,38 @@ function PayLine({ pf, kind, amountCur, currency, paid, due }: { pf: Proforma; k
       )}
       <PaymentsList pf={pf} kind={kind} />
     </div>
+  );
+}
+
+/**
+ * Commande en brouillon : on la travaille (produits, quantités, prix) sans que le fournisseur la voie ;
+ * « Valider et demander la proforma » envoie le bon de commande et ouvre la commande dans son portail.
+ */
+function DraftBanner({ pf }: { pf: Proforma }) {
+  const { state, dispatch } = useStore();
+  const auth = useAuth();
+  if (!pf.order?.draft) return null;
+  const sup = byId(state.suppliers, pf.supplierId);
+  const can = auth.allowed({ type: 'requestProforma', id: pf.id });
+  return (
+    <section className="card pad draft-banner" aria-label="Commande en brouillon">
+      <div>
+        <b>Commande en brouillon : pas encore envoyée à {sup.name}</b>
+        <div className="small muted">Ajoutez, retirez des produits, changez les quantités et les prix (onglet Produits). Le fournisseur ne voit rien tant que la commande n’est pas validée.</div>
+      </div>
+      {can && (
+        <button
+          type="button"
+          className="btn primary"
+          onClick={() => {
+            dispatch({ type: 'requestProforma', id: pf.id });
+            toast(`Commande ${pf.id} validée : bon de commande envoyé à ${sup.shortName || sup.name}, qui dépose sa proforma`);
+          }}
+        >
+          <Send size={16} /> Valider et demander la proforma
+        </button>
+      )}
+    </section>
   );
 }
 
