@@ -999,6 +999,7 @@ export const zh: Record<Key, string> = {
   'cl.invoice': '发票',
   'cl.invoiceHint': '商业发票（Invoice）',
   'cl.telex': '电放单',
+  'cl.view': '查看',
   'cl.telexHint': '电放提单（Telex release）',
   'cl.searchDocs': '搜索文件（邮件和云盘）',
   'cl.searchDocsHint': '在邮件和云盘中查找提单、装箱单、发票和电放单',

@@ -18202,3 +18202,70 @@ a.br-chip:hover {
     grid-template-columns: auto minmax(0, 1fr);
   }
 }
+
+/* Documents du conteneur : Voir / Télécharger en icônes ; tableur affiché à l'écran */
+.ctp-acts {
+  display: inline-flex;
+  gap: 4px;
+  justify-content: center;
+}
+.ctp-round > small {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  max-width: 100%;
+}
+.pdfv-sheet {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  flex: 1;
+}
+.pdfv-tabs {
+  display: flex;
+  gap: 4px;
+  flex-wrap: wrap;
+  padding: 6px 0;
+}
+.pdfv-tabs button {
+  border: 1px solid var(--line);
+  background: #fff;
+  border-radius: 8px;
+  padding: 3px 10px;
+  font-size: 12px;
+}
+.pdfv-tabs button.on {
+  background: var(--green);
+  color: #fff;
+  border-color: var(--green);
+}
+.pdfv-table {
+  overflow: auto;
+  flex: 1;
+  min-height: 300px;
+  max-height: 75vh;
+  font-size: 12px;
+}
+.pdfv-table table {
+  border-collapse: collapse;
+}
+.pdfv-table td {
+  border: 1px solid #e5e7eb;
+  padding: 3px 6px;
+  white-space: nowrap;
+}
+
+.pdfv-pages {
+  overflow: auto;
+  max-height: 78vh;
+  display: grid;
+  gap: 10px;
+  justify-items: center;
+  background: #f3f4f4;
+  padding: 10px;
+}
+.pdfv-pages img {
+  max-width: 100%;
+  background: #fff;
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.12);
+}

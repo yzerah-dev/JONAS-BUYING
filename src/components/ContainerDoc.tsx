@@ -1,11 +1,12 @@
 import { useRef, useState, type ReactNode } from 'react';
-import { Check, Download, FileText, Upload } from 'lucide-react';
+import { Check, Download, Eye, FileText, Upload } from 'lucide-react';
 import { currentUser, useAuth, useStore } from '../data/store';
 import { isForwarder, isSupplier } from '../data/permissions';
 import ContainerDocSearch from './ContainerDocSearch';
 import type { Container } from '../data/types';
 import { forwarderScope, newFileId, putBlob, supplierScope } from '../lib/files';
-import { downloadContainerDoc } from '../lib/containerDocs';
+import { containerDocBlob, downloadContainerDoc } from '../lib/containerDocs';
+import PdfViewer from './PdfViewer';
 import { toast } from './ui-shared';
 import { useT } from '../i18n';
 import type { Key } from '../i18n/dict';
@@ -100,6 +101,8 @@ export function ContainerPapers({ c }: { c: Container }) {
   // Recherche dans Gmail / Drive : l'équipe JONAS (sa propre boîte Google)
   const me = currentUser(state);
   const canSearch = canUpload && !isSupplier(me) && !isForwarder(me);
+  // « Voir » : le document à l'écran, sans téléchargement
+  const [viewed, setViewed] = useState<{ blob: Blob; name: string; title: string } | null>(null);
   const changed = clean !== (c.number ?? '') || seal.trim().toUpperCase() !== (c.seal ?? '');
   return (
     <div className="ctp">
@@ -151,15 +154,30 @@ export function ContainerPapers({ c }: { c: Container }) {
               <b>{t(r.label)}</b>
               <small title={t(r.hint)}>{f ? f.name : noted ? t('cl.notedNoFile') : t('cl.toUpload')}</small>
               {f && (
-                <button type="button" className="btn sm" onClick={() => downloadContainerDoc(c, r.doc)} aria-label={`${t('cl.download')} ${t(r.label)}`}>
-                  <Download size={13} /> {t('cl.download')}
-                </button>
+                <span className="ctp-acts">
+                  <button
+                    type="button"
+                    className="btn sm primary"
+                    title={t('cl.view')}
+                    aria-label={`${t('cl.view')} ${t(r.label)}`}
+                    onClick={async () => {
+                      const x = await containerDocBlob(c, r.doc);
+                      if (x) setViewed({ ...x, title: t(r.label) });
+                    }}
+                  >
+                    <Eye size={14} />
+                  </button>
+                  <button type="button" className="btn sm" title={t('cl.download')} onClick={() => downloadContainerDoc(c, r.doc)} aria-label={`${t('cl.download')} ${t(r.label)}`}>
+                    <Download size={14} />
+                  </button>
+                </span>
               )}
             </div>
           );
         })}
       </div>
       {canSearch && <ContainerDocSearch c={c} />}
+      {viewed && <PdfViewer {...viewed} pdfAsImages onClose={() => setViewed(null)} />}
     </div>
   );
 }
