@@ -1,5 +1,6 @@
 import { useState } from 'react';
-import { Check } from 'lucide-react';
+import { Check, ChevronLeft } from 'lucide-react';
+import { Link } from 'react-router-dom';
 import { currentUser, trackOf, useAuth, useStore } from '../data/store';
 import { VALIDATION_LABELS } from '../data/types';
 import { fshort, TODAY } from '../lib/format';
@@ -28,6 +29,12 @@ export default function PackValidation() {
   return (
     <div className="vp-app">
       <header className="vp-top">
+        {/* Direction, acheteurs… : retour au reste de l'application (le valideur Moinard n'a que cet écran) */}
+        {me.role !== 'validateur' && (
+          <Link to="/" className="btn sm vp-back" aria-label="Retour au menu">
+            <ChevronLeft size={16} /> Menu
+          </Link>
+        )}
         <span className="logo-mark">J</span>
         <div className="grow">
           <b>Validation des packs</b>

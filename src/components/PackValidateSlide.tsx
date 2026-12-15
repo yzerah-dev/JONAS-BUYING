@@ -5,11 +5,11 @@ import { Link, useLocation } from 'react-router-dom';
 import { Check, ChevronLeft, ChevronRight, Download, FileQuestion, X, ZoomIn } from 'lucide-react';
 import { byId, trackOf, useAuth, useStore } from '../data/store';
 import type { PackFile } from '../data/types';
-import { getBlob, isDriveId, openIfDrive, saveBlob } from '../lib/files';
+import { driveFileUrl, getBlob, isDriveId, openIfDrive, saveBlob } from '../lib/files';
 import { driveThumb, useBlobUrl } from '../lib/blobUrl';
 import { pdfPageImages } from '../lib/proformaExtract';
 import type { PackItem } from '../lib/packQueue';
-import { ProductThumb } from './ui';
+import { ProductPic, ProductThumb } from './ui';
 import { toast } from './ui-shared';
 
 const isPdfLike = (f: PackFile) => f.type === 'application/pdf' || /\.(pdf|ai)$/i.test(f.name);
@@ -60,13 +60,13 @@ async function openFile(f: PackFile) {
 }
 
 /** Le pack en grand : un clic l'ouvre en plein écran */
-function Visual({ f, onZoom }: { f?: PackFile; onZoom: () => void }) {
+function Visual({ f, onZoom, onBroken, broken }: { f?: PackFile; onZoom: () => void; onBroken: () => void; broken?: boolean }) {
   const { url, loading } = usePackImage(f, 1400);
   if (!f) return <div className="vp-none">Fichier du pack non joint à cette version : ouvrez la fiche produit.</div>;
-  if (url)
+  if (url && !broken)
     return (
       <button type="button" className="vp-visual" onClick={onZoom} aria-label={`Agrandir ${f.name}`}>
-        <img src={url} alt={f.name} />
+        <img src={url} alt={f.name} onError={onBroken} />
         <span className="vp-zoom-hint">
           <ZoomIn size={16} /> Cliquer pour zoomer
         </span>
@@ -77,9 +77,15 @@ function Visual({ f, onZoom }: { f?: PackFile; onZoom: () => void }) {
     <div className="vp-none">
       <FileQuestion size={40} />
       <span>Aperçu impossible pour {f.name}</span>
-      <button type="button" className="btn" onClick={() => void openFile(f)}>
-        <Download size={16} /> Ouvrir le fichier
-      </button>
+      {isDriveId(f.id) ? (
+        <a className="btn primary" href={driveFileUrl(f.id)} target="_blank" rel="noreferrer">
+          <ZoomIn size={16} /> Voir dans Google Drive
+        </a>
+      ) : (
+        <button type="button" className="btn" onClick={() => void openFile(f)}>
+          <Download size={16} /> Ouvrir le fichier
+        </button>
+      )}
     </div>
   );
 }
@@ -181,6 +187,8 @@ export default function PackValidateSlide({
   const tr = trackOf(p, target);
   const files = it.files;
   const [fi, setFi] = useState(0);
+  // Aperçus qui ne s'affichent pas (miniature Drive refusée…) : on passe au fichier suivant
+  const [broken, setBroken] = useState<string[]>([]);
   const [zoomed, setZoomed] = useState(false);
   const [refusing, setRefusing] = useState(false);
   const [reason, setReason] = useState('');
@@ -246,7 +254,27 @@ export default function PackValidateSlide({
         </div>
       )}
 
-      <Visual f={f} onZoom={() => setZoomed(true)} />
+      <div className="vp-duo">
+        <figure className="vp-prod" aria-label="Photo produit">
+          <div className="vp-prod-pic">
+            <ProductPic product={p} />
+          </div>
+          <figcaption>Photo produit</figcaption>
+        </figure>
+        <Visual
+          key={f?.id}
+          f={f}
+          broken={!!f && broken.includes(f.id)}
+          onZoom={() => setZoomed(true)}
+          onBroken={() => {
+            if (!f) return;
+            const nb = [...broken, f.id];
+            setBroken(nb);
+            const next = files.findIndex((x) => !nb.includes(x.id));
+            if (next >= 0) setFi(next);
+          }}
+        />
+      </div>
 
       {files.length > 1 && (
         <div className="vp-files" role="group" aria-label="Fichiers du pack">

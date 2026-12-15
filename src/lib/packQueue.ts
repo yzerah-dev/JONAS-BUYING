@@ -17,7 +17,12 @@ export function packsToValidate(s: State, allowed: (a: { type: 'validatePack'; p
       if (!version) continue;
       if (tr.rejection && tr.rejection.version >= version) continue; // modification demandée : en attente du designer
       const step = VALIDATION_STEPS.find((st) => tr.validations[st].state !== 'done')!;
-      const files = file ? packs.filter((f) => (f.version ?? 0) === (file.version ?? 0)) : [];
+      // Ordre d'affichage : image, puis PDF, puis le reste (.ai : pas d'aperçu Google Drive)
+      const rank = (f: PackFile) => (f.preview || /^image\//.test(f.type) || /\.(jpe?g|png|webp)$/i.test(f.name) ? 0 : /pdf/i.test(f.type) || /\.pdf$/i.test(f.name) ? 1 : 2);
+      let files = file ? packs.filter((f) => (f.version ?? 0) === (file.version ?? 0)) : [];
+      // Dernière version en .ai seulement (import : le même pack rangé en PDF / JPG + .ai) : on reprend les formats visibles d'avant
+      if (files.length && files.every((f) => rank(f) === 2)) files = [...files, ...packs.filter((f) => !files.includes(f) && rank(f) < 2)];
+      files = [...files].sort((a, b) => rank(a) - rank(b) || (b.version ?? 0) - (a.version ?? 0));
       out.push({ p, target, file, files, version, step });
     }
   }

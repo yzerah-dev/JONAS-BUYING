@@ -85,12 +85,12 @@ test.describe('Proformas et logistique', () => {
     const validated = await chipCount(page, 'Validés');
     await page.locator('.pk-chip', { hasText: 'En validation' }).click();
     await page.locator('.pk-row').first().click();
-    // Vue simple (« Valider ») pour les étapes JONAS, bouton du circuit (« Valider (Fournisseur) ») ensuite
-    const validate = page.getByRole('dialog').getByRole('button', { name: /^Valider( \(|$)/ });
-    for (let i = 0; i < 4 && (await validate.count()); i++) {
-      await validate.first().click();
-      await page.waitForTimeout(150);
-    }
+    // Vue détaillée (la vue simple passe au pack suivant après « Valider ») : boutons du circuit, étape par étape
+    const detail = page.getByRole('button', { name: /Voir le détail du pack/ });
+    await page.locator('.vp-slide, .pack-space').first().waitFor();
+    if (await detail.count()) await detail.click();
+    const validate = page.getByRole('button', { name: /^Valider \(/ });
+    for (let i = 0; i < 4 && (await validate.count()); i++) await validate.click();
     await expect.poll(() => chipCount(page, 'Validés')).toBe(validated + 1);
   });
 });

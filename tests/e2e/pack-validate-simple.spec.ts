@@ -41,3 +41,21 @@ test('Direction : dans Développement, la fenêtre du pack montre aussi la valid
   await expect(page.getByRole('dialog', { name: 'Pack CP-C042' })).toHaveCount(0);
   await expect(page.getByRole('dialog', { name: /^Pack / }).locator('.vp-slide')).toBeVisible();
 });
+
+test('écran « Packs à valider » : la Direction peut revenir au menu, la photo produit est à côté du pack', async ({ page }) => {
+  await resetApp(page);
+  await loginAs(page, 'Direction');
+  await page
+    .locator('.sidebar')
+    .getByRole('link', { name: /Packs à valider/ })
+    .click();
+  await expect(page).toHaveURL(/#\/validation/);
+  await expect(page.locator('.vp-slide').getByLabel('Photo produit')).toBeVisible();
+  await page.getByRole('link', { name: 'Retour au menu' }).click();
+  await expect(page).not.toHaveURL(/#\/validation/);
+  await expect(page.locator('.sidebar')).toBeVisible();
+  // Le valideur Moinard n'a que cet écran : pas de lien
+  await loginAs(page, 'Moinard');
+  await go(page, 'validation');
+  await expect(page.getByRole('link', { name: 'Retour au menu' })).toHaveCount(0);
+});
