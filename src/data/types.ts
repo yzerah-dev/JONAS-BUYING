@@ -883,6 +883,8 @@ export interface User {
   login?: string;
   /** Date de création ou de dernière réinitialisation de l'accès */
   accessAt?: string;
+  /** Droits donnés en plus du rôle (ex. 'logistics.correct' : corriger les plans en transit) */
+  extraPerms?: import('./permissions').Perm[];
   /** Accès temporaire : ce rôle remplace le rôle habituel jusqu'à la date incluse, puis s'arrête tout seul */
   tempRole?: { role: Role; until: ISODate; by?: string; at?: string };
 }

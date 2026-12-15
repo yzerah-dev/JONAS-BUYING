@@ -909,13 +909,15 @@ export function isAllowed(s: State, a: Action): boolean {
       return can(u, 'logistics.plan');
     }
     case 'setAllocationQty':
-      if (!Number.isInteger(a.qty) || a.qty <= 0 || a.qty > maxAllocQty(s, a.containerId, a.proformaId, a.productId)) return false;
-      if (isSupplier(u)) return supplierOwnsOpenContainer(s, u, a.containerId);
-      return can(u, 'logistics.plan');
     case 'allocate':
-    case 'deallocate':
+    case 'deallocate': {
+      if (a.type === 'setAllocationQty' && (!Number.isInteger(a.qty) || a.qty <= 0 || a.qty > maxAllocQty(s, a.containerId, a.proformaId, a.productId))) return false;
       if (isSupplier(u)) return supplierOwnsOpenContainer(s, u, a.containerId);
-      return can(u, 'logistics.plan');
+      // Conteneur booké, parti ou arrivé : correction réservée au droit « corriger un plan validé / en transit »
+      const c = s.containers.find((x) => x.id === a.containerId);
+      if (c && !['a_booker', 'booking_demande'].includes(c.status) && !can(u, 'logistics.correct')) return false;
+      return can(u, 'logistics.plan') || can(u, 'logistics.correct');
+    }
     case 'proposePlan':
       return isSupplier(u) ? supplierOwnsOpenContainer(s, u, a.containerId) : false;
     case 'createContainer':
@@ -1742,7 +1744,8 @@ export const canDeleteProforma = (s: State, u: User, pf: Proforma) => can(u, 'pr
 export const canCancelLines = (u: User | undefined, pf: Proforma) =>
   !!u && (can(u, 'proforma.edit') || can(u, 'proforma.sign')) && !pf.cancelled && !signedVersion(pf) && ['a_signer', 'en_dev', 'en_production'].includes(pf.status) && !pf.split && !pf.booking;
 /** Modifier prix / quantités de la commande : équipe achats, même après signature, tant que la marchandise n'est pas partie */
-export const canEditLines = (u: User | undefined, pf: Proforma) => !!u && (can(u, 'proforma.edit') || can(u, 'proforma.sign')) && !pf.cancelled && !shipped(pf) && !pf.split;
+export const canEditLines = (u: User | undefined, pf: Proforma) =>
+  !!u && (can(u, 'proforma.edit') || can(u, 'proforma.sign') || can(u, 'logistics.correct')) && !pf.cancelled && (!shipped(pf) || can(u, 'logistics.correct')) && !pf.split;
 /** Vente FOB : documents du client (proforma signée, acompte) visibles par l'équipe JONAS habilitée (achats, Direction, finance) */
 export const canSeeFob = (u: User | undefined) => !!u && !isSupplier(u) && !isForwarder(u) && (can(u, 'proforma.edit') || can(u, 'proforma.sign') || can(u, 'finance.view'));
 /** Pourquoi on ne peut pas annuler / supprimer (message affiché) */

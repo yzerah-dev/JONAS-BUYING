@@ -849,7 +849,7 @@ export function LogisticsTab({ pf, portal }: { pf: Proforma; portal?: boolean })
     const remaining = line.qty - allocatedQty(state, proformaId, productId);
     if (remaining <= 0) return toast(t('log.toast.full'));
     if (!auth.allowed({ type: 'allocate', containerId: c.id, proformaId, productId, qty: 1 })) return toast(t('log.toast.locked'));
-    if (['en_transit', 'arrive'].includes(c.status)) return toast(t('log.toast.gone'));
+    if (['en_transit', 'arrive'].includes(c.status) && !auth.can('logistics.correct')) return toast(t('log.toast.gone'));
     const free = containerCapacity(c) - containerCbm(state, c);
     const maxCartons = Math.floor(free / p.cbmCarton);
     const qty = Math.min(remaining, maxCartons * p.pcb);
@@ -1132,7 +1132,8 @@ function ContainerPanel({ c, index, portal }: { c: Container; index: number; por
   const ratio = cbm / containerCapacity(c);
   const { t, fmt } = useT(); // français hors portail
   const { dec, num } = fmt;
-  const editable = auth.allowed({ type: 'deallocate', containerId: c.id, proformaId: '', productId: '' }) && ['a_booker', 'booking_demande'].includes(c.status);
+  // Plan ouvert, ou correction d'un plan validé / en transit (droit « logistics.correct »)
+  const editable = auth.allowed({ type: 'deallocate', containerId: c.id, proformaId: '', productId: '' }) && (['a_booker', 'booking_demande'].includes(c.status) || auth.can('logistics.correct'));
   return (
     <>
       <div className="card-title">

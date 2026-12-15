@@ -16,7 +16,8 @@ export type Perm =
   | 'logistics.plan' // consolider, créer conteneurs, valider plan de chargement
   | 'logistics.booking' // booking, départ, réception, révision ETA
   | 'users.manage' // gérer utilisateurs et rôles
-  | 'pack.assign'; // réaffecter un pack à un autre designer / une autre semaine
+  | 'pack.assign' // réaffecter un pack à un autre designer / une autre semaine
+  | 'logistics.correct'; // corriger un plan validé / un conteneur en transit, et les lignes d'une proforma partie
 
 export interface RoleDef {
   label: string;
@@ -40,6 +41,7 @@ const ALL_PERMS: Perm[] = [
   'logistics.booking',
   'users.manage',
   'pack.assign',
+  'logistics.correct',
 ];
 
 export const ROLE_DEFS: Record<Role, RoleDef> = {
@@ -103,7 +105,8 @@ export const ROLE_DEFS: Record<Role, RoleDef> = {
 
 export const ROLES = Object.keys(ROLE_DEFS) as Role[];
 
-export const can = (u: User, p: Perm) => u.active && ROLE_DEFS[u.role].perms.includes(p);
+/** Droit du rôle, ou droit donné en plus à cette personne (ex. corriger les plans en transit) */
+export const can = (u: User, p: Perm) => u.active && (ROLE_DEFS[u.role].perms.includes(p) || !!u.extraPerms?.includes(p));
 export const canSee = (u: User, m: Module) => u.active && ROLE_DEFS[u.role].modules.includes(m);
 export const isSupplier = (u: User) => u.role === 'fournisseur';
 export const isForwarder = (u: User) => u.role === 'transitaire' && !!u.forwarder;
@@ -133,6 +136,7 @@ export const PERM_LABELS: Record<Perm, string> = {
   'logistics.booking': 'Bookings, départ, réception, ETA',
   'users.manage': 'Gérer les utilisateurs',
   'pack.assign': 'Réaffecter les packs (designer, semaine)',
+  'logistics.correct': 'Corriger un plan validé / en transit et les lignes d’une proforma partie',
 };
 
 export const MODULE_LABELS: Record<Module, string> = {
