@@ -120,7 +120,9 @@ const withDefaults = (def: Company, saved?: Partial<Company>): Company => ({
 
 export const STORAGE_KEY = 'jonas-buying-state-v19';
 
-export const currentUser = (s: State): User => s.users.find((u) => u.id === s.currentUserId) ?? s.users[0];
+/** Rôle en vigueur : l'accès temporaire (s'il court encore) remplace le rôle habituel */
+export const effectiveUser = (u: User): User => (u.tempRole && u.tempRole.until >= TODAY ? { ...u, role: u.tempRole.role } : u);
+export const currentUser = (s: State): User => effectiveUser(s.users.find((u) => u.id === s.currentUserId) ?? s.users[0]);
 
 function initialState(): State {
   return structuredClone({
@@ -173,6 +175,8 @@ export type Action =
   | { type: 'reset' }
   | { type: 'login'; userId: string }
   | { type: 'setUserRole'; userId: string; role: Role; validationStep?: ValidationStep | null }
+  /** Accès temporaire (rôle jusqu'à une date incluse) ; sans rôle : retiré */
+  | { type: 'setTempRole'; userId: string; role?: Role; until?: string }
   | { type: 'toggleUser'; userId: string }
   /** Accès plateforme d'un contact fournisseur : identifiant donné par JONAS (le mot de passe ne passe jamais par l'état) */
   | { type: 'setPortalAccess'; supplierId: string; userId?: string; name: string; email?: string; login: string }
@@ -595,6 +599,7 @@ const ACTION_PERM: Partial<Record<Action['type'], Perm>> = {
   markDeveloped: 'dev.advance',
   reassignPack: 'pack.assign',
   setUserRole: 'users.manage',
+  setTempRole: 'users.manage',
   setCapacity: 'users.manage',
   setDefaultCapacity: 'users.manage',
   setFx: 'finance.pay',
@@ -983,6 +988,13 @@ export function isAllowed(s: State, a: Action): boolean {
         s.suppliers.some((x) => x.id === a.supplier.id) &&
         !s.suppliers.some((x) => x.id !== a.supplier.id && x.name.trim().toLowerCase() === a.supplier.name.trim().toLowerCase())
       );
+    }
+    case 'setTempRole': {
+      if (!can(u, 'users.manage')) return false;
+      const t = s.users.find((x) => x.id === a.userId);
+      if (!t || t.role === 'fournisseur' || t.role === 'transitaire') return false;
+      if (!a.role) return true;
+      return !['fournisseur', 'transitaire'].includes(a.role) && !!a.until && /^\d{4}-\d{2}-\d{2}$/.test(a.until) && a.until >= TODAY;
     }
     case 'setSupplierProfile': {
       if (!s.suppliers.some((x) => x.id === a.supplierId)) return false;
@@ -1608,26 +1620,57 @@ export interface LandedCost {
   cbmPiece: number;
   dutyPct: number;
   antidumpingPct: number;
+  /** Incoterm retenu (fiche fournisseur, FOB par défaut) */
+  incoterm: string;
+  /** Fournisseur dans l'Union européenne : ni droits de douane ni antidumping */
+  eu: boolean;
+  /** Pays d'origine (fiche fournisseur) */
+  origin: string;
+  /** Ce qui n'est pas compté et pourquoi (incoterm, origine UE) */
+  notes: string[];
 }
+
+/** Pays de l'Union européenne (noms français, anglais, codes) : pas de droits de douane à l'import */
+const EU =
+  /^(france|fr|allemagne|germany|de|pologne|poland|pl|polska|italie|italy|it|espagne|spain|es|portugal|pt|belgique|belgium|be|pays[- ]bas|netherlands|nl|luxembourg|lu|irlande|ireland|ie|autriche|austria|at|tch[eé]quie|r[ée]publique tch[eè]que|czech( republic)?|czechia|cz|slovaquie|slovakia|sk|hongrie|hungary|hu|roumanie|romania|ro|bulgarie|bulgaria|bg|gr[eè]ce|greece|gr|croatie|croatia|hr|slov[eé]nie|slovenia|si|danemark|denmark|dk|su[eè]de|sweden|se|finlande|finland|fi|estonie|estonia|ee|lettonie|latvia|lv|lituanie|lithuania|lt|chypre|cyprus|cy|malte|malta|mt)$/i;
+export const isEuCountry = (c?: string) => !!c && EU.test(c.trim());
 
 /**
  * Prix de revient unitaire rendu entrepôt, hors TVA : PA (converti au taux de change) + fret et frais d'approche
  * répartis au m³ (conteneur de référence × taux de remplissage) + droits de douane et antidumping sur la valeur CIF.
+ * L'incoterm du fournisseur décide de ce qui reste à payer : CFR / CIF = fret déjà payé ; DAP / DDU / DPU = livré, rien
+ * à ajouter hors douane ; DDP = tout compris. Fournisseur de l'UE : ni droits ni antidumping, pas de fret maritime.
  */
 export function landedCost(s: State, p: Product): LandedCost {
   const L = landedSettings(s);
   const pa = purchasePrice(s, p.id);
   const paEur = pa.price * fxRate(s, pa.currency);
+  const sup = s.suppliers.find((x) => x.id === p.supplierId);
+  const incoterm = (sup?.incoterm || 'FOB').toUpperCase();
+  const origin = sup?.country ?? '';
+  const eu = isEuCountry(origin);
+  const notes: string[] = [];
   const cbmPiece = p.pcb > 0 && p.cbmCarton > 0 ? p.cbmCarton / p.pcb : 0;
   const usable = CONTAINER_CAPACITY[L.container] * (L.fill / 100);
-  const freight = usable > 0 ? ((L.freight[L.container] * fxRate(s, L.freightCurrency)) / usable) * cbmPiece : 0;
-  const fees = usable > 0 ? (L.fees / usable) * cbmPiece : 0;
+  const delivered = ['DAP', 'DDU', 'DPU', 'DDP'].includes(incoterm);
+  const freightPaid = delivered || ['CFR', 'CIF', 'CPT', 'CIP'].includes(incoterm);
+  // Fret maritime : à notre charge seulement en EXW / FCA / FOB, et pas pour un fournisseur européen (livré par la route)
+  let freight = usable > 0 && !freightPaid && !eu ? ((L.freight[L.container] * fxRate(s, L.freightCurrency)) / usable) * cbmPiece : 0;
+  // Frais d'approche : port, transitaire, livraison — sauf marchandise livrée (DAP / DDU / DPU / DDP)
+  let fees = usable > 0 && !delivered ? (L.fees / usable) * cbmPiece : 0;
+  if (freightPaid) notes.push(`${incoterm} : fret payé par le fournisseur`);
+  if (delivered) notes.push(`${incoterm} : livré à l'entrepôt, pas de frais d'approche`);
+  if (eu) notes.push(`Origine UE (${origin}) : pas de droits de douane ni d'antidumping`);
+  if (eu && !freightPaid) notes.push(`${incoterm} : transport routier depuis ${origin} à préciser (compté dans les frais d'approche)`);
+  if (!Number.isFinite(freight)) freight = 0;
+  if (!Number.isFinite(fees)) fees = 0;
   const customsValue = paEur + freight;
-  const dutyPct = p.customs?.duty ?? 0;
-  const antidumpingPct = p.customs?.antidumping ?? 0;
+  const dutyPct = eu || incoterm === 'DDP' ? 0 : (p.customs?.duty ?? 0);
+  const antidumpingPct = eu || incoterm === 'DDP' ? 0 : (p.customs?.antidumping ?? 0);
+  if (incoterm === 'DDP' && !eu) notes.push('DDP : droits de douane payés par le fournisseur');
   const duty = (customsValue * dutyPct) / 100;
   const antidumping = (customsValue * antidumpingPct) / 100;
-  return { pa: paEur, freight, fees, customsValue, duty, antidumping, total: paEur + freight + fees + duty + antidumping, cbmPiece, dutyPct, antidumpingPct };
+  return { pa: paEur, freight, fees, customsValue, duty, antidumping, total: paEur + freight + fees + duty + antidumping, cbmPiece, dutyPct, antidumpingPct, incoterm, eu, origin, notes };
 }
 
 export function lastPricePaid(s: State, productId: string, currency: Currency): { price: number; from?: string; date?: ISODate } {
@@ -1881,6 +1924,11 @@ function applyAction(s: State, a: Action): State {
       return {
         ...s,
         users: s.users.map((u) => (u.id === a.userId ? { ...u, role: a.role, validationStep: a.validationStep === null ? undefined : (a.validationStep ?? u.validationStep) } : u)),
+      };
+    case 'setTempRole':
+      return {
+        ...s,
+        users: s.users.map((u) => (u.id === a.userId ? { ...u, tempRole: a.role && a.until ? { role: a.role, until: a.until, by: me, at: nowStamp() } : undefined } : u)),
       };
     case 'setPortalAccess': {
       const sup = s.suppliers.find((x) => x.id === a.supplierId)!;
@@ -3836,6 +3884,8 @@ function describe(s: State, a: Action): { target?: string; text: string } | null
       return { target: ref(a.productId), text: 'Fichier supprimé' };
     case 'setUserRole':
       return { target: a.userId, text: `Rôle → ${a.role}` };
+    case 'setTempRole':
+      return { target: a.userId, text: a.role ? `Accès temporaire ${a.role} jusqu'au ${a.until}` : 'Accès temporaire retiré' };
     case 'toggleUser':
       return { target: a.userId, text: 'Compte activé / désactivé' };
     case 'setPortalAccess':

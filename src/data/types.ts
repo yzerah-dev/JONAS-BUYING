@@ -878,6 +878,8 @@ export interface User {
   login?: string;
   /** Date de création ou de dernière réinitialisation de l'accès */
   accessAt?: string;
+  /** Accès temporaire : ce rôle remplace le rôle habituel jusqu'à la date incluse, puis s'arrête tout seul */
+  tempRole?: { role: Role; until: ISODate; by?: string; at?: string };
 }
 
 export interface ReceptionLine {

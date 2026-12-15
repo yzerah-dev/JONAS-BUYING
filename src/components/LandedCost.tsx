@@ -54,7 +54,14 @@ export default function LandedCostCard({ p }: { p: Product }) {
           </tr>
         </tbody>
       </table>
-      {!c.cbmPiece && <p className="small orange">Colisage ou CBM carton manquant : le transport n’est pas compté.</p>}
+      <p className="small lc-terms">
+        <b>
+          Incoterm {c.incoterm} · origine {c.origin || 'non renseignée'}
+        </b>
+        {c.notes.length > 0 && <> — {c.notes.join(' · ')}</>}
+        <span className="muted"> (incoterm et pays : fiche fournisseur › Conditions & usine)</span>
+      </p>
+      {!c.cbmPiece && (c.freight > 0 || !c.eu) && <p className="small orange">Colisage ou CBM carton manquant : le transport n’est pas compté.</p>}
       <div className="lc-customs">
         <label>
           <span>Code SH (douane)</span>

@@ -5,7 +5,8 @@ import { Factory, Save } from 'lucide-react';
 import type { Supplier } from '../data/types';
 import { currentUser, useAuth, useStore } from '../data/store';
 import { isSupplier } from '../data/permissions';
-import { MATRIX_LISTS } from '../data/matrixData';
+/** Incoterms des offres (DDU : ancien nom de DAP, encore utilisé par les fournisseurs européens) */
+const INCOTERMS = ['EXW', 'FCA', 'FOB', 'CFR', 'CIF', 'CPT', 'CIP', 'DAP', 'DDU', 'DPU', 'DDP'];
 import { toast } from './ui-shared';
 import { useT } from '../i18n';
 
@@ -43,7 +44,7 @@ export default function SupplierProfileCard({ supplier }: { supplier: Supplier }
       <div className="sp-grid">
         <label htmlFor={id('inc')}>{t('spf.incoterm')}</label>
         <select id={id('inc')} className="mx-input" value={incoterm} disabled={!can} onChange={(e) => setIncoterm(e.target.value)}>
-          {(MATRIX_LISTS.INCOTERM ?? ['FOB']).map((o) => (
+          {INCOTERMS.map((o) => (
             <option key={o}>{o}</option>
           ))}
         </select>

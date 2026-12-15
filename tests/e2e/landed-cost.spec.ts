@@ -17,6 +17,31 @@ test('calcul : PA 1 USD, 10 pcs / carton de 0,05 m³, droits 6,5 %, antidumping 
   expect(c.total).toBeCloseTo(1.69965, 4);
 });
 
+test('incoterm et origine : Pologne en DDU = PA seul ; Chine en CIF = sans fret ; DDP = tout compris', () => {
+  const s = load();
+  const base = { ...s.products[0], id: 'X2', pcb: 4, cbmCarton: 0.06, paSupplier: { price: 2, currency: 'EUR' as const }, customs: { duty: 6.5, antidumping: 0 } };
+  const run = (country: string, incoterm?: string) => {
+    const sup = { ...s.suppliers.find((x) => x.id === base.supplierId)!, country, incoterm };
+    return landedCost({ ...s, suppliers: s.suppliers.map((x) => (x.id === sup.id ? sup : x)), products: [...s.products, base] }, base);
+  };
+  const pl = run('Pologne', 'DDU');
+  expect(pl.total).toBeCloseTo(2, 6);
+  expect(pl.duty).toBe(0);
+  expect(pl.eu).toBe(true);
+  // Pologne sans incoterm (FOB par défaut) : ni fret maritime ni douane, seulement le transport / frais d'approche
+  const plFob = run('Pologne');
+  expect(plFob.freight).toBe(0);
+  expect(plFob.duty).toBe(0);
+  const cif = run('Chine', 'CIF');
+  expect(cif.freight).toBe(0);
+  expect(cif.fees).toBeGreaterThan(0);
+  expect(cif.duty).toBeCloseTo(2 * 0.065, 6);
+  const ddp = run('Chine', 'DDP');
+  expect(ddp.total).toBeCloseTo(2, 6);
+  const fob = run('Chine', 'FOB');
+  expect(fob.freight).toBeGreaterThan(0);
+});
+
 test('fiche produit : case « Prix de revient », détail, douane et antidumping enregistrés ; hypothèses dans Paramètres', async ({ page }) => {
   await resetApp(page);
   await loginAs(page, 'Rudy Zerah');

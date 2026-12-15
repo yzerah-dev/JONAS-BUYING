@@ -10,12 +10,12 @@ import { Link } from 'react-router-dom';
 import { getBlob, newFileId, putBlob, saveBlob } from '../lib/files';
 import { canPortalAccess, currentUser, useAuth, useStore } from '../data/store';
 import { MODULE_LABELS, PERM_LABELS, ROLE_DEFS, ROLES, type Module, type Perm } from '../data/permissions';
-import { VALIDATION_LABELS, VALIDATION_STEPS, type Role, type ValidationStep } from '../data/types';
+import { VALIDATION_LABELS, VALIDATION_STEPS, type Role, type User, type ValidationStep } from '../data/types';
 import { Pill, Seg } from '../components/ui';
 import { ZOOMS, applyZoom, readZoom, type Zoom } from '../lib/zoom';
 import { toast } from '../components/ui-shared';
 import { remoteEnabled } from '../data/remote';
-import { initials } from '../lib/format';
+import { TODAY, fdate, initials } from '../lib/format';
 
 export default function Settings() {
   const { state, dispatch } = useStore();
@@ -121,6 +121,7 @@ export default function Settings() {
                           ))}
                         </select>
                       )}
+                      {u.role !== 'fournisseur' && u.role !== 'transitaire' && <TempAccess u={u} admin={admin && !self} roles={internalRoles} />}
                     </td>
                     <td>
                       {u.role === 'fournisseur' ? (
@@ -471,6 +472,66 @@ function ZoomCard() {
         }}
         options={ZOOMS.map((id) => ({ id, label: id === 'auto' ? 'Automatique' : `${id} %` }))}
       />
+    </div>
+  );
+}
+
+/** Accès temporaire : un autre rôle (ex. les droits du Pilote) jusqu'à une date incluse, puis retour au rôle habituel */
+function TempAccess({ u, admin, roles }: { u: User; admin: boolean; roles: Role[] }) {
+  const { dispatch } = useStore();
+  const [open, setOpen] = useState(false);
+  const [role, setRole] = useState<Role>('pilote');
+  const [until, setUntil] = useState('');
+  const t = u.tempRole;
+  const live = !!t && t.until >= TODAY;
+  return (
+    <div className="xs temp-access">
+      {t && (
+        <span className={live ? 'green' : 'muted'}>
+          {live ? 'Accès temporaire' : 'Accès temporaire terminé'} : {ROLE_DEFS[t.role].label} jusqu’au {fdate(t.until)}
+          {admin && (
+            <button
+              type="button"
+              className="btn xs ghost"
+              onClick={() => {
+                dispatch({ type: 'setTempRole', userId: u.id });
+                toast(`${u.name} : accès temporaire retiré`);
+              }}
+            >
+              Retirer
+            </button>
+          )}
+        </span>
+      )}
+      {admin && !live && !open && (
+        <button type="button" className="btn xs ghost" onClick={() => setOpen(true)}>
+          + Accès temporaire
+        </button>
+      )}
+      {admin && open && (
+        <span className="row" style={{ gap: 4, flexWrap: 'wrap' }}>
+          <select className="input" aria-label={`Rôle temporaire de ${u.name}`} value={role} onChange={(e) => setRole(e.target.value as Role)}>
+            {roles.map((r) => (
+              <option key={r} value={r}>
+                {ROLE_DEFS[r].label}
+              </option>
+            ))}
+          </select>
+          <input type="date" className="input" aria-label={`Jusqu’au (${u.name})`} min={TODAY} value={until} onChange={(e) => setUntil(e.target.value)} />
+          <button
+            type="button"
+            className="btn xs primary"
+            disabled={!until}
+            onClick={() => {
+              dispatch({ type: 'setTempRole', userId: u.id, role, until });
+              toast(`${u.name} : ${ROLE_DEFS[role].label} jusqu’au ${fdate(until)}`);
+              setOpen(false);
+            }}
+          >
+            Donner
+          </button>
+        </span>
+      )}
     </div>
   );
 }
