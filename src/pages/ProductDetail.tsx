@@ -394,12 +394,6 @@ function InfoCard({ p, state }: { p: Product; state: State }) {
         <dd>{p.collection}</dd>
         <dt>Genre</dt>
         <dd>{p.gender}</dd>
-        {p.sizes && (
-          <>
-            <dt>Tailles</dt>
-            <dd>{p.sizes}</dd>
-          </>
-        )}
         <dt>Matière</dt>
         <dd>{p.material}</dd>
         <dt>Fournisseur</dt>

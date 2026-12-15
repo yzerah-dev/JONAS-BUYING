@@ -38,7 +38,8 @@ export const APP_CODES = new Set([
   ...['ID01', 'ID02', 'ID03', 'ID04', 'ID05', 'ID06', 'ID07', 'ID08', 'ID09', 'ID10'],
   ...['CL01', 'CL02', 'CL03', 'CL04', 'CL05', 'CL06'],
   // Statut cycle de vie : doublon avec la codification (20/80, 80/20, pub, desto, fin de vie) ; canaux, exclusivité : barrés
-  ...['CL08', 'CL09', 'CL13'],
+  // Type d'assortiment : doublon avec la Collection de la fiche (Permanent, Noël…)
+  ...['CL07', 'CL08', 'CL09', 'CL13'],
   // Prix, devise, prix de revient, grille, TVA, dates : fiche et commandes ; incoterm + port : fiche fournisseur
   ...['CO01', 'CO02', 'CO03', 'CO04', 'CO08', 'CO09', 'CO10', 'CO11', 'CO12', 'CO13'],
   // Description EN, matière, couleur, poids net, code douanier : fiche ; dimensions : par pièce (PR24)
@@ -317,7 +318,15 @@ export function matrixView(p: Product, supplier?: Supplier, brandName?: string, 
   for (const k of Object.keys(auto)) source[k] = 'auto';
   const chosen = REGIME_CODES.map((c) => values[c]).filter(isFilled);
   const regimes = chosen.length ? chosen : suggestRegimes(p);
+  const name = ` ${p.name ?? ''} ${p.famille ?? ''} ${p.sousFamille ?? ''} `.toUpperCase();
   const applies = (f: MatrixField) => {
+    // Questions affichées seulement si le produit est concerné (régimes proposés par l'IA / la fiche, ou désignation)
+    if (f.code === 'PR17') return regimes.some((r) => /Piles|Électrique|Jouet/.test(r)) || /PILE|BATTERIE|USB|RECHARGEABLE|\bLED\b|LUMINEU|ÉLECTRIQUE|ELECTRIQUE|SOLAIRE/.test(name);
+    if (f.code === 'PR18')
+      return (
+        regimes.some((r) => /meuble/i.test(r)) ||
+        /À MONTER|A MONTER|ASSEMBL|MEUBLE|ÉTAGÈRE|ETAGERE|\bTABLE\b|CHAISE|TABOURET|ARMOIRE|BUREAU|\bLIT\b|COMMODE|PORTANT|SÉCHOIR|SECHOIR|RANGEMENT/.test(name)
+      );
     if (!f.regimes && !f.flags) return true;
     if (f.regimes?.some((r) => regimes.includes(r))) return true;
     return !!f.flags?.some((c) => isYes(values[c]));

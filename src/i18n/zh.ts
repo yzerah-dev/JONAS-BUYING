@@ -649,6 +649,8 @@ export const zh: Record<Key, string> = {
   'pp.info': '产品信息',
   'mx.inSheet': '由 JONAS 在产品资料中填写',
   'mx.len': '长',
+  'mx.hide': '隐藏',
+  'mx.show': '显示',
   'mx.aiHint': '下方的 AI 填写按钮会建议法规类别和一般合规信息，之后在此核实。',
   'mx.wid': '宽',
   'mx.hei': '高',

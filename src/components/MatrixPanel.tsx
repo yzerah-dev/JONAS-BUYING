@@ -42,6 +42,24 @@ export default function MatrixPanel({ p, place, mode = 'jonas' }: { p: Product; 
   const [draft, setDraft] = useState<Record<string, string>>({});
   const [adding, setAdding] = useState(false);
   const [editRegimes, setEditRegimes] = useState(false);
+  // Bloc repliable (« Masquer » / « Afficher »), mémorisé par onglet sur cet appareil
+  const hideKey = `jb-mx-hidden-${mode}-${place ?? 'all'}`;
+  const [hidden, setHidden] = useState(() => {
+    try {
+      return localStorage.getItem(hideKey) === '1';
+    } catch {
+      return false;
+    }
+  });
+  const toggleHidden = () =>
+    setHidden((h) => {
+      try {
+        localStorage.setItem(hideKey, h ? '0' : '1');
+      } catch {
+        /* stockage indisponible : le choix vaut pour cette page */
+      }
+      return !h;
+    });
   const mv = useMemo(() => matrixView(p, supplier, brand, draft), [p, supplier, brand, draft]);
   const fr = mode === 'jonas' || lang === 'fr';
   const L = (f: MatrixField) => (fr ? f.fr : f.en);
@@ -261,83 +279,91 @@ export default function MatrixPanel({ p, place, mode = 'jonas' }: { p: Product; 
           {place ? t('mx.refTitle', { what: t(`mx.place.${place}`) }) : t('mx.toComplete')}
         </div>
         <span className={`mx-chip ${todo ? 'warn' : 'ok'}`}>{todo ? t('mx.myTodo', { n: todo }) : t('mx.myDone')}</span>
+        <span className="grow" />
+        <button type="button" className="btn xs ghost" aria-expanded={!hidden} onClick={toggleHidden}>
+          {hidden ? t('mx.show') : t('mx.hide')}
+        </button>
       </div>
-      <p className="small muted mx-intro">
-        {mode === 'supplier' ? t('mx.toCompleteSub') : t('mx.legend')}{' '}
-        {mode === 'jonas' && (
-          <>
-            <span className="mx-key f">{t('mx.keyF')}</span> <span className="mx-key j">{t('mx.keyJ')}</span> <span className="mx-key a">{t('mx.keyA')}</span>
-          </>
-        )}
-      </p>
+      {!hidden && (
+        <>
+          <p className="small muted mx-intro">
+            {mode === 'supplier' ? t('mx.toCompleteSub') : t('mx.legend')}{' '}
+            {mode === 'jonas' && (
+              <>
+                <span className="mx-key f">{t('mx.keyF')}</span> <span className="mx-key j">{t('mx.keyJ')}</span> <span className="mx-key a">{t('mx.keyA')}</span>
+              </>
+            )}
+          </p>
 
-      {showRegimes && canJonas && <p className="xs muted">{t('mx.aiHint')}</p>}
-      {showRegimes && (
-        <div className="mx-sum">
-          <div className="mx-reg">
-            <span className="xs muted">{t('mx.regimes')}</span>
-            {mv.regimes.map((r) => (
-              <span key={r} className={`mx-rg ${mv.regimesSuggested ? 'sugg' : ''}`}>
-                {r}
-              </span>
-            ))}
-            {mv.regimesSuggested && (
-              <span className="xs muted" title={t('mx.suggestedHint')}>
-                <Sparkles size={12} /> {t('mx.suggested')}
-              </span>
-            )}
-            {canJonas && (
-              <button type="button" className="btn xs" aria-expanded={editRegimes} onClick={() => setEditRegimes((x) => !x)}>
-                {t('mx.editRegimes')}
-              </button>
-            )}
-          </div>
-          {editRegimes && canJonas && (
-            <div className="mx-regpick" role="group" aria-label={t('mx.regimes')}>
-              {REGIMES.map((r) => {
-                const on = !mv.regimesSuggested && mv.regimes.includes(r);
-                return (
-                  <button key={r} type="button" className={`mx-rgbtn ${on ? 'on' : ''}`} aria-pressed={on} onClick={() => toggleRegime(r)}>
+          {showRegimes && canJonas && <p className="xs muted">{t('mx.aiHint')}</p>}
+          {showRegimes && (
+            <div className="mx-sum">
+              <div className="mx-reg">
+                <span className="xs muted">{t('mx.regimes')}</span>
+                {mv.regimes.map((r) => (
+                  <span key={r} className={`mx-rg ${mv.regimesSuggested ? 'sugg' : ''}`}>
                     {r}
+                  </span>
+                ))}
+                {mv.regimesSuggested && (
+                  <span className="xs muted" title={t('mx.suggestedHint')}>
+                    <Sparkles size={12} /> {t('mx.suggested')}
+                  </span>
+                )}
+                {canJonas && (
+                  <button type="button" className="btn xs" aria-expanded={editRegimes} onClick={() => setEditRegimes((x) => !x)}>
+                    {t('mx.editRegimes')}
                   </button>
-                );
-              })}
-              <span className="xs muted">{t('mx.max3')}</span>
-              {dirty > 0 && (
-                <button type="button" className="btn xs primary" onClick={() => (save(), setEditRegimes(false))}>
-                  {t('mx.save')}
-                </button>
+                )}
+              </div>
+              {editRegimes && canJonas && (
+                <div className="mx-regpick" role="group" aria-label={t('mx.regimes')}>
+                  {REGIMES.map((r) => {
+                    const on = !mv.regimesSuggested && mv.regimes.includes(r);
+                    return (
+                      <button key={r} type="button" className={`mx-rgbtn ${on ? 'on' : ''}`} aria-pressed={on} onClick={() => toggleRegime(r)}>
+                        {r}
+                      </button>
+                    );
+                  })}
+                  <span className="xs muted">{t('mx.max3')}</span>
+                  {dirty > 0 && (
+                    <button type="button" className="btn xs primary" onClick={() => (save(), setEditRegimes(false))}>
+                      {t('mx.save')}
+                    </button>
+                  )}
+                </div>
               )}
             </div>
           )}
-        </div>
-      )}
 
-      {groups.map((g) => (
-        <div key={g.pl} className="mxp-group">
-          {!place && <h3 className="mxp-place">{t(`mx.place.${g.pl}`)}</h3>}
-          {g.blocks.map(({ b, fs }) => (
-            <div key={b} className="mxp-block">
-              <h4>{blockTitle(mv.blocks.find((x) => x.index === b)?.name ?? '')}</h4>
-              <div className="mx-qs">{fs.map(row)}</div>
+          {groups.map((g) => (
+            <div key={g.pl} className="mxp-group">
+              {!place && <h3 className="mxp-place">{t(`mx.place.${g.pl}`)}</h3>}
+              {g.blocks.map(({ b, fs }) => (
+                <div key={b} className="mxp-block">
+                  <h4>{blockTitle(mv.blocks.find((x) => x.index === b)?.name ?? '')}</h4>
+                  <div className="mx-qs">{fs.map(row)}</div>
+                </div>
+              ))}
             </div>
           ))}
-        </div>
-      ))}
 
-      {!fields.length && !showRegimes && (
-        <div className="mx-done">
-          <CheckCircle2 size={22} className="green" /> {t('mx.allDone')}
-        </div>
-      )}
-      {(canJonas || canSupplier) && fields.some(editable) && (
-        <div className="mx-form-f mxp-foot">
-          {dirty > 0 && <span className="xs muted">{t('mx.pending', { n: dirty })}</span>}
-          <span className="grow" />
-          <button type="button" className="btn sm primary" disabled={!dirty} onClick={save}>
-            <Save size={14} /> {t('mx.save')}
-          </button>
-        </div>
+          {!fields.length && !showRegimes && (
+            <div className="mx-done">
+              <CheckCircle2 size={22} className="green" /> {t('mx.allDone')}
+            </div>
+          )}
+          {(canJonas || canSupplier) && fields.some(editable) && (
+            <div className="mx-form-f mxp-foot">
+              {dirty > 0 && <span className="xs muted">{t('mx.pending', { n: dirty })}</span>}
+              <span className="grow" />
+              <button type="button" className="btn sm primary" disabled={!dirty} onClick={save}>
+                <Save size={14} /> {t('mx.save')}
+              </button>
+            </div>
+          )}
+        </>
       )}
     </section>
   );

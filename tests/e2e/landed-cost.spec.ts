@@ -70,3 +70,15 @@ test('fiche produit : case « Prix de revient », détail, douane et antidumping
   await go(page, 'produits/CP-T001');
   await expect(page.getByRole('region', { name: 'Prix de revient' }).locator('.lc-total')).not.toHaveText(withDuty);
 });
+
+test('fiche produit : cartes Prix de revient et Assortiment repliables, total toujours visible', async ({ page }) => {
+  await resetApp(page);
+  await loginAs(page, 'Rudy Zerah');
+  await go(page, 'produits/CP-T001');
+  const card = page.getByRole('region', { name: 'Prix de revient' });
+  await card.getByRole('button', { name: 'Masquer' }).click();
+  await expect(card.locator('.lc-tbl')).toHaveCount(0);
+  await expect(card.locator('.lc-total')).toBeVisible();
+  await card.getByRole('button', { name: 'Afficher' }).click();
+  await expect(card.locator('.lc-tbl')).toBeVisible();
+});

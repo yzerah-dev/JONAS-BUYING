@@ -278,7 +278,6 @@ export default function ProductEdit({ product: p }: { product: Product }) {
               {list('gamme', 'Gamme', listValues(state, 'gamme'), { empty: '— À classer —' })}
               {list('gender', 'Genre', listValues(state, 'gender'))}
               {list('material', 'Matière', listValues(state, 'material'))}
-              {list('sizes', 'Tailles', listValues(state, 'sizes'), { empty: '— Sans taille —' })}
 
               <h3 className="bk-wide pe-section">Prix & conditionnement</h3>
               <div className="row" style={{ gap: 8, alignItems: 'flex-end' }}>

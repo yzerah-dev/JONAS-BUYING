@@ -4,6 +4,7 @@ import { canEditProduct, currentUser, DEFAULT_LANDED, landedCost, landedSettings
 import type { Currency, LandedSettings, Product } from '../data/types';
 import { dec, money } from '../lib/format';
 import { toast } from './ui-shared';
+import { useFold } from '../lib/useFold';
 
 /** Montants unitaires : 3 décimales (quelques centimes de fret par pièce) */
 const EUR3 = new Intl.NumberFormat('fr-FR', { style: 'currency', currency: 'EUR', minimumFractionDigits: 3, maximumFractionDigits: 3 });
@@ -18,6 +19,7 @@ export default function LandedCostCard({ p }: { p: Product }) {
   const { state, dispatch } = useStore();
   const edit = canEditProduct(currentUser(state));
   const c = landedCost(state, p);
+  const [folded, toggleFold] = useFold('landed');
   const L = landedSettings(state);
   const pa = purchasePrice(state, p.id);
   const [hs, setHs] = useState(p.customs?.hs ?? '');
@@ -37,62 +39,69 @@ export default function LandedCostCard({ p }: { p: Product }) {
         <Calculator size={18} className="green" /> Prix de revient unitaire
         <div className="grow" />
         <b className="lc-total">{eur(c.total)}</b>
+        <button type="button" className="btn xs ghost" aria-expanded={!folded} onClick={toggleFold}>
+          {folded ? 'Afficher' : 'Masquer'}
+        </button>
       </div>
-      <table className="tbl lc-tbl">
-        <tbody>
-          {rows.map(([l, v, cls]) => (
-            <tr key={l}>
-              <td className={cls}>{l}</td>
-              <td className={`num ${cls ?? ''}`}>{eur(v)}</td>
-            </tr>
-          ))}
-          <tr className="lc-sum">
-            <td>
-              Prix de revient (hors TVA) <small className="muted">· coefficient {c.pa > 0 ? dec(c.total / c.pa, 2) : '—'} sur le PA</small>
-            </td>
-            <td className="num">{eur(c.total)}</td>
-          </tr>
-        </tbody>
-      </table>
-      <p className="small lc-terms">
-        <b>
-          Incoterm {c.incoterm} · origine {c.origin || 'non renseignée'}
-        </b>
-        {c.notes.length > 0 && <> — {c.notes.join(' · ')}</>}
-        <span className="muted"> (incoterm et pays : fiche fournisseur › Conditions & usine)</span>
-      </p>
-      {!c.cbmPiece && (c.freight > 0 || !c.eu) && <p className="small orange">Colisage ou CBM carton manquant : le transport n’est pas compté.</p>}
-      <div className="lc-customs">
-        <label>
-          <span>Code SH (douane)</span>
-          <input className="input" aria-label="Code SH" placeholder="ex. 3924 10 00" value={hs} disabled={!edit} onChange={(e) => setHs(e.target.value)} />
-        </label>
-        <label>
-          <span>Droits de douane (%)</span>
-          <input className="input" aria-label="Droits de douane (%)" inputMode="decimal" placeholder="ex. 6,5" value={duty} disabled={!edit} onChange={(e) => setDuty(e.target.value)} />
-        </label>
-        <label>
-          <span>Antidumping (%)</span>
-          <input className="input" aria-label="Antidumping (%)" inputMode="decimal" placeholder="0 si aucun" value={ad} disabled={!edit} onChange={(e) => setAd(e.target.value)} />
-        </label>
-        {edit && (
-          <button
-            type="button"
-            className="btn primary"
-            disabled={!changed}
-            onClick={() => {
-              dispatch({ type: 'setProductCustoms', productId: p.id, customs: { hs, duty: duty ? num(duty) : undefined, antidumping: ad ? num(ad) : 0 } });
-              toast(`Douane ${p.ref} enregistrée`);
-            }}
-          >
-            <Save size={15} /> Enregistrer
-          </button>
-        )}
-      </div>
-      <p className="xs muted" style={{ margin: 0 }}>
-        Hypothèses (Paramètres › Prix de revient) : fret {L.container} {money(L.freight[L.container], L.freightCurrency)}, frais d’approche {money(L.fees, 'EUR')} par conteneur, remplissage {L.fill}{' '}
-        %. Valeur en douane = PA + fret (CIF). Hors TVA (récupérable).
-      </p>
+      {!folded && (
+        <>
+          <table className="tbl lc-tbl">
+            <tbody>
+              {rows.map(([l, v, cls]) => (
+                <tr key={l}>
+                  <td className={cls}>{l}</td>
+                  <td className={`num ${cls ?? ''}`}>{eur(v)}</td>
+                </tr>
+              ))}
+              <tr className="lc-sum">
+                <td>
+                  Prix de revient (hors TVA) <small className="muted">· coefficient {c.pa > 0 ? dec(c.total / c.pa, 2) : '—'} sur le PA</small>
+                </td>
+                <td className="num">{eur(c.total)}</td>
+              </tr>
+            </tbody>
+          </table>
+          <p className="small lc-terms">
+            <b>
+              Incoterm {c.incoterm} · origine {c.origin || 'non renseignée'}
+            </b>
+            {c.notes.length > 0 && <> — {c.notes.join(' · ')}</>}
+            <span className="muted"> (incoterm et pays : fiche fournisseur › Conditions & usine)</span>
+          </p>
+          {!c.cbmPiece && (c.freight > 0 || !c.eu) && <p className="small orange">Colisage ou CBM carton manquant : le transport n’est pas compté.</p>}
+          <div className="lc-customs">
+            <label>
+              <span>Code SH (douane)</span>
+              <input className="input" aria-label="Code SH" placeholder="ex. 3924 10 00" value={hs} disabled={!edit} onChange={(e) => setHs(e.target.value)} />
+            </label>
+            <label>
+              <span>Droits de douane (%)</span>
+              <input className="input" aria-label="Droits de douane (%)" inputMode="decimal" placeholder="ex. 6,5" value={duty} disabled={!edit} onChange={(e) => setDuty(e.target.value)} />
+            </label>
+            <label>
+              <span>Antidumping (%)</span>
+              <input className="input" aria-label="Antidumping (%)" inputMode="decimal" placeholder="0 si aucun" value={ad} disabled={!edit} onChange={(e) => setAd(e.target.value)} />
+            </label>
+            {edit && (
+              <button
+                type="button"
+                className="btn primary"
+                disabled={!changed}
+                onClick={() => {
+                  dispatch({ type: 'setProductCustoms', productId: p.id, customs: { hs, duty: duty ? num(duty) : undefined, antidumping: ad ? num(ad) : 0 } });
+                  toast(`Douane ${p.ref} enregistrée`);
+                }}
+              >
+                <Save size={15} /> Enregistrer
+              </button>
+            )}
+          </div>
+          <p className="xs muted" style={{ margin: 0 }}>
+            Hypothèses (Paramètres › Prix de revient) : fret {L.container} {money(L.freight[L.container], L.freightCurrency)}, frais d’approche {money(L.fees, 'EUR')} par conteneur, remplissage{' '}
+            {L.fill} %. Valeur en douane = PA + fret (CIF). Hors TVA (récupérable).
+          </p>
+        </>
+      )}
     </section>
   );
 }

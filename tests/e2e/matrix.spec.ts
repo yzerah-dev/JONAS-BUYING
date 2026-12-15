@@ -22,8 +22,13 @@ test('référencement : suivi par onglet, champs à leur place, calculs auto, pa
     .getByRole('button', { name: 'Ouvrir' })
     .click();
   const info = page.getByRole('region', { name: 'Informations produit' }).filter({ has: page.locator('.mx-qs') });
-  await info.getByLabel("CL07 Type d'assortiment").selectOption('Saisonnier');
-  await expect(info.locator('.mx-q.who-j', { has: page.getByLabel("CL07 Type d'assortiment") })).toHaveCount(1);
+  // Type d'assortiment retiré (doublon avec la Collection de la fiche) ; Âge / public cible = JONAS
+  await expect(info.getByLabel(/^CL07 /)).toHaveCount(0);
+  // Piles / produit à assembler : seulement pour les produits concernés (pas un plaid textile)
+  await expect(info.getByLabel(/^PR17 /)).toHaveCount(0);
+  await expect(info.getByLabel(/^PR18 /)).toHaveCount(0);
+  await info.getByLabel(/^PR13 /).fill('Adulte');
+  await expect(info.locator('.mx-q.who-j', { has: page.getByLabel(/^PR13 /) })).toHaveCount(1);
   await expect(info.locator('.mx-q.who-f', { has: page.getByLabel(/^PR05 /) })).toHaveCount(1);
   await info.getByRole('button', { name: 'Enregistrer' }).click();
   await expect(toast(page)).toContainText('Référencement');
@@ -63,7 +68,7 @@ test('référencement : suivi par onglet, champs à leur place, calculs auto, pa
   await loginAs(page, 'Mr. Chen');
   await go(page, 'portail/produits/CP-T001');
   const sup = page.locator('section.mxp');
-  await expect(sup.getByLabel(/^CL07 /)).toHaveCount(0);
+  await expect(sup.getByLabel(/^PR13 /)).toHaveCount(0);
   await expect(sup.getByLabel(/^GE02 /)).toHaveCount(0);
   await sup.getByLabel(/^CO05 /).fill('4800');
   await sup.getByLabel(/^PR05 /).fill('2');
@@ -140,4 +145,18 @@ test('conformité : « Remplir par IA » propose régimes et conformité génér
   await expect(row).not.toContainText('proposé automatiquement');
   await page.locator('.tabs').getByRole('button', { name: 'Référencement' }).click();
   await expect(page.getByRole('region', { name: 'Référencement produit' })).toContainText('à vérifier');
+});
+
+test('référencement dans l’onglet : bloc repliable (Masquer / Afficher), mémorisé', async ({ page }) => {
+  await resetApp(page);
+  await loginAs(page, 'David');
+  await go(page, 'produits/CP-T001');
+  const panel = page.locator('section.mxp').first();
+  await expect(panel.locator('.mx-qs').first()).toBeVisible();
+  await panel.getByRole('button', { name: 'Masquer' }).click();
+  await expect(panel.locator('.mx-qs')).toHaveCount(0);
+  await page.reload();
+  await expect(page.locator('section.mxp').first().locator('.mx-qs')).toHaveCount(0);
+  await page.locator('section.mxp').first().getByRole('button', { name: 'Afficher' }).click();
+  await expect(page.locator('section.mxp').first().locator('.mx-qs').first()).toBeVisible();
 });

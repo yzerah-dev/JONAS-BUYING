@@ -394,11 +394,10 @@ export default function ProductInfoView({ product: p }: { product: Product }) {
               ['gamme', 'Gamme', p.gamme ?? ''],
               ['gender', 'Genre', p.gender],
               ['material', 'Matière', p.material],
-              ['sizes', 'Tailles', p.sizes ?? ''],
             ] as const
           ).map(([k, label, v]) => {
             // Nouveaux champs de classification : facultatifs (comptés « à compléter » seulement s'ils sont vides partout)
-            const optional = k === 'sizes' || k === 'univers' || k === 'famille' || k === 'sousFamille' || k === 'sousSousFamille' || k === 'saison' || k === 'gamme';
+            const optional = k === 'univers' || k === 'famille' || k === 'sousFamille' || k === 'sousSousFamille' || k === 'saison' || k === 'gamme';
             return ro ? (
               <Field key={k} label={label} value={v} big optional={optional} />
             ) : (
