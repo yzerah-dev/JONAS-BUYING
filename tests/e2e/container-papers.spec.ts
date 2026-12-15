@@ -1,5 +1,5 @@
 // Conteneur : n° de conteneur + plomb, BL / Packing List / Facture / Telex release à déposer (4 ronds), recherche mails & Drive
-import { expect, go, resetApp, test, toast } from './fixtures';
+import { expect, go, loginAs, resetApp, test, toast } from './fixtures';
 
 test('détail du conteneur : saisir le n° de conteneur et déposer BL, Packing List et Facture', async ({ page }) => {
   await resetApp(page);
@@ -41,4 +41,17 @@ test('détail du conteneur : saisir le n° de conteneur et déposer BL, Packing 
   await expect(dlg).toContainText(/connexion Google|Lancer la recherche/);
   await dlg.getByRole('button', { name: 'Fermer' }).first().click();
   await expect(dlg).toHaveCount(0);
+});
+
+test('acheteur : peut déposer les documents du conteneur (BL, Telex release…)', async ({ page }) => {
+  await resetApp(page);
+  await loginAs(page, 'David');
+  await go(page, 'conteneurs?c=PLAN-031');
+  await page
+    .locator('.ctp-round', { hasText: 'Telex release' })
+    .locator('input[type=file]')
+    .setInputFiles({ name: 'Telex.pdf', mimeType: 'application/pdf', buffer: Buffer.from('%PDF-1.4') });
+  await expect(toast(page)).toContainText('Telex release déposé');
+  await expect(page.locator('.ctp-round.done')).toHaveCount(1);
+  await expect(page.getByRole('button', { name: 'Rechercher docs (mails & Drive)' })).toBeVisible();
 });

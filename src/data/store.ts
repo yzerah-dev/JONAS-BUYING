@@ -1217,7 +1217,8 @@ export function isAllowed(s: State, a: Action): boolean {
       const c = s.containers.find((x) => x.id === a.containerId);
       if (isSupplier(u)) return !!c && c.supplierId === u.supplierId;
       if (isForwarder(u)) return !!c && forwarderOwns(u, c);
-      return can(u, 'logistics.booking');
+      // Documents du conteneur (BL, Packing List, Facture, Telex release) : la logistique et les acheteurs (consolidation)
+      return can(u, 'logistics.booking') || can(u, 'logistics.plan');
     }
     case 'fwdConfirm':
     case 'ship': {
