@@ -1131,6 +1131,28 @@ tr[draggable='true'] {
 .portal .topbar {
   border-bottom: 3px solid var(--green);
 }
+/* Portail fournisseur : pas de réduction automatique de l'affichage (le fournisseur n'a pas le réglage), textes plus grands */
+:root:not([data-zoom]):has(.app.portal) {
+  --z: 1;
+}
+.portal .tbl td {
+  font-size: 14px;
+}
+.portal .tbl th {
+  font-size: 13px;
+}
+.portal .small {
+  font-size: 13.5px;
+}
+.portal .xs {
+  font-size: 12.5px;
+}
+.portal .tbl .pill {
+  font-size: 12.5px;
+}
+.portal .ref-tag {
+  font-size: 14px;
+}
 .portal-badge {
   background: var(--ink);
   color: #fff;
