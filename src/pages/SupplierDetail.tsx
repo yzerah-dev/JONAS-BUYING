@@ -15,6 +15,7 @@ import {
   Mail,
   MessageCircle,
   Phone,
+  Scissors,
   ShoppingCart,
   Truck,
   User,
@@ -25,6 +26,7 @@ import {
   canAddSupplier,
   canPortalAccess,
   currentUser,
+  dieCutRequested,
   containerCbm,
   containerEta,
   containerEtd,
@@ -43,6 +45,8 @@ import { cur0, curSumLabel } from '../lib/curr';
 import { EditSupplierButton } from '../components/NewSupplier';
 import { mailRecipients } from '../lib/mail/outbox';
 import PortalAccess from '../components/PortalAccess';
+import PackTrackDots from '../components/PackTrack';
+import { awaitsAny } from '../portal/usePortal';
 import SupplierContacts from '../components/SupplierContacts';
 import SupplierProfileCard from '../components/SupplierProfileCard';
 import { SupplierLogoEdit } from '../components/SupplierLogoEdit';
@@ -50,7 +54,7 @@ import { CONTAINER_STATUSES, type Currency, type SupplierTerms } from '../data/t
 import { ContainerStatusPill, Kpi, Pill, ProductThumb, ProformaStatusPill, Ring, Seg, SupplierLogo, Tabs } from '../components/ui';
 import { TODAY, dec, fdate, fshort, num, weekLabel } from '../lib/format';
 
-type Tab = 'dashboard' | 'contacts' | 'acces' | 'produits' | 'proformas' | 'bookings' | 'conteneurs' | 'finance';
+type Tab = 'dashboard' | 'contacts' | 'acces' | 'produits' | 'packs' | 'proformas' | 'bookings' | 'conteneurs' | 'finance';
 
 export default function SupplierDetail() {
   const { id } = useParams();
@@ -71,6 +75,9 @@ export default function SupplierDetail() {
   const pays = payments(state).filter((p) => p.supplierId === sup.id);
   const nextDue = pays.find((p) => !p.paid);
   const bookings = st.cs.filter((c) => c.bookingNo);
+  // Ce que le fournisseur voit dans son espace « Packs & die cuts » : die cuts demandés, packs à valider
+  const dieCuts = st.prods.filter(dieCutRequested);
+  const packsAtSupplier = st.prods.filter(awaitsAny);
 
   return (
     <>
@@ -148,6 +155,7 @@ export default function SupplierDetail() {
             ? [{ id: 'acces' as const, label: `Accès plateforme (${state.users.filter((u) => u.supplierId === sup.id && u.login).length})`, icon: <KeyRound size={16} /> }]
             : []),
           { id: 'produits', label: `Mes produits (${st.prods.length})`, icon: <Boxes size={16} /> },
+          { id: 'packs', label: `Packs & die cuts (${dieCuts.length + packsAtSupplier.length})`, icon: <Scissors size={16} /> },
           { id: 'proformas', label: `Mes proformas (${st.pfs.length})`, icon: <FileText size={16} /> },
           { id: 'bookings', label: `Mes bookings (${bookings.length})`, icon: <ShoppingCart size={16} /> },
           { id: 'conteneurs', label: `Mes conteneurs (${st.cs.length})`, icon: <Ctn size={16} /> },
@@ -315,6 +323,49 @@ export default function SupplierDetail() {
               </tbody>
             </table>
           </div>
+        </>
+      )}
+
+      {tab === 'packs' && (
+        <>
+          {[
+            { title: `Die cuts demandés au fournisseur (${dieCuts.length})`, list: dieCuts, empty: 'Aucun die cut en attente.' },
+            { title: `Packs envoyés au fournisseur, à valider par lui (${packsAtSupplier.length})`, list: packsAtSupplier, empty: 'Aucun pack en attente du fournisseur.' },
+          ].map((b) => (
+            <div key={b.title} className="card tbl-wrap mb">
+              <div className="card-title pad">{b.title}</div>
+              {b.list.length ? (
+                <table className="tbl">
+                  <thead>
+                    <tr>
+                      <th>Visuel</th>
+                      <th>Référence</th>
+                      <th>Désignation</th>
+                      <th>Limite artwork</th>
+                      <th>Suivi pack</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {b.list.map((p) => (
+                      <tr key={p.id} className="clickable" onClick={() => navigate(`/produits/${p.id}`, { state: { back: `/fournisseurs/${sup.id}`, backLabel: sup.shortName } })}>
+                        <td>
+                          <ProductThumb product={p} size={40} />
+                        </td>
+                        <td className="bold">{p.ref}</td>
+                        <td>{p.name}</td>
+                        <td>{fdate(p.pack.artworkDeadline)}</td>
+                        <td>
+                          <PackTrackDots p={p} />
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              ) : (
+                <div className="pad muted">{b.empty}</div>
+              )}
+            </div>
+          ))}
         </>
       )}
 

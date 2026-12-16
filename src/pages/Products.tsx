@@ -244,6 +244,7 @@ export default function Products() {
             onChange={pickF('pack')}
             options={[
               { id: 'diecut', label: 'Die cut manquant' },
+              { id: 'diecut_req', label: 'Die cut demandé (attente fournisseur)' },
               { id: 'a_faire', label: 'Pack à faire' },
               { id: 'attente', label: 'Pack en attente de validation' },
               { id: 'a_refaire', label: 'Pack à refaire' },

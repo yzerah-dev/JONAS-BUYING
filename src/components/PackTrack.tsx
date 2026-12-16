@@ -3,8 +3,9 @@ import { PACK_TRACK_LABELS, packTrack, trackStatus, type PackTrack } from '../da
 import type { Product } from '../data/types';
 
 /** Rond + libellé d'un statut du pack */
-const TRACK_LOOK: Record<PackTrack | 'diecut', { cls: string; icon: typeof Check; label: string }> = {
+const TRACK_LOOK: Record<PackTrack | 'diecut' | 'diecut_req', { cls: string; icon: typeof Check; label: string }> = {
   diecut: { cls: 'red', icon: Scissors, label: 'Die cut manquant' },
+  diecut_req: { cls: 'orange', icon: Scissors, label: 'Die cut demandé' },
   a_faire: { cls: 'grey', icon: Package, label: PACK_TRACK_LABELS.a_faire },
   attente: { cls: 'orange', icon: Clock, label: 'En attente de validation' },
   a_refaire: { cls: 'red', icon: RotateCcw, label: PACK_TRACK_LABELS.a_refaire },
@@ -12,7 +13,7 @@ const TRACK_LOOK: Record<PackTrack | 'diecut', { cls: string; icon: typeof Check
 };
 
 /** Rond seul (filtres) */
-export function TrackRound({ k }: { k: PackTrack | 'diecut' }) {
+export function TrackRound({ k }: { k: PackTrack | 'diecut' | 'diecut_req' }) {
   const l = TRACK_LOOK[k];
   return (
     <span className={`trk ${l.cls}`}>

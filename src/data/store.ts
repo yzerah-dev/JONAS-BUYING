@@ -4328,18 +4328,21 @@ export function packTrack(p: Product): { dieCutMissing: boolean; status: PackTra
 }
 
 /** Filtre « Suivi pack » : tous, die cut manquant, ou un statut du pack */
-export type TrackFilter = 'all' | 'diecut' | PackTrack;
+export type TrackFilter = 'all' | 'diecut' | 'diecut_req' | PackTrack;
+/** Die cut demandé au fournisseur et pas encore reçu (pack ou display) */
+export const dieCutRequested = (p: Product) => p.pack.dieCut === 'requested' || p.display?.dieCut === 'requested';
 export const TRACK_ORDER: Record<PackTrack, number> = { a_refaire: 0, attente: 1, a_faire: 2, valide: 3 };
 /** Filtres « Suivi pack » (avec compteurs) */
 export const TRACK_CHIPS: readonly (readonly [TrackFilter, string, string])[] = [
   ['all', 'Tous', ''],
   ['diecut', 'Die cut manquant', 'red'],
+  ['diecut_req', 'Die cut demandé (attente fournisseur)', 'orange'],
   ['attente', 'Pack en attente de validation', 'orange'],
   ['a_refaire', 'Pack à refaire', 'red'],
   ['valide', 'Pack validé', 'green'],
 ] as const;
 
-export const matchTrack = (p: Product, f: TrackFilter) => f === 'all' || (f === 'diecut' ? packTrack(p).dieCutMissing : packTrack(p).status === f);
+export const matchTrack = (p: Product, f: TrackFilter) => f === 'all' || (f === 'diecut' ? packTrack(p).dieCutMissing : f === 'diecut_req' ? dieCutRequested(p) : packTrack(p).status === f);
 
 /** Fiches produit : Pilote, Direction et acheteurs */
 /** Paniers et commandes : acheteurs, Direction, Pilote (droit de créer ou de signer une proforma) */
