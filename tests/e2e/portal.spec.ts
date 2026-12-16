@@ -9,7 +9,7 @@ test.describe('Portail fournisseur', () => {
     await loginAs(page, 'Mr. Chen');
     await expect(page).toHaveURL(/#\/portail$/);
     const nav = await sidebarItems(page);
-    expect(nav).toEqual(expect.arrayContaining(['Mes produits', 'Mes proformas', 'Packs & die cuts', 'Conteneurs & documents']));
+    expect(nav).toEqual(expect.arrayContaining(['À faire', 'Mes commandes', 'Mes produits', 'Factures & paiements']));
     expect(nav.join(' ')).toContain('Vous ne voyez que les données de Tide Living');
 
     // Isolation : pas de produits d'un autre fournisseur (AB-M026 = Jinfa)
@@ -43,10 +43,11 @@ test('portail fournisseur : commandes en cours, fiche produit, refus du pack ave
   await expect(page.locator('.ph-card', { hasText: 'documents manquants' })).toBeVisible();
   // Mes produits : recherche puis fiche
   await go(page, 'portail/produits');
-  await page.getByRole('button', { name: /^Pack à valider \(\d+\)$/ }).click();
+  await page.getByRole('button', { name: /^À traiter \(\d+\)$/ }).click();
   await page.getByLabel('Rechercher : réf., EAN, nom…').fill('ORA-N452');
-  await expect(page.locator('main tbody tr')).toHaveCount(1);
-  await page.getByRole('link', { name: 'ORA-N452' }).click();
+  await expect(page.locator('.pp-gallery .pcard')).toHaveCount(1);
+  await expect(page.locator('.pp-gallery .pcard')).toContainText('À vous : valider le pack');
+  await page.locator('.pp-gallery .pcard').click();
   await expect(page).toHaveURL(/portail\/produits\/ORA-N452$/);
   await expect(page.getByRole('region', { name: 'Informations' })).toContainText('3701571519661');
   // Refus : la modification demandée est obligatoire
@@ -82,11 +83,10 @@ test('portail fournisseur : pack en trois ronds, die cut demandé mis en avant, 
   await expect(pack.getByRole('button', { name: 'Documents : envoyé' })).toContainText('1 fichier(s)');
 });
 
-test('portail fournisseur : Mes produits en liste ou en galerie (choix mémorisé)', async ({ page }) => {
+test('portail fournisseur : Mes produits en galerie, recherche dans tous les produits', async ({ page }) => {
   await resetApp(page);
   await loginAs(page, 'Mr. Chen');
   await go(page, 'portail/produits');
-  await page.getByRole('button', { name: 'Galerie' }).click();
   await expect(page.locator('.pp-gallery .pcard').first()).toBeVisible();
   await page.getByLabel('Rechercher : réf., EAN, nom…').fill('ORA-N452');
   await expect(page.locator('.pp-gallery .pcard')).toHaveCount(1);
@@ -109,7 +109,7 @@ test('conteneur créé par un fournisseur : numéro à son nom (jamais celui d�
   expect(new Set(ids).size).toBe(ids.length);
 });
 
-test('Mes produits en liste : colonne Taille (fiche, sinon « SIZE » du texte fournisseur)', async ({ page }) => {
+test('Mes produits : taille sur la carte (fiche, sinon « SIZE » du texte fournisseur)', async ({ page }) => {
   await resetApp(page);
   await page.evaluate(() => {
     const k = Object.keys(localStorage).find((x) => x.startsWith('jonas-buying-state'))!;
@@ -122,10 +122,8 @@ test('Mes produits en liste : colonne Taille (fiche, sinon « SIZE » du texte f
   await page.reload();
   await loginAs(page, 'Mr. Chen');
   await go(page, 'portail/produits');
-  await page.getByRole('button', { name: 'Liste' }).click();
-  await expect(page.locator('main thead')).toContainText('Taille');
   await page.getByLabel('Rechercher : réf., EAN, nom…').fill('ORA-N452');
-  await expect(page.locator('main tbody tr').first().locator('.pp-size')).toHaveText('18 × 14 × 8 cm');
+  await expect(page.locator('.pp-gallery .pcard').first().locator('.pp-size')).toHaveText('18 × 14 × 8 cm');
 });
 
 test('Mes proformas : lignes en liste ou en galerie (choix mémorisé)', async ({ page }) => {

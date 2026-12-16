@@ -6,7 +6,6 @@ import {
   allocatedQty,
   byId,
   containerCbm,
-  containerEta,
   containerEtd,
   containerProformas,
   containerQty,
@@ -672,47 +671,50 @@ export function PortalLoading() {
 
 // ---------------------------------------------------------------------------
 export function PortalContainers() {
-  const { state, containers, REQUIRED_DOCS } = usePortal();
+  const { containers, REQUIRED_DOCS } = usePortal();
   const { t, fmt } = useT();
-  const { fshort, m3, num, weekLabel } = fmt;
+  const { fshort, weekLabel } = fmt;
+  // Ouvert depuis « Mes commandes » : seulement les conteneurs de cette commande
+  const [params, setParams] = useSearchParams();
+  const pfId = params.get('pf');
+  const missing = (c: (typeof containers)[number]) => ['booke', 'en_transit'].includes(c.status) && REQUIRED_DOCS.some((d) => !c.documents.includes(d));
+  const shown = containers.filter((c) => !pfId || c.allocations.some((a) => a.proformaId === pfId));
   return (
     <>
       <div className="page-head">
         <h1>{t('containers.title')}</h1>
         <span className="page-sub">{t('containers.sub')}</span>
       </div>
+      {pfId && (
+        <div className="row mb" style={{ gap: 10 }}>
+          <Pill color="green">{pfId}</Pill>
+          <button type="button" className="btn sm" onClick={() => setParams({})}>
+            {t('containers.all')}
+          </button>
+        </div>
+      )}
       <div className="card tbl-wrap">
         <table className="tbl">
           <thead>
             <tr>
               <th>{t('col.container')}</th>
-              <th>{t('col.booking')}</th>
               <th>{t('col.proformas')}</th>
-              <th className="num">{t('col.qty')}</th>
-              <th className="num">{t('col.cbm')}</th>
               <th>{t('col.etd')}</th>
-              <th>{t('col.eta')}</th>
               <th>{t('col.status')}</th>
               <th>{t('col.documents')}</th>
             </tr>
           </thead>
           <tbody>
-            {[...containers]
-              .sort((a, b) => containerEtd(b).localeCompare(containerEtd(a)))
+            {[...shown]
+              .sort((a, b) => Number(missing(b)) - Number(missing(a)) || containerEtd(b).localeCompare(containerEtd(a)))
               .map((c) => {
                 const docsOpen = ['booke', 'en_transit'].includes(c.status);
                 return (
-                  <tr key={c.id}>
+                  <tr key={c.id} className={missing(c) ? 'po-missing' : ''}>
                     <td className="bold">{c.number ?? c.id}</td>
-                    <td>{c.bookingNo ?? '—'}</td>
                     <td className="small">{containerProformas(c).join(', ')}</td>
-                    <td className="num">{num(containerQty(c))}</td>
-                    <td className="num">{m3(containerCbm(state, c))}</td>
                     <td className="small">
                       {weekLabel(containerEtd(c))} – {fshort(containerEtd(c))}
-                    </td>
-                    <td className="small">
-                      {weekLabel(containerEta(c))} – {fshort(containerEta(c))}
                     </td>
                     <td>
                       <ContainerStatusPill status={c.status} />

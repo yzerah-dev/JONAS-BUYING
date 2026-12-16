@@ -1,10 +1,10 @@
 import { lazy, Suspense, useState } from 'react';
 import AssortmentCard from '../components/AssortmentCard';
 import { Link, useNavigate, useParams } from 'react-router-dom';
-import { ArrowLeft, FileText, LayoutGrid, List, Package, Search } from 'lucide-react';
-import { brandOf } from '../data/store';
-import { BrandLogo, PA, PackPill, Pill, ProductPic, ProductThumb, ProformaStatusPill, Seg, ValidationCircuit } from '../components/ui';
-import ProductPhotoEdit from '../components/ProductPhotoEdit';
+import { ArrowLeft, FileText, Package, Search } from 'lucide-react';
+import { brandOf, dieCutRequested } from '../data/store';
+import { complianceTodo } from '../lib/compliance';
+import { BrandLogo, PA, PackPill, Pill, ProductPic, ProformaStatusPill, Seg, ValidationCircuit } from '../components/ui';
 import ProductGallery from '../components/ProductGallery';
 import PhotoImport from '../components/PhotoImport';
 import { money } from '../lib/format';
@@ -19,39 +19,26 @@ import ProductChat from '../components/ProductChat';
 import ProductLots from '../components/ProductLots';
 const MatrixPanel = lazy(() => import('../components/MatrixPanel'));
 
-type Tab = 'all' | 'order' | 'pack' | 'dev';
+type Tab = 'todo' | 'order' | 'all';
 
-/** Mes produits : recherche, filtres utiles au fournisseur, et chaque ligne ouvre la fiche */
+/** Mes produits : une galerie de photos ; en orange, ce que le fournisseur doit faire sur le produit */
 export function PortalProducts() {
-  const { state, products, proformas } = usePortal();
-  const { t, fmt } = useT();
+  const { products, proformas } = usePortal();
+  const { t } = useT();
   const nav = useNavigate();
-  const [tab, setTab] = useState<Tab>('all');
-  const [q, setQ] = useState('');
-  const [view, setView] = useState<'liste' | 'galerie'>(() => {
-    try {
-      return localStorage.getItem('jonas-portal-products-view') === 'galerie' ? 'galerie' : 'liste';
-    } catch {
-      return 'liste';
-    }
-  });
-  const pickView = (v: 'liste' | 'galerie') => {
-    setView(v);
-    try {
-      localStorage.setItem('jonas-portal-products-view', v);
-    } catch {
-      /* préférence non mémorisée */
-    }
-  };
+  const actionOf = (p: (typeof products)[number]) => (awaitsAny(p) ? t('pp.act.pack') : dieCutRequested(p) ? t('pp.act.diecut') : complianceTodo(p).length ? t('pp.act.compliance') : '');
   const onOrder = new Set(proformas.filter((p) => p.status !== 'arrive').flatMap((p) => p.lines.map((l) => l.productId)));
   const lists: Record<Tab, typeof products> = {
-    all: products,
+    todo: products.filter((p) => !!actionOf(p)),
     order: products.filter((p) => onOrder.has(p.id)),
-    pack: products.filter(awaitsAny),
-    dev: products.filter((p) => !p.developed),
+    all: products,
   };
+  const [tab, setTab] = useState<Tab>(lists.todo.length ? 'todo' : 'all');
+  const [q, setQ] = useState('');
   const needle = q.trim().toLowerCase();
-  const list = lists[tab].filter((p) => !needle || [p.ref, p.ean, p.name, p.supplierRef ?? '', p.description?.en ?? ''].some((x) => x.toLowerCase().includes(needle)));
+  // Une recherche cherche dans tous les produits, quel que soit l'onglet
+  const list = (needle ? lists.all : lists[tab]).filter((p) => !needle || [p.ref, p.ean, p.name, p.supplierRef ?? '', p.description?.en ?? ''].some((x) => x.toLowerCase().includes(needle)));
+  const open = (id: string) => nav(`/portail/produits/${id}`);
   return (
     <>
       <div className="page-head">
@@ -64,151 +51,50 @@ export function PortalProducts() {
           value={tab}
           onChange={setTab}
           options={[
-            { id: 'all', label: t('pp.tab.all', { n: lists.all.length }) },
+            { id: 'todo', label: t('pp.tab.todo', { n: lists.todo.length }) },
             { id: 'order', label: t('pp.tab.order', { n: lists.order.length }) },
-            { id: 'pack', label: t('pp.tab.pack', { n: lists.pack.length }) },
-            { id: 'dev', label: t('pp.tab.dev', { n: lists.dev.length }) },
+            { id: 'all', label: t('pp.tab.all', { n: lists.all.length }) },
           ]}
         />
         <label className="pp-search">
           <Search size={16} />
           <input className="input" type="search" value={q} placeholder={t('pp.search')} aria-label={t('pp.search')} onChange={(e) => setQ(e.target.value)} />
         </label>
-        <div className="grow" />
-        <Seg
-          value={view}
-          onChange={pickView}
-          options={[
-            { id: 'liste', label: t('pp.view.list'), icon: <List size={15} /> },
-            { id: 'galerie', label: t('pp.view.gallery'), icon: <LayoutGrid size={15} /> },
-          ]}
-        />
       </div>
       {list.length === 0 ? (
-        <div className="card empty">{t('pp.empty')}</div>
-      ) : view === 'galerie' ? (
-        <div className="gallery pp-gallery">
-          {list.map((p) => (
-            <div
-              key={p.id}
-              className="pcard"
-              role="link"
-              tabIndex={0}
-              aria-label={`${p.ref} · ${p.name}`}
-              onClick={() => nav(`/portail/produits/${p.id}`)}
-              onKeyDown={(e) => e.key === 'Enter' && nav(`/portail/produits/${p.id}`)}
-            >
-              <div className="photo" style={{ background: p.tint }}>
-                <ProductPic product={p} />
-              </div>
-              <div className="row">
-                <BrandLogo brand={brandOf(state.brands, p.brandId)} size={10} />
-                <div className="grow" />
-                {awaitsAny(p) ? <Pill color="orange">{t('flow.you')}</Pill> : <PackPill product={p} />}
-              </div>
-              <div>
-                <span className="ref-tag">{p.ref}</span> <span className="bold pcard-name">{p.name}</span>
-                {p.supplierRef && (
-                  <div className="xs muted">
-                    {t('pp.yourRef')} {p.supplierRef}
-                  </div>
-                )}
-                {productSize(p) && (
-                  <div className="xs">
-                    {t('pp.size')} : <b>{productSize(p)!.text}</b>
-                  </div>
-                )}
-              </div>
-              <div className="mini-grid">
-                <div>
-                  <div className="l">{t('col.pa')}</div>
-                  <div className="v">
-                    <PA product={p} />
-                  </div>
-                </div>
-                <div>
-                  <div className="l">{t('col.pcb')}</div>
-                  <div className="v">{p.pcb}</div>
-                </div>
-                <div>
-                  <div className="l">{t('col.cbmCtn')}</div>
-                  <div className="v">{fmt.dec(p.cbmCarton, 3)}</div>
-                </div>
-              </div>
-              {!p.developed && <Pill color="violet">{t('pp.inDev')}</Pill>}
-            </div>
-          ))}
-        </div>
+        <div className="card empty">{tab === 'todo' ? t('home.allDone') : t('pp.empty')}</div>
       ) : (
-        <div className="card tbl-wrap">
-          <table className="tbl pp-tbl">
-            <thead>
-              <tr>
-                <th>{t('col.visual')}</th>
-                <th>{t('col.ref')}</th>
-                <th>{t('col.designation')}</th>
-                <th>{t('pp.size')}</th>
-                <th>{t('col.brand')}</th>
-                <th className="num">{t('col.pa')}</th>
-                <th className="num">{t('col.pcb')}</th>
-                <th className="num">{t('col.cbmCtn')}</th>
-                <th>{t('col.ean')}</th>
-                <th>{t('col.packState')}</th>
-              </tr>
-            </thead>
-            <tbody>
-              {list.map((p) => (
-                <tr
-                  key={p.id}
-                  className="clickable"
-                  onClick={(e) => {
-                    if (!(e.target as HTMLElement).closest('button, a, input, label')) nav(`/portail/produits/${p.id}`);
-                  }}
-                >
-                  <td>
-                    <div className="row" style={{ gap: 6 }}>
-                      <ProductThumb product={p} size={40} />
-                      <ProductPhotoEdit product={p} />
-                    </div>
-                  </td>
-                  <td>
-                    <Link to={`/portail/produits/${p.id}`} className="bold">
-                      {p.ref}
-                    </Link>
-                    {p.supplierRef && (
-                      <div className="xs muted">
-                        {t('pp.yourRef')} {p.supplierRef}
-                      </div>
-                    )}
-                  </td>
-                  <td>
-                    {p.name}
-                    {!p.developed && (
-                      <div>
-                        <Pill color="violet">{t('pp.inDev')}</Pill>
-                      </div>
-                    )}
-                  </td>
-                  <td className="small pp-size">
-                    {(() => {
-                      const z = productSize(p);
-                      return z ? <span title={z.fromSupplier ? t('pp.sizeFromSupplier') : undefined}>{z.text}</span> : <span className="muted">—</span>;
-                    })()}
-                  </td>
-                  <td>
-                    <BrandLogo brand={brandOf(state.brands, p.brandId)} size={9} />
-                  </td>
-                  <td className="num">
-                    <PA product={p} />
-                  </td>
-                  <td className="num">{p.pcb}</td>
-                  <td className="num">{fmt.dec(p.cbmCarton, 3)}</td>
-                  <td className="small">{p.ean}</td>
-                  <td>{awaitsAny(p) ? <Pill color="orange">{t('flow.you')}</Pill> : <PackPill product={p} />}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
+        <div className="gallery pp-gallery">
+          {list.map((p) => {
+            const act = actionOf(p);
+            return (
+              <div
+                key={p.id}
+                className={`pcard pp-card ${act ? 'you' : ''}`}
+                role="link"
+                tabIndex={0}
+                aria-label={`${p.ref} · ${p.name}`}
+                onClick={() => open(p.id)}
+                onKeyDown={(e) => e.key === 'Enter' && open(p.id)}
+              >
+                <div className="photo" style={{ background: p.tint }}>
+                  <ProductPic product={p} />
+                </div>
+                <div>
+                  <span className="ref-tag">{p.ref}</span>
+                  {p.supplierRef && (
+                    <span className="xs muted">
+                      {' '}
+                      {t('pp.yourRef')} {p.supplierRef}
+                    </span>
+                  )}
+                </div>
+                <div className="bold pcard-name">{p.name}</div>
+                {productSize(p) && <div className="xs pp-size">{productSize(p)!.text}</div>}
+                {act && <div className="pp-act">{act} ›</div>}
+              </div>
+            );
+          })}
         </div>
       )}
     </>

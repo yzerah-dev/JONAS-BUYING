@@ -1212,6 +1212,79 @@ tr[draggable='true'] {
   color: var(--green-dark);
   margin-bottom: 24px;
 }
+/* Mes commandes : une ligne par commande, un seul bouton */
+.po-list {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.po-row {
+  display: grid;
+  grid-template-columns: minmax(200px, 1fr) 2fr auto;
+  align-items: center;
+  gap: 16px;
+  padding: 18px 20px;
+  border-radius: 14px;
+  border: 1px solid var(--line);
+  background: #fff;
+}
+.po-row.you {
+  border: 2px solid #f6c38f;
+  background: #fff8f0;
+}
+.po-id {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  color: var(--ink);
+}
+.po-id b {
+  font-size: 18px;
+}
+.po-sub {
+  font-size: 13px;
+  color: var(--muted);
+}
+.po-state {
+  font-size: 15px;
+}
+.po-go {
+  font-size: 15px;
+  padding: 10px 18px;
+}
+.po-ok {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--green-dark);
+  font-weight: 700;
+}
+.portal .sidebar a {
+  font-size: 16px;
+  padding-top: 12px;
+  padding-bottom: 12px;
+}
+@media (max-width: 800px) {
+  .po-row {
+    grid-template-columns: 1fr;
+  }
+}
+.po-missing td {
+  background: #fff8f0;
+}
+.pp-card.you {
+  border: 2px solid #f6c38f;
+}
+.pp-act {
+  margin-top: 6px;
+  padding: 8px 10px;
+  border-radius: 10px;
+  background: #ef8a2b;
+  color: #fff;
+  font-weight: 700;
+  font-size: 14px;
+  text-align: center;
+}
 .nav-more summary {
   cursor: pointer;
   padding: 10px 12px;

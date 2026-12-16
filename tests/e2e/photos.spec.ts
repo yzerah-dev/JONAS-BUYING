@@ -314,7 +314,8 @@ test('import de photos en lot : JONAS (tout le catalogue) et fournisseur (ses pr
   await expect(d2).toContainText('1 photo(s) reconnue(s) pour 1 produit(s) · 1 non reconnue(s)');
   await d2.getByRole('button', { name: 'Importer 1 photo(s)' }).click();
   await expect(toast(page)).toContainText('1 photo(s) importée(s) pour 1 produit(s)');
-  await expect(page.locator('main tr', { hasText: 'CP-C042' }).locator('img.product-pic')).toBeVisible();
+  await page.getByLabel('Rechercher : réf., EAN, nom…').fill('CP-C042');
+  await expect(page.locator('.pcard', { hasText: 'CP-C042' }).locator('img.product-pic')).toBeVisible();
   expect((await photoCount(page, 'AB-M026')).total).toBe(1);
 });
 

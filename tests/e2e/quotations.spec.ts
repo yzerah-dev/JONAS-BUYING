@@ -26,13 +26,15 @@ test('demande de prix à deux fournisseurs, réponse dans le portail, offre acce
 
   // Fournisseur Tide : badge, demande à chiffrer (photo recopiée dans son espace), prix envoyé
   await loginAs(page, 'Mr. Chen');
-  await expect(page.locator('a[href*="/portail/quotations"] .pill.red')).toHaveText('2');
+  await expect(page.locator('.ph-card[href*="/portail/quotations"] .ph-n')).toHaveText('2');
   await go(page, 'portail/quotations');
   const card = page.locator('.qt-card', { hasText: 'Lampe solaire jardin LED' });
   await expect(card.locator('.qt-hero img')).toHaveCount(1);
   await card.locator('input.qt-price-in').fill('1,15');
   await card.locator('.qt-actions .btn.primary').click();
-  await expect(page.locator('a[href*="/portail/quotations"] .pill.red')).toHaveText('1');
+  await expect(card.locator('.qt-actions .btn.primary')).toHaveCount(0);
+  await go(page, 'portail');
+  await expect(page.locator('.ph-card[href*="/portail/quotations"] .ph-n')).toHaveText('1');
 
   // JONAS : offre en attente, acceptée → produit créé, panier
   await loginAs(page, 'David');
@@ -167,9 +169,9 @@ test('suivi des prix reçus : tableau par demande, contre-offre depuis le tablea
 
   // Portail : « Demandes de quotation » (demandes JONAS) et « Mes offres » (contre-offre sur son offre spontanée)
   await loginAs(page, 'Mr. Chen');
-  await expect(page.locator('a[href*="/portail/quotations"]')).toContainText('Demandes de quotation');
-  await expect(page.locator('a[href*="/portail/quotations"] .pill.red')).toHaveText('1');
-  await expect(page.locator('a[href*="/portail/offres"] .pill.red')).toHaveText('1');
+  await expect(page.locator('.ph-card[href*="/portail/quotations"]')).toContainText('demande(s) de prix à chiffrer');
+  await expect(page.locator('.ph-card[href*="/portail/quotations"] .ph-n')).toHaveText('1');
+  await expect(page.locator('.ph-card[href*="/portail/offres"] .ph-n')).toHaveText('1');
   await go(page, 'portail/quotations');
   await expect(page.locator('.qt-card')).toHaveCount(1);
   await expect(page.locator('.qt-card')).toContainText('Coussin extérieur');
@@ -178,7 +180,9 @@ test('suivi des prix reçus : tableau par demande, contre-offre depuis le tablea
   await expect(mine.locator('.qt-counter')).toContainText('1,70');
   await mine.locator('input.qt-price-in').fill('1,78');
   await mine.locator('.qt-actions .btn:has-text("Proposer")').click();
-  await expect(page.locator('a[href*="/portail/offres"] .pill.red')).toHaveCount(0);
+  await expect(mine.locator('.qt-actions .btn:has-text("Proposer")')).toHaveCount(0);
+  await go(page, 'portail');
+  await expect(page.locator('.ph-card[href*="/portail/offres"]')).toHaveCount(0);
 });
 
 test('galerie des demandes : une carte par produit, ouverture pour voir et traiter les offres de chaque fournisseur', async ({ page }) => {
