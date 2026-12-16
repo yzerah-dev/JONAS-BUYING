@@ -792,6 +792,8 @@ export interface StoredFile {
 
 export interface Container {
   id: string; // référence interne PLAN-031
+  /** Contenu du conteneur contrôlé par JONAS (lignes, quantités, documents) : qui et quand */
+  checked?: { at: string; by: string };
   number?: string; // MSCU7845216
   /** Nom donné par JONAS (ex. « Ramadan 1 », « RAVATE Fos ») : affiché sur la carte du plan de chargement */
   label?: string;

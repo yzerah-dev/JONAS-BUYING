@@ -305,6 +305,8 @@ export type Action =
   | { type: 'receive'; containerId: string; lines?: ReceptionLine[]; note?: string }
   /** Packing list finale lue : quantités expédiées et carton / poids réels (remplacent ceux de la proforma) */
   | { type: 'applyPackingList'; containerId: string; items: PackingItem[] }
+  /** Case « CTN contrôlé » : le contenu du conteneur a été vérifié */
+  | { type: 'setContainerChecked'; containerId: string; on: boolean }
   /** Rattrapage : marquer le conteneur arrivé, toutes les étapes d'avant validées d'office */
   | { type: 'forceArrived'; containerId: string }
   | { type: 'reviseEta'; containerId: string; eta: ISODate }
@@ -1273,6 +1275,8 @@ export function isAllowed(s: State, a: Action): boolean {
       if (isForwarder(u)) return forwarderOwns(u, c) && (a.type === 'fwdConfirm' || !!c.fwdConfirmedAt);
       return can(u, 'logistics.booking');
     }
+    case 'setContainerChecked':
+      return s.containers.some((x) => x.id === a.containerId) && !isSupplier(u) && !isForwarder(u);
     case 'applyPackingList': {
       const c = s.containers.find((x) => x.id === a.containerId);
       if (!c || !a.items.length || isSupplier(u) || isForwarder(u)) return false;
@@ -3174,6 +3178,12 @@ function applyAction(s: State, a: Action): State {
       }
       return syncProformaStatuses(next);
     }
+    case 'setContainerChecked':
+      return mapC(s, a.containerId, (c) => ({
+        ...c,
+        checked: a.on ? { at: nowStamp(), by: me } : undefined,
+        dateHistory: [...c.dateHistory, hist(me, a.on ? 'CTN contrôlé' : 'Contrôle du CTN retiré')],
+      }));
     case 'applyPackingList': {
       const c = s.containers.find((x) => x.id === a.containerId)!;
       const lines: string[] = [];
@@ -4053,6 +4063,8 @@ function describe(s: State, a: Action): { target?: string; text: string } | null
       return { target: ctn(a.containerId), text: 'Booking confirmé' };
     case 'ship':
       return { target: ctn(a.containerId), text: 'Départ (en transit)' };
+    case 'setContainerChecked':
+      return { target: ctn(a.containerId), text: a.on ? 'CTN contrôlé' : 'Contrôle du CTN retiré' };
     case 'applyPackingList': {
       const c = s.containers.find((x) => x.id === a.containerId);
       const parts = c

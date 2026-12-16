@@ -1,17 +1,6 @@
 import type { ReactNode } from 'react';
 import { Anchor, Ship, Truck } from 'lucide-react';
-import {
-  byId,
-  CONTAINER_PAYLOAD,
-  containerCapacity,
-  containerCbm,
-  containerEta,
-  containerEtd,
-  containerProformas,
-  containerQty,
-  containerWeight,
-  type State,
-} from '../data/store';
+import { byId, CONTAINER_PAYLOAD, containerCapacity, containerCbm, containerEta, containerEtd, containerProformas, containerQty, containerWeight, useAuth, useStore, type State } from '../data/store';
 import type { Container } from '../data/types';
 import { TODAY, dec, diffDays, fshort, num, weekLabel } from '../lib/format';
 import { pressable } from '../lib/a11y';
@@ -56,6 +45,25 @@ function containerHeadline(s: State, c: Container) {
   const main = byQty[0] ? byId(s.products, byQty[0].productId) : undefined;
   const refs = new Set(c.allocations.map((a) => a.productId)).size;
   return { main, others: Math.max(0, refs - 1) };
+}
+
+/** Case « CTN contrôlé » : JONAS a vérifié le contenu du conteneur (lignes, quantités) */
+export function CtnChecked({ c }: { c: Container }) {
+  const { dispatch } = useStore();
+  const auth = useAuth();
+  const can = auth.allowed({ type: 'setContainerChecked', containerId: c.id, on: true });
+  if (!can && !c.checked) return null;
+  return (
+    <label
+      className={`ct-check ${c.checked ? 'on' : ''}`}
+      title={c.checked ? `Contrôlé par ${c.checked.by} le ${c.checked.at.slice(0, 10)}` : 'Cocher quand le contenu du conteneur est vérifié'}
+      onClick={(e) => e.stopPropagation()}
+      onKeyDown={(e) => e.stopPropagation()}
+    >
+      <input type="checkbox" checked={!!c.checked} disabled={!can} onChange={(e) => dispatch({ type: 'setContainerChecked', containerId: c.id, on: e.target.checked })} />
+      CTN contrôlé
+    </label>
+  );
 }
 
 export default function ContainerCard({ s, c, selected, onOpen, actions }: { s: State; c: Container; selected: boolean; onOpen: () => void; actions: ReactNode }) {
@@ -115,6 +123,7 @@ export default function ContainerCard({ s, c, selected, onOpen, actions }: { s: 
         <div className="ct-ship">
           <CarrierBadge carrier={c.carrier} />
           <ForwarderBadge forwarder={c.forwarder} />
+          <CtnChecked c={c} />
         </div>
       </div>
 

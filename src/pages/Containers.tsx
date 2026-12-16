@@ -25,7 +25,7 @@ import FobSale from '../components/FobSale';
 import { CONTAINER_STATUSES, FORWARDERS, FORWARDER_OPTIONS, type Container, type ContainerStatus, type Forwarder } from '../data/types';
 import ReceptionDialog from '../components/ReceptionDialog';
 import { can } from '../data/permissions';
-import ContainerCard from '../components/ContainerCard';
+import ContainerCard, { CtnChecked } from '../components/ContainerCard';
 import { ContainerStatusPill, Pill, ProductThumb, Progress, Seg, SupplierLogo } from '../components/ui';
 import { toast } from '../components/ui-shared';
 import { curSumLabel, mergeCur, type CurSum } from '../lib/curr';
@@ -359,6 +359,7 @@ function ContainerDetail({ c, onClose }: { c: Container; onClose: () => void }) 
           </div>
         </div>
         <ContainerStatusPill status={c.status} />
+        <CtnChecked c={c} />
         {editPf && (
           <Link className="btn sm" to={`/proformas/${editPf}?onglet=logistique&c=${c.id}`} title="Ajouter ou retirer des lignes de ce conteneur (toutes les proformas du fournisseur)">
             <Pencil size={14} /> Modifier le contenu

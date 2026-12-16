@@ -1269,6 +1269,23 @@ tr[draggable='true'] {
     grid-template-columns: 1fr;
   }
 }
+.ct-check {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 10px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: 700;
+  cursor: pointer;
+  background: #fff;
+}
+.ct-check.on {
+  background: var(--green-soft);
+  border-color: var(--green);
+  color: var(--green-dark);
+}
 .bullet-btn {
   cursor: pointer;
   border: 2px dashed var(--green);
