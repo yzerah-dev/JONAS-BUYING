@@ -1,4 +1,5 @@
 import ImportedTag from '../components/ImportedTag';
+import ProformaSource from '../components/ProformaSource';
 import { useMemo, useState } from 'react';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { CancelledLines, CancelledProforma, LineCancelButton, ProformaCancelButtons } from '../components/ProformaCancel';
@@ -785,6 +786,7 @@ function DocumentsTab({ pf }: { pf: Proforma }) {
   return (
     <>
       <ProformaVersions pf={pf} />
+      {!pf.versions?.length && <ProformaSource pf={pf} />}
       <div className="card pad mt">
         {pf.documents.map((d) => (
           <div key={d} className="alert-line">

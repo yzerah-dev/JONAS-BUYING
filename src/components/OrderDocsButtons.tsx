@@ -8,6 +8,7 @@ import type { Proforma } from '../data/types';
 import { mailRecipients, sendMailNow } from '../lib/mail/outbox';
 import { proformaBestPdf, purchaseOrderPdf } from '../lib/proformaPdf';
 import { toast } from './ui-shared';
+import { getBlob } from '../lib/files';
 
 export default function OrderDocsButtons({ pf }: { pf: Proforma }) {
   const { state, dispatch } = useStore();
@@ -53,6 +54,21 @@ export default function OrderDocsButtons({ pf }: { pf: Proforma }) {
           })}
         >
           <FileSignature size={16} /> {signed ? 'Proforma signée' : 'Proforma fournisseur'}
+        </button>
+      )}
+      {!hasPi && !!pf.sourceFiles?.length && (
+        <button
+          className="btn"
+          disabled={busy === 'src'}
+          title="Fichier source de la proforma du fournisseur (joint à la reprise)"
+          onClick={run('src', async () => {
+            const f = pf.sourceFiles![pf.sourceFiles!.length - 1];
+            const b = await getBlob(f.fileId);
+            if (!b) throw new Error('absent');
+            setView({ blob: b, name: f.name, title: `Proforma fournisseur ${pf.id}` });
+          })}
+        >
+          <FileSignature size={16} /> Proforma fournisseur
         </button>
       )}
       {canSend && (

@@ -224,6 +224,8 @@ export type Action =
     }
   /** N° de proforma fournisseur, de commande fournisseur et de commande TCI, saisis à la main */
   | { type: 'setProformaNumbers'; id: string; piNumber?: string; supplierOrder?: string; tciOrder?: string }
+  /** Fichier source du fournisseur joint tel quel (sans changer le statut ni les lignes) */
+  | { type: 'attachProformaSource'; id: string; file: { fileId: string; name: string; size: number; type: string } }
   | { type: 'setSupplierTerms'; supplierId: string; terms: SupplierTerms }
   | { type: 'setSupplierLogo'; supplierId: string; logo: ProductPhoto | null }
   | { type: 'logSupplierMail'; supplierId: string; proformaId?: string; subject: string; to: string[]; ok: boolean; demo?: boolean }
@@ -1106,6 +1108,8 @@ export function isAllowed(s: State, a: Action): boolean {
       if (isSupplier(u)) return a.supplierId === u.supplierId && !!a.file;
       return can(u, 'proforma.edit') || can(u, 'proforma.sign');
     }
+    case 'attachProformaSource':
+      return !!a.file.fileId && s.proformas.some((x) => x.id === a.id) && !isSupplier(u) && !isForwarder(u) && (can(u, 'proforma.edit') || can(u, 'proforma.sign'));
     case 'setProformaNumbers':
       return s.proformas.some((x) => x.id === a.id) && !isSupplier(u) && !isForwarder(u) && (can(u, 'proforma.edit') || can(u, 'proforma.sign'));
     case 'requestProforma': {
@@ -2261,6 +2265,12 @@ function applyAction(s: State, a: Action): State {
         documents: c.documents.includes(a.doc) ? c.documents : [...c.documents, a.doc],
         docFiles: a.file ? { ...(c.docFiles ?? {}), [a.doc]: { ...a.file, at: nowStamp(), by: me } } : c.docFiles,
         dateHistory: [...c.dateHistory, hist(me, `Document déposé : ${a.doc}${a.file ? ` (${a.file.name})` : ''}`)],
+      }));
+    case 'attachProformaSource':
+      return mapPF(s, a.id, (pf) => ({
+        ...pf,
+        sourceFiles: [...(pf.sourceFiles ?? []), { ...a.file, at: nowStamp(), by: me }],
+        history: [...pf.history, hist(me, `Proforma du fournisseur jointe (fichier source) : ${a.file.name}`)],
       }));
     case 'setProformaNumbers':
       return mapPF(s, a.id, (pf) => {
@@ -3819,6 +3829,8 @@ function describe(s: State, a: Action): { target?: string; text: string } | null
       return null;
     case 'signProforma':
       return { target: a.id, text: `Proforma signée et tamponnée (expédition demandée ${a.etdWanted})` };
+    case 'attachProformaSource':
+      return { target: a.id, text: `Proforma du fournisseur jointe : ${a.file.name}` };
     case 'setProformaNumbers':
       return { target: a.id, text: `N° de proforma / commande fournisseur / commande TCI mis à jour` };
     case 'createProforma':

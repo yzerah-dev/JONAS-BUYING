@@ -385,6 +385,8 @@ export interface Proforma {
   piNumber?: string;
   supplierOrder?: string;
   tciOrder?: string;
+  /** Fichier(s) source du fournisseur joints à une proforma reprise sans fichier (tableau de suivi, TCI) */
+  sourceFiles?: StoredFile[];
   date: ISODate;
   status: ProformaStatus;
   etd: ISODate;
