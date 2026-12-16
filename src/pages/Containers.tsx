@@ -3,7 +3,7 @@ import ContainerLots from '../components/ContainerLots';
 import LoadingPlanButtons from '../components/LoadingPlanButtons';
 import { Fragment, useMemo, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
-import { Calendar, CalendarClock, Check, ChevronLeft, ChevronRight, FileText, Home, Mail, Phone, Search, Ship, SlidersHorizontal, Truck, User, X } from 'lucide-react';
+import { Calendar, CalendarClock, Check, ChevronLeft, ChevronRight, FileText, Home, Mail, Pencil, Phone, Search, Ship, SlidersHorizontal, Truck, User, X } from 'lucide-react';
 import {
   CONTAINER_STATUS_LABEL,
   byId,
@@ -17,12 +17,14 @@ import {
   lineCbm,
   CONTAINER_PAYLOAD,
   containerWeight,
+  currentUser,
   useAuth,
   useStore,
 } from '../data/store';
 import FobSale from '../components/FobSale';
 import { CONTAINER_STATUSES, FORWARDERS, FORWARDER_OPTIONS, type Container, type ContainerStatus, type Forwarder } from '../data/types';
 import ReceptionDialog from '../components/ReceptionDialog';
+import { can } from '../data/permissions';
 import ContainerCard from '../components/ContainerCard';
 import { ContainerStatusPill, Pill, ProductThumb, Progress, Seg, SupplierLogo } from '../components/ui';
 import { toast } from '../components/ui-shared';
@@ -331,6 +333,11 @@ function ContainerDetail({ c, onClose }: { c: Container; onClose: () => void }) 
     { l: 'Arrivée', d: `${fshort(containerEta(c))} (${weekLabel(containerEta(c))})` },
   ];
   const reached = [true, idx >= 2, idx >= 3, idx >= 3, idx >= 4];
+  // Proforma qui ouvre l'écran de chargement : celle du conteneur, sinon une proforma en cours du fournisseur
+  const editPf =
+    can(currentUser(state), 'logistics.plan') || can(currentUser(state), 'logistics.correct') || currentUser(state).role === 'pilote'
+      ? (containerProformas(c)[0] ?? state.proformas.find((p) => p.supplierId === c.supplierId && !['arrive', 'en_transit'].includes(p.status))?.id)
+      : undefined;
   const forceArrived = () => {
     if (!window.confirm(`Marquer ${c.number ?? c.id} comme arrivé ? Booking, chargement et transit seront validés d’office (rattrapage).`)) return;
     dispatch({ type: 'forceArrived', containerId: c.id });
@@ -352,6 +359,11 @@ function ContainerDetail({ c, onClose }: { c: Container; onClose: () => void }) 
           </div>
         </div>
         <ContainerStatusPill status={c.status} />
+        {editPf && (
+          <Link className="btn sm" to={`/proformas/${editPf}?onglet=logistique&c=${c.id}`} title="Ajouter ou retirer des lignes de ce conteneur (toutes les proformas du fournisseur)">
+            <Pencil size={14} /> Modifier le contenu
+          </Link>
+        )}
         {auth.allowed({ type: 'forceArrived', containerId: c.id }) && (
           <button className="btn sm" onClick={forceArrived} title="Rattrapage : valide booking, chargement, transit et arrivée">
             <Check size={14} /> Marquer arrivé

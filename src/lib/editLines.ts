@@ -1,4 +1,4 @@
-import type { ImportLine, Product } from '../data/types';
+import type { DocFacts, ImportLine, Product } from '../data/types';
 import { matchProduct, refParts, type ExtractedLine } from './proformaExtract';
 import { newFileId, putBlob, supplierScope } from './files';
 
@@ -21,6 +21,25 @@ export interface EditLine {
   by?: 'ref' | 'ean' | 'nom' | 'new';
   /** Photo lue sur la proforma (pas encore enregistrée) */
   photo?: Blob;
+  /** Infos lues sur la proforma (carton, poids, marque, réf. fournisseur) : complètent la fiche */
+  facts?: DocFacts;
+}
+
+/** Infos d'une ligne lue utiles à la fiche produit */
+export function factsOf(l: ExtractedLine): DocFacts | undefined {
+  const f: DocFacts = {
+    supplierRef: l.ref || undefined,
+    pcb: l.pcb,
+    cbmCarton: l.cbmCarton,
+    cartonL: l.cartonL,
+    cartonW: l.cartonW,
+    cartonH: l.cartonH,
+    grossKg: l.grossKg,
+    netKg: l.netKg,
+    brand: l.brand,
+  };
+  const out = Object.fromEntries(Object.entries(f).filter(([, v]) => v !== undefined && v !== '')) as DocFacts;
+  return Object.keys(out).length ? out : undefined;
 }
 
 export const emptyLine = (): EditLine => ({ productId: '', qty: '', price: '' });
@@ -36,7 +55,7 @@ export function fromExtraction(lines: ExtractedLine[], products: Product[], cata
   return lines.map((l) => {
     const m = matchProduct(l, products, catalog);
     return m.product
-      ? { productId: m.product.id, qty: String(l.qty), price: String(l.price), by: m.by, photo: m.product.photo ? undefined : l.photo }
+      ? { productId: m.product.id, qty: String(l.qty), price: String(l.price), by: m.by, photo: m.product.photo ? undefined : l.photo, facts: matchedFacts(l, m.product) }
       : {
           productId: 'new',
           qty: String(l.qty),
@@ -46,14 +65,22 @@ export function fromExtraction(lines: ExtractedLine[], products: Product[], cata
           name: l.name,
           ean: l.ean,
           pcb: l.pcb ? String(l.pcb) : '',
-          cbm: l.cbmCarton ? String(l.cbmCarton) : '',
+          // CBM carton : lu, sinon calculé depuis les dimensions du carton
+          cbm: l.cbmCarton ? String(l.cbmCarton) : l.cartonL && l.cartonW && l.cartonH ? String(Math.round(((l.cartonL * l.cartonW * l.cartonH) / 1e6) * 10000) / 10000) : '',
           by: 'new',
           photo: l.photo,
+          facts: factsOf(l),
         };
   });
 }
 
 const refKey = (r: string) => r.toUpperCase().replace(/[^A-Z0-9]/g, '');
+/** Produit reconnu : la référence lue n'est sa réf. fournisseur que si ce n'est pas sa réf. JONAS */
+function matchedFacts(l: ExtractedLine, p: Product) {
+  const f = factsOf(l);
+  if (f?.supplierRef && (refKey(f.supplierRef) === refKey(p.ref) || refParts(f.supplierRef).includes(refKey(p.ref)))) delete f.supplierRef;
+  return f && Object.keys(f).length ? f : undefined;
+}
 /** Ligne « nouveau produit » dont la référence est en fait une référence JONAS existante */
 export function jonasRefClash(l: EditLine, catalog: Product[]) {
   if (l.productId !== 'new') return undefined;
@@ -74,7 +101,7 @@ export function toImport(lines: EditLine[], catalog: Product[] = []): ImportLine
     const qty = Math.round(toNum(l.qty));
     const price = toNum(l.price);
     if (!(qty > 0) || !(price >= 0)) return null;
-    if (l.productId !== 'new') out.push({ productId: l.productId, qty, price });
+    if (l.productId !== 'new') out.push({ productId: l.productId, qty, price, ...(l.facts ? { facts: l.facts } : {}) });
     else {
       const pcb = Math.round(toNum(l.pcb));
       const cbm = toNum(l.cbm);
@@ -93,6 +120,7 @@ export function toImport(lines: EditLine[], catalog: Product[] = []): ImportLine
         },
         qty,
         price,
+        ...(l.facts ? { facts: l.facts } : {}),
       });
     }
   }

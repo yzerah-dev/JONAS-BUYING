@@ -5,6 +5,7 @@ import type { PriceGridData, PriceParams } from '../lib/priceGrid';
 import type { PpwrCompany, PpwrData, PpwrDoc } from '../lib/ppwr';
 import { REQUEST_ITEMS, applyAnswer, reqItem, type Area, type ComplianceData } from '../lib/compliance';
 import type {
+  DocFacts,
   SupplierAudit,
   ProductLot,
   AiResearch,
@@ -302,6 +303,8 @@ export type Action =
   | { type: 'cancelBooking'; containerId: string }
   | { type: 'ship'; containerId: string }
   | { type: 'receive'; containerId: string; lines?: ReceptionLine[]; note?: string }
+  /** Packing list finale lue : quantités expédiées et carton / poids réels (remplacent ceux de la proforma) */
+  | { type: 'applyPackingList'; containerId: string; items: PackingItem[] }
   /** Rattrapage : marquer le conteneur arrivé, toutes les étapes d'avant validées d'office */
   | { type: 'forceArrived'; containerId: string }
   | { type: 'reviseEta'; containerId: string; eta: ISODate }
@@ -1270,6 +1273,12 @@ export function isAllowed(s: State, a: Action): boolean {
       if (isForwarder(u)) return forwarderOwns(u, c) && (a.type === 'fwdConfirm' || !!c.fwdConfirmedAt);
       return can(u, 'logistics.booking');
     }
+    case 'applyPackingList': {
+      const c = s.containers.find((x) => x.id === a.containerId);
+      if (!c || !a.items.length || isSupplier(u) || isForwarder(u)) return false;
+      if (!a.items.every((it) => c.allocations.some((x) => x.productId === it.productId))) return false;
+      return u.role === 'pilote' || can(u, 'logistics.booking') || can(u, 'logistics.plan') || can(u, 'logistics.correct');
+    }
     case 'forceArrived': {
       const c = s.containers.find((x) => x.id === a.containerId);
       if (!c || c.status === 'arrive' || isSupplier(u) || isForwarder(u)) return false;
@@ -1525,6 +1534,102 @@ export function roundLinesToCarton(s: State, lines: ImportLine[]): ImportLine[] 
   });
 }
 
+/** Un article de la packing list finale, rapproché d'un produit du conteneur */
+export interface PackingItem {
+  productId: string;
+  /** Pièces expédiées (si lues) */
+  qty?: number;
+  facts: DocFacts;
+}
+
+const n2 = (v: number) => String(Math.round(v * 1000) / 1000).replace('.', ',');
+/** Ce que la packing list change : fiche (carton, poids) et quantité expédiée, en « avant → après » */
+export function packingChanges(s: State, c: Container, it: PackingItem): { patch: Partial<Product>; qty?: number; diffs: string[] } {
+  const p = s.products.find((x) => x.id === it.productId);
+  if (!p) return { patch: {}, diffs: [] };
+  const f = it.facts;
+  const patch: Partial<Product> = {};
+  const diffs: string[] = [];
+  const put = <K extends keyof Product>(k: K, v: Product[K] | undefined, label: string, show: (x: number) => string = n2) => {
+    if (v === undefined || v === null || (typeof v === 'number' && !(v > 0))) return;
+    const before = p[k] as unknown as number | undefined;
+    if (typeof v === 'number' && before !== undefined && Math.abs(before - v) < 1e-6) return;
+    patch[k] = v;
+    diffs.push(`${label} ${before ? show(before) : '—'} → ${show(v as number)}`);
+  };
+  put('pcb', f.pcb, 'PCB', String);
+  put('cartonL', f.cartonL, 'L');
+  put('cartonW', f.cartonW, 'l');
+  put('cartonH', f.cartonH, 'H');
+  const L = patch.cartonL ?? p.cartonL;
+  const W = patch.cartonW ?? p.cartonW;
+  const H = patch.cartonH ?? p.cartonH;
+  const cbm = f.cbmCarton || (f.cartonL && f.cartonW && f.cartonH && L && W && H ? Math.round(((L * W * H) / 1e6) * 10000) / 10000 : undefined);
+  put('cbmCarton', cbm, 'CBM carton');
+  put('cartonKg', f.grossKg, 'brut carton (kg)');
+  const pcb = patch.pcb ?? p.pcb;
+  put('weight', f.netKg && pcb > 0 ? Math.round((f.netKg / pcb) * 1000) / 1000 : undefined, 'net pièce (kg)');
+  const allocs = c.allocations.filter((a) => a.productId === p.id);
+  let qty: number | undefined;
+  if (it.qty && it.qty > 0 && allocs.length === 1 && allocs[0].qty !== it.qty) {
+    qty = it.qty;
+    diffs.push(`qté expédiée ${allocs[0].qty} → ${it.qty}`);
+  }
+  return { patch, qty, diffs };
+}
+
+/** Marque d'après un nom lu (« Falcon ») ou la désignation du produit (« … - Falcon ») ; '' si aucune marque connue */
+export function brandFromText(brands: Brand[], ...texts: (string | undefined)[]): string {
+  const k = (x: string) =>
+    x
+      .normalize('NFD')
+      .replace(/\p{Diacritic}/gu, '')
+      .toLowerCase()
+      .trim();
+  const known = brands.filter((b) => b.id && b.name.trim().length >= 3);
+  for (const t of texts.filter(Boolean).map((x) => k(x!))) {
+    const exact = known.find((b) => k(b.name) === t || k(b.id) === t);
+    if (exact) return exact.id;
+    const inside = known.filter((b) => new RegExp(`(^|[^a-z0-9])${k(b.name).replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}([^a-z0-9]|$)`).test(t)).sort((a, b) => b.name.length - a.name.length)[0];
+    if (inside) return inside.id;
+  }
+  return '';
+}
+
+/**
+ * Complète une fiche avec les infos lues sur un document (proforma) : seulement ce qui manque ; jamais d'écrasement.
+ * Renvoie la fiche et la liste des champs complétés.
+ */
+export function fillFromDoc(brands: Brand[], p: Product, f: DocFacts | undefined): { p: Product; filled: string[] } {
+  const next: Product = { ...p };
+  const filled: string[] = [];
+  const set = <K extends keyof Product>(k: K, v: Product[K], label: string) => {
+    next[k] = v;
+    filled.push(label);
+  };
+  if (f?.supplierRef && !p.supplierRef) set('supplierRef', f.supplierRef.trim().toUpperCase(), 'réf. fournisseur');
+  if (f?.pcb && !(p.pcb > 0)) set('pcb', f.pcb, 'PCB');
+  if (f?.cartonL && f.cartonW && f.cartonH && !p.cartonL && !p.cartonW && !p.cartonH) {
+    next.cartonL = f.cartonL;
+    next.cartonW = f.cartonW;
+    next.cartonH = f.cartonH;
+    filled.push('dimensions carton');
+  }
+  if (!(p.cbmCarton > 0)) {
+    const cbm = f?.cbmCarton || (next.cartonL && next.cartonW && next.cartonH ? Math.round(((next.cartonL * next.cartonW * next.cartonH) / 1e6) * 10000) / 10000 : 0);
+    if (cbm > 0) set('cbmCarton', cbm, 'CBM carton');
+  }
+  if (f?.grossKg && !p.cartonKg) set('cartonKg', f.grossKg, 'poids brut carton');
+  // Poids net à la pièce : net d'un carton ÷ PCB ; remplace le poids par défaut des fiches créées sans document (0,5 kg)
+  const pcb = next.pcb > 0 ? next.pcb : 0;
+  if (f?.netKg && pcb && (!(p.weight > 0) || p.weight === 0.5)) set('weight', Math.round((f.netKg / pcb) * 1000) / 1000, 'poids net');
+  if (!p.brandId) {
+    const b = brandFromText(brands, f?.brand, p.name, p.description?.en);
+    if (b) set('brandId', b, 'marque');
+  }
+  return { p: filled.length ? next : p, filled };
+}
+
 function materializeLines(s: State, supplierId: string, lines: ImportLine[], etd: ISODate, fx: number, currency: Currency, pfId?: string) {
   const mine = s.products.filter((p) => p.supplierId === supplierId);
   const most = <K extends keyof Product>(k: K, fallback: Product[K]) => {
@@ -1543,8 +1648,11 @@ function materializeLines(s: State, supplierId: string, lines: ImportLine[], etd
     s,
     lines.filter((l) => !l.productId).map((l) => (provisional ? {} : { ref: l.newProduct?.ref, ean: l.newProduct?.ean })),
   );
+  // Infos lues sur la proforma pour les produits existants (carton, poids, marque, réf. fournisseur) : complètent la fiche
+  const facts = new Map<string, DocFacts>();
   const out: ProformaLine[] = lines.map((l) => {
     if (l.productId) {
+      if (l.facts) facts.set(l.productId, l.facts);
       if (l.photo) photos.set(l.productId, l.photo);
       prices.set(l.productId, { price: l.price, currency, from: pfId });
       return { productId: l.productId, qty: l.qty, price: l.price };
@@ -1599,15 +1707,30 @@ function materializeLines(s: State, supplierId: string, lines: ImportLine[], etd
       stock: { Péronne: 0, Meaux: 0, Lillois: 0 },
       photo: l.photo,
     };
-    created.push(p);
-    return { productId: p.id, qty: l.qty, price: l.price };
+    const doc = fillFromDoc(s.brands, p, l.facts).p;
+    created.push(doc);
+    return { productId: doc.id, qty: l.qty, price: l.price };
   });
-  return { lines: out, created, photos, prices, fx };
+  return { lines: out, created, photos, prices, fx, facts, brands: s.brands, pfId };
 }
 
 /** Catalogue après une proforma lue : nouveaux produits, et photos des produits existants qui n'en avaient pas */
-function withMaterialized(products: Product[], mat: { created: Product[]; photos: Map<string, ProductPhoto>; prices: Map<string, { price: number; currency: Currency; from?: string }>; fx: number }) {
-  const out = products.map((p) => {
+function withMaterialized(
+  products: Product[],
+  mat: {
+    created: Product[];
+    photos: Map<string, ProductPhoto>;
+    prices: Map<string, { price: number; currency: Currency; from?: string }>;
+    fx: number;
+    facts?: Map<string, DocFacts>;
+    brands?: Brand[];
+    pfId?: string;
+  },
+) {
+  const out = products.map((p0) => {
+    // Infos de la proforma : complètent ce qui manque sur la fiche (jamais d'écrasement)
+    const f = mat.facts?.get(p0.id);
+    const p = f ? fillFromDoc(mat.brands ?? [], p0, f).p : p0;
     const photo = !p.photo && mat.photos.get(p.id);
     const pa = mat.prices.get(p.id);
     if (!photo && !pa) return p;
@@ -2063,7 +2186,11 @@ function applyAction(s: State, a: Action): State {
         if (!c.hs && r.hs) c.hs = r.hs;
         if (c.duty === undefined && Number.isFinite(r.dutyFr) && r.dutyFr >= 0 && r.dutyFr <= 500) c.duty = r.dutyFr;
         if (c.antidumping === undefined && r.antidumping > 0 && r.antidumping <= 500) c.antidumping = r.antidumping;
-        return { ...p, aiResearch: r, customs: Object.keys(c).length ? c : undefined };
+        // Classification proposée : appliquée d'office quand la fiche n'est pas encore classée (famille vide)
+        const cl = r.classification;
+        const classify =
+          cl && cl.rayon && cl.famille && !p.famille ? { rayon: cl.rayon, famille: cl.famille, sousFamille: cl.sousFamille || undefined, sousSousFamille: cl.sousSousFamille || undefined } : {};
+        return { ...p, ...classify, aiResearch: r, customs: Object.keys(c).length ? c : undefined };
       });
     case 'setPackCheck':
       return mapP(s, a.productId, (p) => ({ ...p, packCheck: a.check }));
@@ -3047,6 +3174,26 @@ function applyAction(s: State, a: Action): State {
       }
       return syncProformaStatuses(next);
     }
+    case 'applyPackingList': {
+      const c = s.containers.find((x) => x.id === a.containerId)!;
+      const lines: string[] = [];
+      let next = s;
+      const qtys = new Map<string, number>();
+      for (const it of a.items) {
+        const ch = packingChanges(s, c, it);
+        if (!ch.diffs.length) continue;
+        const ref = s.products.find((p) => p.id === it.productId)?.ref ?? it.productId;
+        lines.push(`${ref} : ${ch.diffs.join(', ')}`);
+        if (Object.keys(ch.patch).length) next = mapP(next, it.productId, (p) => ({ ...p, ...ch.patch }));
+        if (ch.qty) qtys.set(it.productId, ch.qty);
+      }
+      if (!lines.length) return s;
+      return mapC(next, a.containerId, (x) => ({
+        ...x,
+        allocations: x.allocations.map((al) => (qtys.has(al.productId) ? { ...al, qty: qtys.get(al.productId)! } : al)),
+        dateHistory: [...x.dateHistory, hist(me, `Packing list finale appliquée · ${lines.join(' · ')}`)],
+      }));
+    }
     case 'forceArrived': {
       // Rattrapage : booking, chargement, transit et arrivée validés d'un coup, aux dates prévues (pas de mouvement de stock :
       // le stock vient de l'ERP)
@@ -3906,6 +4053,16 @@ function describe(s: State, a: Action): { target?: string; text: string } | null
       return { target: ctn(a.containerId), text: 'Booking confirmé' };
     case 'ship':
       return { target: ctn(a.containerId), text: 'Départ (en transit)' };
+    case 'applyPackingList': {
+      const c = s.containers.find((x) => x.id === a.containerId);
+      const parts = c
+        ? a.items
+            .map((it) => ({ ref: s.products.find((p) => p.id === it.productId)?.ref ?? it.productId, d: packingChanges(s, c, it).diffs }))
+            .filter((x) => x.d.length)
+            .map((x) => `${x.ref} : ${x.d.join(', ')}`)
+        : [];
+      return { target: ctn(a.containerId), text: `Packing list finale appliquée${parts.length ? ` · ${parts.join(' · ')}` : ' (aucun écart)'}` };
+    }
     case 'forceArrived':
       return { target: ctn(a.containerId), text: 'Arrivée forcée (rattrapage) : toutes les étapes validées' };
     case 'receive': {

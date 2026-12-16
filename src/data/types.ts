@@ -705,6 +705,21 @@ export interface ImportLine {
   price: number;
   /** Photo lue sur la proforma (image d'un Excel) : celle du nouveau produit, ou d'un produit existant qui n'en a pas */
   photo?: ProductPhoto;
+  /** Infos produit lues sur le document (réf. fournisseur, colisage, carton, poids, marque) : complètent la fiche */
+  facts?: DocFacts;
+}
+
+/** Infos d'un article lues sur une proforma ou une packing list : carton (cm), poids d'UN carton (kg) */
+export interface DocFacts {
+  supplierRef?: string;
+  pcb?: number;
+  cbmCarton?: number;
+  cartonL?: number;
+  cartonW?: number;
+  cartonH?: number;
+  grossKg?: number;
+  netKg?: number;
+  brand?: string;
 }
 
 /** Un règlement (virement) : partiel ou total */

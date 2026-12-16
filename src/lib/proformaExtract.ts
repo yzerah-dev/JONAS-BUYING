@@ -18,6 +18,14 @@ export interface ExtractedLine {
   price: number;
   pcb?: number;
   cbmCarton?: number;
+  /** Carton : dimensions extérieures (cm), poids brut et net d'UN carton (kg) */
+  cartonL?: number;
+  cartonW?: number;
+  cartonH?: number;
+  grossKg?: number;
+  netKg?: number;
+  /** Marque lue sur la ligne (désignation, « shipping marks ») */
+  brand?: string;
   /** Ligne du tableau dans la feuille Excel (0 = première) */
   row?: number;
   /** Photo incrustée sur la ligne (Excel) */
@@ -176,12 +184,24 @@ export async function sampleCap(): Promise<Sample | null> {
   }
 }
 
-const PROMPT = `Tu lis une proforma d'un fournisseur (Asie) pour l'importateur JONAS.
-Renvoie UNIQUEMENT un objet JSON : {"currency": "USD|EUR|CNY|…", "lines": [{"ref": "référence article DU FOURNISSEUR (colonne « ours », « Item No. », « Factory no. »)", "jonasRef": "référence de l'ACHETEUR = référence JONAS (colonne « buyer », « Buyer item no. », « Customer item »), sinon vide", "name": "désignation", "ean": "code-barres EAN (colonne « Barcode », « EAN », « Gencod »), chiffres seulement", "qty": nombre de pièces, "price": prix unitaire par pièce, "pcb": pièces par carton si indiqué (« Outer », « PCS/CTN »), "cbmCarton": m³ par carton si indiqué}]}.
+const BASE_PROMPT = `Tu lis une proforma d'un fournisseur (Asie) pour l'importateur JONAS.
+Renvoie UNIQUEMENT un objet JSON : {"currency": "USD|EUR|CNY|…", "lines": [{"ref": "référence article DU FOURNISSEUR (colonne « ours », « Item No. », « Factory no. »)", "jonasRef": "référence de l'ACHETEUR = référence JONAS (colonne « buyer », « Buyer item no. », « Customer item »), sinon vide", "name": "désignation", "ean": "code-barres EAN (colonne « Barcode », « EAN », « Gencod »), chiffres seulement", "qty": nombre de pièces, "price": prix unitaire par pièce, "pcb": pièces par carton si indiqué (« Outer », « PCS/CTN », « QTY/CTN »), "cbmCarton": m³ par carton si indiqué (« MEAS/CTN »), "cartonL", "cartonW", "cartonH": dimensions d'UN carton en cm (« CTN DIMENSION L W H »), "grossKg": poids brut d'UN carton en kg (« G.W. »), "netKg": poids net d'UN carton en kg (« N.W. ») — jamais les totaux de la ligne, "brand": marque si écrite (désignation, shipping marks), sinon ""}]}.
 Quand « Item No. » a deux sous-colonnes « buyer » et « ours » : buyer → jonasRef, ours → ref. S'il n'y a qu'une seule référence, mets-la dans ref.
 Une ligne par article commandé ; ignore totaux, frais, acomptes. Nombres sans séparateur de milliers (point décimal).
 Ajoute "header" : {"supplierName", "piNumber", "piDate", "orderNumber", "shipDate", "deliveryTerms", "incoterm", "portFrom", "portTo", "depositPct", "balanceDays", "paymentTerms", "total"} ("" ou 0 si absent) :
 supplierName = la société qui ÉMET la proforma (pas JONAS) ; dates en AAAA-MM-JJ ; shipDate = date d'expédition / de chargement si une date est écrite ; depositPct = acompte en % ; balanceDays = jours du solde après départ / B/L.`;
+
+/** Dimensions (cm) et poids d'un carton (kg) plausibles, sinon absents */
+export function dimsAndWeights(l: Partial<ExtractedLine>): Pick<ExtractedLine, 'cartonL' | 'cartonW' | 'cartonH' | 'grossKg' | 'netKg'> {
+  const n = (v: unknown, max: number) => {
+    const x = Number(v);
+    return Number.isFinite(x) && x > 0 && x < max ? Math.round(x * 100) / 100 : undefined;
+  };
+  const out = { cartonL: n(l.cartonL, 300), cartonW: n(l.cartonW, 300), cartonH: n(l.cartonH, 300), grossKg: n(l.grossKg, 200), netKg: n(l.netKg, 200) };
+  // Net plus lourd que le brut : lecture douteuse, on ne garde que le brut
+  if (out.netKg && out.grossKg && out.netKg > out.grossKg) out.netKg = undefined;
+  return out;
+}
 
 function clean(v: unknown): Extraction | null {
   const o = v as { currency?: string; lines?: Partial<ExtractedLine>[] } | null;
@@ -198,9 +218,11 @@ function clean(v: unknown): Extraction | null {
       name: String(l.name ?? '').trim(),
       ean: l.ean ? String(l.ean).replace(/\D/g, '') || undefined : undefined,
       qty: Math.round(Number(l.qty)),
-      price: Number(l.price),
+      price: Number(l.price) || 0,
       pcb: l.pcb ? Math.round(Number(l.pcb)) || undefined : undefined,
       cbmCarton: l.cbmCarton ? Number(l.cbmCarton) || undefined : undefined,
+      ...dimsAndWeights(l),
+      brand: String(l.brand ?? '').trim() || undefined,
     }))
     .filter((l) => (l.ref || l.jonasRef || l.name) && l.qty > 0 && l.price >= 0);
   const h = (o as { header?: Record<string, unknown> }).header;
@@ -228,20 +250,20 @@ function clean(v: unknown): Extraction | null {
 }
 
 /** Plateforme (hors claude.ai) : lecture par Claude via la fonction serveur /api/lire-proforma */
-async function serverRead(body: { text?: string; file?: Blob }): Promise<Extraction | null> {
+async function serverRead(body: { text?: string; file?: Blob; mode?: 'packing' }): Promise<Extraction | null> {
   const { remoteEnabled } = await import('../data/remote');
   if (!remoteEnabled()) return null;
   try {
     const { supabase } = await import('../data/supabaseSync');
     const token = (await supabase().auth.getSession()).data.session?.access_token;
     if (!token) return null;
-    let payload: { text?: string; file?: { data: string; type: string } } = { text: body.text };
+    let payload: { text?: string; file?: { data: string; type: string }; mode?: 'packing' } = { text: body.text, mode: body.mode };
     if (body.file) {
       if (body.file.size > 3_000_000) return null; // limite d'envoi de la fonction serveur
       const bytes = new Uint8Array(await body.file.arrayBuffer());
       let bin = '';
       for (let i = 0; i < bytes.length; i += 0x8000) bin += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
-      payload = { file: { data: btoa(bin), type: body.file.type } };
+      payload = { file: { data: btoa(bin), type: body.file.type }, mode: body.mode };
     }
     const r = await fetch('/api/lire-proforma', { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` }, body: JSON.stringify(payload) });
     if (!r.ok) return null;
@@ -253,10 +275,18 @@ async function serverRead(body: { text?: string; file?: Blob }): Promise<Extract
 }
 
 /** Lit les lignes d'une proforma (PDF, photo, Excel ou CSV) */
-export async function extractProforma(file: Blob, type: string, name = ''): Promise<Extraction> {
+/** Packing list finale (au lieu d'une proforma) : quantités réellement expédiées, carton et poids par carton */
+export const PACKING_HINT = `ATTENTION : ce document est une PACKING LIST (liste de colisage) de l'envoi FINAL, pas une proforma.
+qty = pièces réellement expédiées ; price = 0 ; pcb = pièces par carton ; lis les dimensions et poids d'UN carton aussi dans les « shipping marks » (« Gw », « Nw », « Box dim 40.5x40.5x52cm »).
+ref = référence de l'article telle qu'écrite (« ITEM NO. », « REF: ») — souvent la référence JONAS.`;
+
+export async function extractProforma(file: Blob, type: string, name = '', mode?: 'packing'): Promise<Extraction> {
+  const PROMPT = mode === 'packing' ? `${BASE_PROMPT}\n${PACKING_HINT}` : BASE_PROMPT;
   if (isSheet({ type, name })) {
     const lines = await readSheet(file).catch(() => []);
-    if (lines.length) return { lines, engine: 'excel' };
+    // Packing list : les poids et dimensions sont souvent dans les « shipping marks » (texte libre) : Claude d'abord
+    const complete = lines.length > 0 && (mode !== 'packing' || lines.every((l) => l.grossKg && (l.cbmCarton || l.cartonL)));
+    if (complete) return { lines, engine: 'excel' };
     // Mise en page inhabituelle (en-têtes non reconnus) : Claude lit le contenu des cellules
     const sample = await sampleCap();
     if (sample) {
@@ -269,10 +299,10 @@ export async function extractProforma(file: Blob, type: string, name = ''): Prom
       }
     } else {
       const text = await sheetText(file).catch(() => '');
-      const r = text ? await serverRead({ text }) : null;
+      const r = text ? await serverRead({ text, mode }) : null;
       if (r) return r;
     }
-    return { lines: [], engine: 'aucun' };
+    return lines.length ? { lines, engine: 'excel' } : { lines: [], engine: 'aucun' };
   }
   const isPdf = type === 'application/pdf';
   let text: string[] = [];
@@ -300,7 +330,7 @@ export async function extractProforma(file: Blob, type: string, name = ''): Prom
     // Plateforme : Claude côté serveur (texte du PDF, sinon le fichier lui-même : PDF scanné ou photo)
     // Le document lui-même (Claude lit les pages : tableaux, en-tête, zones scannées) ; texte seul s'il est trop lourd
     const asFile = file.type ? file : new Blob([file], { type });
-    const r = await serverRead(!isPdf || file.size <= 3_000_000 || !text.length ? { file: asFile } : { text: text.join('\n') });
+    const r = await serverRead(!isPdf || file.size <= 3_000_000 || !text.length ? { file: asFile, mode } : { text: text.join('\n'), mode });
     if (r) return r;
   }
   const lines = parseTextLines(text);

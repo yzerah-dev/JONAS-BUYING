@@ -1,6 +1,6 @@
 import ImportedTag from '../components/ImportedTag';
 import { useMemo, useState } from 'react';
-import { Link, useNavigate, useParams } from 'react-router-dom';
+import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { CancelledLines, CancelledProforma, LineCancelButton, ProformaCancelButtons } from '../components/ProformaCancel';
 import { proformaDocPdf } from '../lib/proformaPdf';
 import { PaymentProofUpload } from '../components/PaymentProof';
@@ -93,7 +93,9 @@ export default function ProformaDetail() {
   const auth = useAuth();
   const navigate = useNavigate();
   const pf = state.proformas.find((p) => p.id === id);
-  const [tab, setTab] = useState<Tab>('produits');
+  // « ?onglet=logistique&c=PLAN-… » : ouvert depuis un conteneur (modifier son contenu)
+  const [params] = useSearchParams();
+  const [tab, setTab] = useState<Tab>(() => (params.get('onglet') === 'logistique' ? 'logistique' : 'produits'));
   // Galerie / liste des produits : choix gardé (retour depuis une fiche produit)
   const [mode, setModeState] = useState<'galerie' | 'liste'>(() => {
     try {
@@ -813,8 +815,11 @@ const TRACK_STEPS: { label: string; reached: (pf: Proforma) => boolean; date: (p
 export function LogisticsTab({ pf, portal }: { pf: Proforma; portal?: boolean }) {
   const { state, dispatch } = useStore();
   const auth = useAuth();
-  const [scope, setScope] = useState<'pf' | 'others' | 'all'>('pf');
-  const [selected, setSelected] = useState<string | null>(null);
+  // Ouvert depuis un conteneur : ce conteneur sélectionné, et toutes les proformas du fournisseur pour ajouter les lignes manquantes
+  const [params] = useSearchParams();
+  const fromCtn = params.get('c');
+  const [scope, setScope] = useState<'pf' | 'others' | 'all'>(fromCtn ? 'all' : 'pf');
+  const [selected, setSelected] = useState<string | null>(fromCtn);
   const [dragOver, setDragOver] = useState<string | null>(null);
   // Alternative tactile au glisser-déposer : toucher une ligne, puis un conteneur
   const [picked, setPicked] = useState<string | null>(null);

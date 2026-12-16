@@ -1,6 +1,6 @@
 // Import d'une commande depuis un fichier Excel ou CSV : on repère la ligne d'en-têtes
 // (référence, EAN, désignation, quantité, prix, colisage, volume) puis on lit les lignes en dessous.
-import type { ExtractedLine } from './proformaExtract';
+import { dimsAndWeights, type ExtractedLine } from './proformaExtract';
 
 const norm = (s: unknown) =>
   String(s ?? '')
@@ -9,7 +9,7 @@ const norm = (s: unknown) =>
     .toLowerCase()
     .trim();
 
-type Col = 'ref' | 'jonasRef' | 'ean' | 'name' | 'qty' | 'price' | 'pcb' | 'cbm' | 'ctn';
+type Col = 'ref' | 'jonasRef' | 'ean' | 'name' | 'qty' | 'price' | 'pcb' | 'cbm' | 'ctn' | 'cl' | 'cw' | 'ch' | 'gw' | 'nw';
 
 const REF = /\b(ref|reference|article|code article|sku|item|art|model|style|code jonas)\b/;
 const BUYER = /\b(buyer|customer|client|jonas|acheteur)\b/;
@@ -22,7 +22,14 @@ function colOf(h: string): Col | null {
   if (/(ean|gencod|code ?barre|bar ?code|upc)/.test(h)) return 'ean';
   if (/(pcb|colisage|pcs ?\/ ?ctn|pcs ?\/ ?carton|qty ?\/ ?ctn|pcs per|par carton|per carton|carton qty|outer|case ?pack|pack ?qty|master ?pack)/.test(h)) return 'pcb';
   if (/\binner\b/.test(h)) return null;
-  if (/(cbm|m3|m³|volume)/.test(h)) return TOTAL.test(h) ? null : 'cbm';
+  if (/(cbm|m3|m³|volume|meas)/.test(h) && !/(dimension|size)/.test(h)) return TOTAL.test(h) ? null : 'cbm';
+  // Carton : dimensions en sous-colonnes L / W / H (« CTN DIMENSION L »), poids brut / net d'un carton (pas les totaux)
+  const dim = /(dimension|dim|size|meas|carton|ctn)/.test(h) || h.length <= 8;
+  if (dim && /(^|\s)(l|length|longueur)(\s*\(cm\))?$/.test(h)) return 'cl';
+  if (dim && /(^|\s)(w|width|largeur)(\s*\(cm\))?$/.test(h)) return 'cw';
+  if (dim && /(^|\s)(h|height|hauteur)(\s*\(cm\))?$/.test(h)) return 'ch';
+  if (/(g\.?\s?w\b|gross|brut)/.test(h)) return TOTAL.test(h) ? null : 'gw';
+  if (/(n\.?\s?w\b|net weight|poids net)/.test(h)) return TOTAL.test(h) ? null : 'nw';
   // Dimensions du carton (« Ctn size », « Carton meas. ») : pas un nombre de cartons
   if (/(size|dim|meas|taille|l ?x ?w|lxwxh)/.test(h)) return null;
   if (/^(total ?)?(ctn|ctns|cartons?|colis)\b/.test(h)) return 'ctn';
@@ -140,6 +147,7 @@ export function rowsToLines(rows: unknown[][], qtyOptional = false): ExtractedLi
     const ctn = toNumber(get('ctn'));
     if (!(pcb > 0) && ctn > 0 && Number.isInteger(qty / ctn)) pcb = qty / ctn;
     const cbm = toNumber(get('cbm'));
+    const dw = dimsAndWeights({ cartonL: toNumber(get('cl')), cartonW: toNumber(get('cw')), cartonH: toNumber(get('ch')), grossKg: toNumber(get('gw')), netKg: toNumber(get('nw')) });
     out.push({
       row: ROW.get(r),
       ref,
@@ -150,6 +158,7 @@ export function rowsToLines(rows: unknown[][], qtyOptional = false): ExtractedLi
       price: Number.isFinite(price) && price >= 0 ? price : 0,
       pcb: pcb > 0 ? pcb : undefined,
       cbmCarton: cbm > 0 ? cbm : undefined,
+      ...dw,
     });
   }
   return out;

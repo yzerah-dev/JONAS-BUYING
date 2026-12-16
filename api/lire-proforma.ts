@@ -34,6 +34,12 @@ const Result = z.object({
       price: z.number(),
       pcb: z.number(),
       cbmCarton: z.number(),
+      cartonL: z.number(),
+      cartonW: z.number(),
+      cartonH: z.number(),
+      grossKg: z.number(),
+      netKg: z.number(),
+      brand: z.string(),
     }),
   ),
 });
@@ -46,7 +52,10 @@ Extrais une ligne par article commandé (ignore totaux, frais, acomptes) :
 - name : désignation telle qu'écrite
 - ean : code-barres EAN (colonne « Barcode », « EAN », « Gencod », « UPC »), chiffres seulement, sinon ""
 - qty : nombre de pièces ; price : prix unitaire par pièce
-- pcb : pièces par carton (0 si non indiqué) ; cbmCarton : m³ par carton (0 si non indiqué)
+- pcb : pièces par carton (« QTY/CTN », 0 si non indiqué) ; cbmCarton : m³ par carton (« MEAS/CTN », 0 si non indiqué)
+- cartonL, cartonW, cartonH : dimensions d'UN carton en cm (« CTN DIMENSION L W H », « Box dim »), 0 si absentes
+- grossKg, netKg : poids brut (« G.W. ») et net (« N.W. ») d'UN carton en kg — jamais les totaux de la ligne ; 0 si absents
+- brand : marque si elle est écrite (désignation, shipping marks), sinon ""
 currency : la devise de la proforma (USD, EUR, CNY…).
 header : l'en-tête de la proforma ("" ou 0 si absent) —
   supplierName (vendeur / « Seller » / en-tête de la société qui émet la proforma, PAS l'acheteur JONAS), piNumber (n° de la proforma / « P/I No. »), piDate (date de la proforma, AAAA-MM-JJ),
@@ -55,7 +64,11 @@ header : l'en-tête de la proforma ("" ou 0 si absent) —
   depositPct (acompte en %, ex. 30 ; 0 si paiement 100 % au B/L), balanceDays (jours de paiement du solde après départ / B/L, ex. 90), paymentTerms (conditions de paiement telles qu'écrites), total (montant total)
 Lis tout le document, y compris les zones scannées ou manuscrites (tampons, dates écrites à la main).`;
 
-type Body = { text?: string; file?: { data: string; type: string } };
+const PACKING = `ATTENTION : ce document est une PACKING LIST (liste de colisage) de l'envoi FINAL, pas une proforma.
+qty = pièces réellement expédiées ; price = 0 ; pcb = pièces par carton ; lis les dimensions et poids d'UN carton aussi dans les « shipping marks » (« Gw », « Nw », « Box dim 40.5x40.5x52cm »).
+ref = référence de l'article telle qu'écrite (« ITEM NO. », « REF: ») — souvent la référence JONAS.`;
+
+type Body = { text?: string; file?: { data: string; type: string }; mode?: 'packing' };
 
 export async function POST(request: Request): Promise<Response> {
   if (!process.env.ANTHROPIC_API_KEY) return Response.json({ error: 'not_configured' }, { status: 503 });
@@ -70,7 +83,7 @@ export async function POST(request: Request): Promise<Response> {
   } else if (body?.text?.trim()) {
     content.push({ type: 'text', text: `Contenu de la proforma (cellules séparées par « | ») :\n${body.text.slice(0, 60000)}` });
   } else return Response.json({ error: 'empty' }, { status: 400 });
-  content.push({ type: 'text', text: PROMPT });
+  content.push({ type: 'text', text: body.mode === 'packing' ? `${PROMPT}\n${PACKING}` : PROMPT });
 
   const client = new Anthropic();
   try {

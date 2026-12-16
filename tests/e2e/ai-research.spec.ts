@@ -44,10 +44,8 @@ test('recherche IA : bouton en haut, résultat douane et normes, code NC repris 
   await expect(card).toContainText('EN 581-1/2');
   await expect(card).toContainText('Vérifier la charge maximale');
   await expect(page.getByRole('button', { name: 'Refaire la recherche IA' })).toBeVisible();
-  // Classement proposé dans l'arborescence, appliqué d'un clic
+  // Classement proposé dans l'arborescence : appliqué d'office (fiche pas encore classée)
   await expect(card).toContainText('Jardin › Mobilier de jardin › Fauteuils relax');
-  await card.getByRole('button', { name: 'Appliquer ce classement' }).click();
-  await expect(toast(page)).toContainText('CP-B110 classé');
   await expect(card).toContainText('déjà appliqué');
   // Prix de revient : code NC et droits complétés
   await expect(page.getByLabel(/Code SH/)).toHaveValue('94017100');

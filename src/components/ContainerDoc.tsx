@@ -3,6 +3,7 @@ import { Check, Download, Eye, FileText, Upload } from 'lucide-react';
 import { currentUser, useAuth, useStore } from '../data/store';
 import { isForwarder, isSupplier } from '../data/permissions';
 import ContainerDocSearch from './ContainerDocSearch';
+import PackingListSync from './PackingListSync';
 import type { Container } from '../data/types';
 import { forwarderScope, newFileId, putBlob, supplierScope } from '../lib/files';
 import { containerDocBlob, downloadContainerDoc } from '../lib/containerDocs';
@@ -25,6 +26,7 @@ export function ContainerDocUpload({
   title,
   byForwarder = false,
   done,
+  onUploaded,
   children,
 }: {
   c: Container;
@@ -33,6 +35,8 @@ export function ContainerDocUpload({
   title?: string;
   byForwarder?: boolean;
   done: string;
+  /** Fichier enregistré (ex. packing list : lue tout de suite) */
+  onUploaded?: (f: File) => void;
   children: ReactNode;
 }) {
   const { dispatch } = useStore();
@@ -47,6 +51,7 @@ export function ContainerDocUpload({
       await putBlob(fileId, f);
       dispatch({ type: 'addContainerDoc', containerId: c.id, doc, file: { fileId, name: f.name, size: f.size, type: f.type || 'application/octet-stream' } });
       toast(done);
+      onUploaded?.(f);
     } catch {
       toast(t('cl.uploadFailed'));
     } finally {
@@ -106,6 +111,8 @@ export function ContainerPapers({ c }: { c: Container }) {
   const canSearch = canUpload && !isSupplier(me) && !isForwarder(me);
   // « Voir » : le document à l'écran, sans téléchargement
   const [viewed, setViewed] = useState<{ blob: Blob; name: string; title: string } | null>(null);
+  // Packing list qui vient d'être déposée par JONAS : lue et comparée aussitôt
+  const [plFile, setPlFile] = useState<File | null>(null);
   const changed = clean !== (c.number ?? '') || seal.trim().toUpperCase() !== (c.seal ?? '');
   return (
     <div className="ctp">
@@ -168,7 +175,14 @@ export function ContainerPapers({ c }: { c: Container }) {
           return (
             <div key={r.doc} className={`ctp-round ${f ? 'done' : ''}`}>
               {canUpload ? (
-                <ContainerDocUpload c={c} doc={r.doc} className="ctp-ring" title={`${f ? t('cl.replace') : t('cl.upload')} : ${t(r.label)}`} done={t('cl.uploaded', { doc: t(r.label) })}>
+                <ContainerDocUpload
+                  c={c}
+                  doc={r.doc}
+                  className="ctp-ring"
+                  title={`${f ? t('cl.replace') : t('cl.upload')} : ${t(r.label)}`}
+                  done={t('cl.uploaded', { doc: t(r.label) })}
+                  onUploaded={r.doc === 'Packing List.xlsx' && canSearch ? setPlFile : undefined}
+                >
                   {f ? <Check size={30} strokeWidth={3} /> : <Upload size={26} />}
                 </ContainerDocUpload>
               ) : (
@@ -199,6 +213,7 @@ export function ContainerPapers({ c }: { c: Container }) {
           );
         })}
       </div>
+      {canSearch && <PackingListSync c={c} file={plFile} onDone={() => setPlFile(null)} />}
       {canSearch && <ContainerDocSearch c={c} />}
       {viewed && <PdfViewer {...viewed} pdfAsImages onClose={() => setViewed(null)} />}
     </div>
