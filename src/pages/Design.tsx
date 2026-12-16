@@ -1196,6 +1196,8 @@ function PackPanel({ p, wide }: { p: Product; wide?: boolean }) {
             État :{' '}
             {p.pack.dieCut === 'received' ? (
               <Pill color="green">Reçu</Pill>
+            ) : p.pack.existing ? (
+              <Pill color="grey">Non nécessaire · pack existant</Pill>
             ) : p.pack.dieCut === 'requested' ? (
               <Pill color="orange">Demandé au fournisseur</Pill>
             ) : (

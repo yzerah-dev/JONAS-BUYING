@@ -1,5 +1,5 @@
 import type { PackTarget, Product } from '../data/types';
-import { bookingStage, currentUser, pendingVersion, signedVersion, trackDone, trackOf, useStore } from '../data/store';
+import { bookingStage, currentUser, dieCutRequested, pendingVersion, signedVersion, trackDone, trackOf, useStore } from '../data/store';
 import { complianceTodo } from '../lib/compliance';
 
 /** Le pack (ou le display) attend la validation de ce fournisseur */
@@ -23,7 +23,7 @@ export function usePortal() {
   const containers = state.containers.filter((c) => c.supplierId === sid);
 
   const packsToValidate = products.filter(awaitsAny);
-  const dieCutsRequested = products.filter((p) => p.pack.dieCut === 'requested' || p.display?.dieCut === 'requested');
+  const dieCutsRequested = products.filter(dieCutRequested);
   const plansRequested = containers.filter((c) => c.planRequested && !c.planValidated && ['a_booker', 'booking_demande', 'booke'].includes(c.status));
   /** Demandes de booking de JONAS à prendre en compte (plan, marchandise prête, boîtes demandées au transitaire) */
   const bookingsToDo = proformas.filter((p) => bookingStage(p) === 'fournisseur');

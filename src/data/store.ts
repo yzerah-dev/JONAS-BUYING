@@ -871,6 +871,12 @@ export function isAllowed(s: State, a: Action): boolean {
       if (a.type === 'planPack' && !!p && can(u, 'pack.assign')) return true;
       return !!p && (u.role === 'pilote' || (u.role === 'designer' && u.designerName === p.pack.designer));
     }
+    case 'requestDieCut': {
+      // Pack existant : rien à réclamer au fournisseur
+      const p = s.products.find((x) => x.id === a.productId);
+      if (!p || (a.target !== 'display' && p.pack.existing)) return false;
+      return can(u, 'pack.design');
+    }
     case 'receiveDieCut': {
       const p = s.products.find((x) => x.id === a.productId);
       if (isSupplier(u)) return !!p && p.supplierId === u.supplierId;
@@ -4303,7 +4309,8 @@ export const PACK_TRACK_LABELS: Record<PackTrack, string> = { a_faire: 'Pack à 
 export function trackStatus(p: Product, t: PackTarget = 'pack'): { dieCutMissing: boolean; status: PackTrack } {
   const tr = trackOf(p, t);
   const files = tr.files ?? [];
-  const dieCutMissing = !files.some((f) => f.kind === 'diecut') && tr.dieCut !== 'received';
+  // Pack existant (produit déjà développé) : pas de die cut à réclamer
+  const dieCutMissing = !files.some((f) => f.kind === 'diecut') && tr.dieCut !== 'received' && !(t === 'pack' && p.pack.existing);
   const lastPack = Math.max(tr.artworkVersions, ...files.filter((f) => f.kind === 'pack').map((f) => f.version ?? 0));
   const hasPack = files.some((f) => f.kind === 'pack') || (!(t === 'pack' && p.pack.newRequest) && tr.artworkVersions > 0);
   let status: PackTrack = 'a_faire';
@@ -4330,7 +4337,9 @@ export function packTrack(p: Product): { dieCutMissing: boolean; status: PackTra
 /** Filtre « Suivi pack » : tous, die cut manquant, ou un statut du pack */
 export type TrackFilter = 'all' | 'diecut' | 'diecut_req' | PackTrack;
 /** Die cut demandé au fournisseur et pas encore reçu (pack ou display) */
-export const dieCutRequested = (p: Product) => p.pack.dieCut === 'requested' || p.display?.dieCut === 'requested';
+/** Die cut réclamé au fournisseur : demandé, pas reçu, et pas pour un pack existant (produit déjà développé) */
+export const dieCutAsked = (p: Product, t: PackTarget = 'pack') => (t === 'pack' ? p.pack.dieCut === 'requested' && !p.pack.existing : p.display?.dieCut === 'requested');
+export const dieCutRequested = (p: Product) => dieCutAsked(p) || dieCutAsked(p, 'display');
 export const TRACK_ORDER: Record<PackTrack, number> = { a_refaire: 0, attente: 1, a_faire: 2, valide: 3 };
 /** Filtres « Suivi pack » (avec compteurs) */
 export const TRACK_CHIPS: readonly (readonly [TrackFilter, string, string])[] = [

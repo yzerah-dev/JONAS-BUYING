@@ -1,6 +1,6 @@
 import { Link } from 'react-router-dom';
 import { Check } from 'lucide-react';
-import { bookingStage, packDone, pendingVersion, pfContainers, type State } from '../data/store';
+import { bookingStage, dieCutAsked, packDone, pendingVersion, pfContainers, type State } from '../data/store';
 import type { Proforma } from '../data/types';
 import { ProformaStatusPill } from '../components/ui';
 import { useT } from '../i18n';
@@ -23,7 +23,7 @@ function flowOf(s: State, pf: Proforma, t: ReturnType<typeof useT>['t'], fdate: 
   const prods = pf.lines.map((l) => s.products.find((p) => p.id === l.productId)).filter((p) => !!p);
   const packsOk = prods.filter(packDone).length;
   const toValidate = prods.filter((p) => p.pack.sentToSupplier && p.pack.validations.fournisseur.state === 'pending' && !packDone(p)).length;
-  const dieCuts = prods.filter((p) => p.pack.dieCut === 'requested').length;
+  const dieCuts = prods.filter((p) => dieCutAsked(p)).length;
   const link = `/portail/proformas?pf=${pf.id}`;
   if (pf.status === 'a_signer') {
     return pendingVersion(pf) ? { current: 0, wait: t('flow.wait.pf') } : { current: 0, you: { text: t('flow.act.pf'), to: link } };

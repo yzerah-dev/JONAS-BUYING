@@ -1,7 +1,7 @@
 import { useRef, useState } from 'react';
 import { Check, Download, FileCheck2, Package, Scissors, Upload } from 'lucide-react';
 import type { PackFile, PackFileKind, PackTarget, Product } from '../data/types';
-import { trackOf } from '../data/store';
+import { dieCutAsked, trackOf } from '../data/store';
 import { fromDrop, fromInput, getBlob, newFileId, openIfDrive, putBlob, saveBlob, supplierScope, zipBlobs, type PickedFile } from '../lib/files';
 import { toast } from '../components/ui-shared';
 import { useT } from '../i18n';
@@ -34,7 +34,7 @@ export default function SupplierPackRounds({ product: p, compact, target = 'pack
   const docs = of('quality');
   const pack = of('pack').sort((a, b) => (b.version ?? 0) - (a.version ?? 0))[0];
   const packReady = tr.sentToSupplier;
-  const requested = tr.dieCut === 'requested';
+  const requested = dieCutAsked(p, target);
 
   const upload = async (kind: PackFileKind, picked: PickedFile[]) => {
     if (!picked.length) return;
