@@ -813,6 +813,50 @@ const TRACK_STEPS: { label: string; reached: (pf: Proforma) => boolean; date: (p
   { label: 'Réception', reached: (p) => p.status === 'arrive', date: (p, { fmt }) => fmt.weekLabel(addDays(p.eta, 3)) },
 ];
 
+/** Suivi conteneur par conteneur : booking demandé, booké, chargé, arrivé au port, livré (avec les dates) */
+function CtnTracks({ pf, containers, onPick }: { pf: Proforma; containers: Container[]; onPick: (id: string) => void }) {
+  const { state } = useStore();
+  const { t, fmt } = useT();
+  const mine = state.containers.filter((c) => c.allocations.some((a) => a.proformaId === pf.id));
+  if (!mine.length) return null;
+  const order: Container['status'][] = ['a_booker', 'booking_demande', 'booke', 'en_transit', 'arrive'];
+  const d = (x?: string) => (x ? fmt.fshort(x.slice(0, 10)) : '');
+  return (
+    <div className="ctk" aria-label={t('ctk.title')}>
+      <div className="ctk-title small bold">{t('ctk.title')}</div>
+      {mine.map((c) => {
+        const i = order.indexOf(c.status);
+        const eta = c.etaReal ?? c.etaRevised ?? c.etaPlanned;
+        const etd = c.etdReal ?? c.etdPlanned;
+        const steps = [
+          { k: 'ctk.req', done: i >= 1, date: d(c.booking?.requestedAt) },
+          { k: 'ctk.booked', done: i >= 2, date: c.bookingNo ?? d(c.booking?.confirmedAt) },
+          { k: 'ctk.loaded', done: i >= 3, date: d(etd), planned: !c.etdReal },
+          { k: 'ctk.port', done: i >= 4 || !!c.etaReal, date: d(eta), planned: !c.etaReal },
+          { k: 'ctk.delivered', done: !!c.receivedOn, date: d(c.receivedOn ?? c.deliveryDate), planned: !c.receivedOn },
+        ];
+        const n = containers.indexOf(c);
+        return (
+          <button type="button" key={c.id} className="ctk-row" onClick={() => onPick(c.id)} data-ctn={c.id}>
+            <span className="ctk-id">
+              {n >= 0 && <b className="ctk-c">C{n + 1}</b>} {c.number ?? c.label ?? c.id}
+            </span>
+            <span className="ctk-steps">
+              {steps.map((s) => (
+                <span key={s.k} className={`ctk-step ${s.done ? 'done' : ''}`}>
+                  <span className="ctk-dot">{s.done ? <Check size={11} strokeWidth={3} /> : null}</span>
+                  <span className="ctk-l">{t(s.k as Key)}</span>
+                  {s.date && <span className={`ctk-d ${s.done ? '' : 'muted'}`}>{s.date}</span>}
+                </span>
+              ))}
+            </span>
+          </button>
+        );
+      })}
+    </div>
+  );
+}
+
 export function LogisticsTab({ pf, portal }: { pf: Proforma; portal?: boolean }) {
   const { state, dispatch } = useStore();
   const auth = useAuth();
@@ -899,6 +943,7 @@ export function LogisticsTab({ pf, portal }: { pf: Proforma; portal?: boolean })
             </div>
           ))}
         </div>
+        <CtnTracks pf={pf} containers={containers} onPick={setSelected} />
       </div>
 
       <div className="split3">
