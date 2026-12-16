@@ -1,11 +1,14 @@
 // Notifications calculées à partir de l'état : chacun ne voit que ce qui le concerne.
 import type { State } from './store';
 import { bookingOpen, canRequestBooking, pendingRevision, pendingVersion, containerEta, containerEtd, currentUser, packDone, packLate, payments } from './store';
-import { can, canSee } from './permissions';
+import { can, canSee, isForwarder, isSupplier } from './permissions';
 import { VALIDATION_LABELS, VALIDATION_STEPS } from './types';
 import { TODAY, addDays, diffDays, fshort } from '../lib/format';
 import { curSumLabel, sumCur } from '../lib/curr';
 import { unreadCount } from '../lib/chat';
+
+/** Actions d'un fournisseur qui modifient des données (prix, informations, conditions, photos, lots, conformité) */
+export const SUPPLIER_EDIT_TYPES = ['setMatrix', 'setSupplierProfile', 'setProductPhotos', 'addLot', 'removeLot', 'answerCompliance', 'setSupplierLogo', 'submitOffer', 'answerQuote'];
 
 export interface Notice {
   /** Identifiant stable (sert à marquer comme lu) */
@@ -211,6 +214,26 @@ export function notificationsFor(s: State): Notice[] {
           .map((p) => p.ref)
           .join(', '),
         to: `/produits/${unread[0].id}`,
+      });
+    }
+  }
+
+  // Modifications faites par un fournisseur (prix, informations, conditions…) : JONAS doit le savoir
+  if (!isSupplier(u) && !isForwarder(u) && ['pilote', 'direction', 'acheteur'].includes(u.role)) {
+    const since = addDays(TODAY, -14);
+    const edits = (s.journal ?? []).filter((e) => e.role === 'fournisseur' && SUPPLIER_EDIT_TYPES.includes(e.type) && e.at.slice(0, 10).replace(/\//g, '-') >= since);
+    if (edits.length) {
+      const last = edits[0];
+      const prod = s.products.find((p) => p.ref === last.target);
+      add({
+        id: `supedit-${last.id}`,
+        level: 'orange',
+        title: `${edits.length} modification(s) faite(s) par des fournisseurs`,
+        detail: edits
+          .slice(0, 3)
+          .map((e) => `${e.target ?? ''} ${e.text}`.trim().slice(0, 90))
+          .join(' · '),
+        to: canSee(u, 'journal') ? '/journal?famille=fournisseurs' : prod ? `/produits/${prod.id}` : `/fournisseurs/${last.target ?? ''}`,
       });
     }
   }

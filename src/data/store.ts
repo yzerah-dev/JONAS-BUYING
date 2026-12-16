@@ -59,6 +59,7 @@ import type {
   ValidationStep,
 } from './types';
 import { MATRIX_CHECK_CODES, MATRIX_CODE_RX } from './matrixCodes';
+import { MATRIX_FIELDS } from './matrixData';
 import { LINKED_CARTON, isAutoCode, isJonasCode } from './matrixRules';
 import { ROLE_DEFS, can, canSee, canValidateStep, isForwarder, isSupplier, type Module, type Perm } from './permissions';
 import { addCur, type CurSum } from '../lib/curr';
@@ -3651,8 +3652,12 @@ function describe(s: State, a: Action): { target?: string; text: string } | null
       return { target: a.supplier.id, text: `Fournisseur modifié : ${a.supplier.name}` };
     case 'requestProforma':
       return { target: a.id, text: 'Commande validée : proforma demandée au fournisseur' };
-    case 'setSupplierProfile':
-      return { target: a.supplierId, text: `Conditions / usine mises à jour${a.incoterm ? ` · ${a.incoterm}` : ''}${a.port ? ` ${a.port}` : ''}` };
+    case 'setSupplierProfile': {
+      const b = s.suppliers.find((x) => x.id === a.supplierId);
+      const diff = (l: string, x?: string, y?: string) => ((x ?? '').trim() !== (y ?? '').trim() ? `${l} : ${(x ?? '').trim() || '—'} → ${(y ?? '').trim() || '—'}` : '');
+      const changes = [diff('Incoterm', b?.incoterm, a.incoterm), diff('Port', b?.port, a.port), diff('Audit social', b?.audit?.social, a.audit?.social)].filter(Boolean);
+      return { target: a.supplierId, text: `Conditions / usine mises à jour${changes.length ? ` · ${changes.join(' ; ')}` : ''}` };
+    }
     case 'addSupplier':
       return { target: a.supplier.id, text: `Nouveau fournisseur : ${a.supplier.name} (${a.supplier.city}, ${a.supplier.country})` };
     case 'logSupplierMail':
@@ -3878,6 +3883,15 @@ function describe(s: State, a: Action): { target?: string; text: string } | null
       return { target: ref(a.productId), text: 'ERP mis à jour (tag retiré)' };
     case 'setMatrix': {
       const n = Object.keys(a.values).length;
+      // Saisie du fournisseur : on écrit l'ancienne et la nouvelle valeur, pour que JONAS voie exactement ce qui a changé
+      if (isSupplier(currentUser(s)) && !a.proposed) {
+        const p = s.products.find((x) => x.id === a.productId);
+        const label = (c: string) => MATRIX_FIELDS.find((f) => f.code === c)?.fr ?? c;
+        const changes = Object.entries(a.values)
+          .filter(([c, v]) => (p?.matrix?.values?.[c] ?? '').trim() !== v.trim())
+          .map(([c, v]) => `${label(c)} : ${(p?.matrix?.values?.[c] ?? '').trim() || '—'} → ${v.trim() || '—'}`);
+        return { target: ref(a.productId), text: `Modifié par le fournisseur · ${changes.join(' ; ') || 'aucun changement'}` };
+      }
       return {
         target: ref(a.productId),
         text: `Référencement : ${n} champ${n > 1 ? 's' : ''} ${a.proposed ? 'proposé(s) automatiquement, à vérifier' : 'mis à jour'} (${Object.keys(a.values).slice(0, 8).join(', ')}${n > 8 ? '…' : ''})`,

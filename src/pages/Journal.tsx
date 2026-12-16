@@ -1,5 +1,6 @@
 import { useMemo, useState } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useSearchParams } from 'react-router-dom';
+import { SUPPLIER_EDIT_TYPES } from '../data/notifications';
 import { History, Search } from 'lucide-react';
 import { useStore } from '../data/store';
 import { ROLE_DEFS } from '../data/permissions';
@@ -8,7 +9,8 @@ import { fdate } from '../lib/format';
 import { designerColor } from '../components/ui-shared';
 import { initials } from '../lib/format';
 
-const FAMILIES: { id: string; label: string; types: string[] }[] = [
+const FAMILIES: { id: string; label: string; types: string[]; role?: string }[] = [
+  { id: 'fournisseurs', label: 'Modifications fournisseurs', types: SUPPLIER_EDIT_TYPES, role: 'fournisseur' },
   { id: 'pf', label: 'Proformas', types: ['signProforma', 'setProformaStatus', 'setProformaCurrency'] },
   {
     id: 'pack',
@@ -54,7 +56,8 @@ function targetLink(e: JournalEntry, s: ReturnType<typeof useStore>['state']) {
 export default function Journal() {
   const { state } = useStore();
   const [who, setWho] = useState('all');
-  const [family, setFamily] = useState('all');
+  const [params] = useSearchParams();
+  const [family, setFamily] = useState(() => params.get('famille') ?? 'all');
   const [q, setQ] = useState('');
   const [limit, setLimit] = useState(100);
   const journal = useMemo(() => state.journal ?? [], [state.journal]);
@@ -65,7 +68,7 @@ export default function Journal() {
     const fam = FAMILIES.find((f) => f.id === family);
     return journal
       .filter((e) => who === 'all' || e.user === who)
-      .filter((e) => !fam || fam.types.includes(e.type))
+      .filter((e) => !fam || (fam.types.includes(e.type) && (!fam.role || e.role === fam.role)))
       .filter((e) => !s || `${e.text} ${e.target ?? ''} ${e.user}`.toLowerCase().includes(s));
   }, [journal, who, family, q]);
 
