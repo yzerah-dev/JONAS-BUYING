@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { Minus, Plus, ShoppingCart, Trash2, X } from 'lucide-react';
 import { byId, cartId, nextProformaId, purchasePrice, supplierTerms, useStore } from '../data/store';
+import { takenProformaIds } from '../data/supabaseSync';
 import type { Product } from '../data/types';
 import { useCart, useMigrateOldCart } from '../lib/cart';
 import { TODAY, addDays, dec, fdate, money, num } from '../lib/format';
@@ -143,8 +144,9 @@ export function SupplierCartCard({ supplierId, onOrdered }: { supplierId: string
   const cbm = list.reduce((t, { p, qty }) => t + (p.pcb ? Math.ceil(qty / p.pcb) * p.cbmCarton : 0), 0);
   const fid = supplierId.replace(/\W/g, '');
   const setQty = (p: Product, qty: number) => dispatch({ type: 'setCartQty', productId: p.id, qty });
-  const order = (draft = false) => {
-    const id = nextProformaId(state);
+  const order = async (draft = false) => {
+    // Numéros déjà pris en base : jamais celui d'une proforma qu'un collègue vient de créer
+    const id = nextProformaId(state, await takenProformaIds());
     dispatch({
       type: 'createProforma',
       id,

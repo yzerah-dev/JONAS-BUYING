@@ -2,6 +2,7 @@ import { useRef, useState } from 'react';
 import { Loader2, Plus, Send, X } from 'lucide-react';
 import { currentUser, manualCodes, nextProformaId, supplierTerms, UNASSIGNED, useAuth, useStore } from '../data/store';
 import { isSupplier } from '../data/permissions';
+import { takenProformaIds } from '../data/supabaseSync';
 import { newFileId, putBlob, supplierScope } from '../lib/files';
 import { TODAY, addDays } from '../lib/format';
 import { useT } from '../i18n';
@@ -44,7 +45,8 @@ function NewProformaDialog({ onClose, onCreated }: { onClose: () => void; onCrea
   const { t } = useT();
   const me = currentUser(state);
   const supplierSide = isSupplier(me);
-  const id = nextProformaId(state);
+  // Numéro affiché ; recalculé à l'enregistrement avec les numéros déjà pris en base
+  const shownId = nextProformaId(state);
   const [supplierId, setSupplierId] = useState(me.supplierId ?? state.suppliers.find((s) => s.active)?.id ?? '');
   const [title, setTitle] = useState('');
   const [etd, setEtd] = useState(addDays(TODAY, 70));
@@ -127,6 +129,7 @@ function NewProformaDialog({ onClose, onCreated }: { onClose: () => void; onCrea
     if (typed.some((l, i) => (l.jonasRef?.trim() && !ok[i].ref) || (l.ean?.trim() && !ok[i].ean)))
       return toast('Réf. JONAS déjà utilisée ou gencode TCI invalide : corrigez la ligne signalée en rouge.');
     if (supplierSide && !file) return toast(t('np.needFile'));
+    const id = nextProformaId(state, await takenProformaIds());
     let f: { fileId: string; name: string; size: number; mime: string } | undefined;
     if (file) {
       const fileId = newFileId(supplierScope(supplierId), id, 0);
@@ -163,13 +166,13 @@ function NewProformaDialog({ onClose, onCreated }: { onClose: () => void; onCrea
       <form
         className="card rc-dialog bk-dialog np-dialog"
         role="dialog"
-        aria-label={supplierSide ? t('np.title', { id }) : t('po.title', { id })}
+        aria-label={supplierSide ? t('np.title', { id: shownId }) : t('po.title', { id: shownId })}
         onMouseDown={(e) => e.stopPropagation()}
         onSubmit={submit}
       >
         <header className="rc-head">
           <div>
-            <h2>{supplierSide ? t('np.title', { id }) : t('po.title', { id })}</h2>
+            <h2>{supplierSide ? t('np.title', { id: shownId }) : t('po.title', { id: shownId })}</h2>
             <span className="muted small">{supplierSide ? t('np.hintSup') : t('po.hint')}</span>
           </div>
           <button type="button" className="icon-btn" onClick={onClose} aria-label={t('np.close')}>

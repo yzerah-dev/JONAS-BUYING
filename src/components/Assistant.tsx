@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { Bot, Loader2, Package, Send, Sparkles, Square, Undo2, X } from 'lucide-react';
+import { takenProformaIds } from '../data/supabaseSync';
 import { PROFORMA_STATUS_LABEL, byId, currentUser, lastPricePaid, nextProformaId, productQuantities, supplierTerms, useAuth, useStore, type State } from '../data/store';
 import type { Proforma } from '../data/types';
 import { parseOrderCommand } from '../lib/orderCommand';
@@ -30,10 +31,7 @@ interface Turn {
   orders?: string[];
 }
 
-const EXAMPLES = [
-  'Passe la commande de 10 000 JO-R301',
-  'Dis-moi les produits de chez Horizon où il me reste moins de 1 000 pcs, et regarde s’il y a des commandes en cours',
-];
+const EXAMPLES = ['Passe la commande de 10 000 JO-R301', 'Dis-moi les produits de chez Horizon où il me reste moins de 1 000 pcs, et regarde s’il y a des commandes en cours'];
 
 /** Lundi de la semaine ISO n de l'année */
 function mondayOfWeek(year: number, week: number) {
@@ -86,11 +84,17 @@ function plan(s: State, items: { productId: string; qty: number }[]) {
   return bySup;
 }
 
-const norm = (x: string) => x.normalize('NFD').replace(/\p{Diacritic}/gu, '').toLowerCase();
+const norm = (x: string) =>
+  x
+    .normalize('NFD')
+    .replace(/\p{Diacritic}/gu, '')
+    .toLowerCase();
 
 /** Fournisseur désigné par son nom (même partiel : « ningbo », « tide ») */
 function findSupplier(s: State, q: string) {
-  const w = norm(q).split(/\s+/).filter((x) => x.length > 1);
+  const w = norm(q)
+    .split(/\s+/)
+    .filter((x) => x.length > 1);
   const score = (name: string) => w.filter((x) => norm(name).includes(x)).length;
   return s.suppliers
     .map((sup) => ({ sup, sc: Math.max(score(`${sup.name} ${sup.shortName} ${sup.city}`), 0) }))
@@ -118,7 +122,17 @@ async function stockOf(s: State, productIds: string[], signal?: AbortSignal) {
   if (mcp) {
     for (let i = 0; i < prods.length; i += 40) {
       try {
-        const r = await mcp.callTool(STOCK_SERVER, 'disponibilite_reference', { references: prods.slice(i, i + 40).map((p) => p.ref).join(', ') }, { signal });
+        const r = await mcp.callTool(
+          STOCK_SERVER,
+          'disponibilite_reference',
+          {
+            references: prods
+              .slice(i, i + 40)
+              .map((p) => p.ref)
+              .join(', '),
+          },
+          { signal },
+        );
         const pl = r.payload as { stock_arrete_au?: string; produits?: { reference?: string; stock_reel?: number; stock_dispo?: number }[] };
         asOf = pl?.stock_arrete_au ?? asOf;
         for (const x of pl?.produits ?? []) if (x.reference) erp.set(x.reference.toUpperCase(), { reel: Number(x.stock_reel) || 0, dispo: Number(x.stock_dispo) || 0 });
@@ -164,11 +178,12 @@ export default function Assistant() {
   if (!canOrder) return null;
 
   /** Crée une commande par fournisseur ; renvoie les numéros créés */
-  const placeOrders = (items: { productId: string; qty: number }[], etd: string, title?: string) => {
+  const placeOrders = async (items: { productId: string; qty: number }[], etd: string, title?: string) => {
     let s = state;
     const ids: string[] = [];
+    const taken = await takenProformaIds();
     for (const [supplierId, lines] of plan(s, items)) {
-      const id = nextProformaId(s);
+      const id = nextProformaId(s, taken);
       const refs = lines.map((l) => byId(s.products, l.productId).ref).join(', ');
       dispatch({
         type: 'createProforma',
@@ -196,9 +211,9 @@ export default function Assistant() {
     setTurns(history);
     setInput('');
 
-    const passOrders = (lines: { productId: string; qty: number }[], etd: string) => {
+    const passOrders = async (lines: { productId: string; qty: number }[], etd: string) => {
       setPending(null);
-      const ids = placeOrders(lines, etd);
+      const ids = await placeOrders(lines, etd);
       toast(ids.length > 1 ? `${ids.length} commandes passées` : `Commande ${ids[0]} passée`);
       return say(
         history,
@@ -216,7 +231,10 @@ export default function Assistant() {
     if (items.length) {
       const unknown = items.filter((i) => !i.product);
       if (unknown.length)
-        return say(history, `Je ne trouve pas ${unknown.map((u) => u.ref).join(', ')} dans le catalogue JONAS (ni comme référence JONAS, ni comme référence fournisseur). Aucune commande passée : vérifiez la référence.`);
+        return say(
+          history,
+          `Je ne trouve pas ${unknown.map((u) => u.ref).join(', ')} dans le catalogue JONAS (ni comme référence JONAS, ni comme référence fournisseur). Aucune commande passée : vérifiez la référence.`,
+        );
       const lines = items.map((i) => ({ productId: i.product!.id, qty: i.qty }));
       const etd = etdOf(q);
       if (!dateOk(etd)) {
@@ -240,7 +258,10 @@ export default function Assistant() {
     // 2. Demande formulée librement : Claude, avec le catalogue
     const sample = await capability<Sample>('sample');
     if (!sample)
-      return say(history, 'Dites-moi la quantité et la référence, par exemple « passe la commande de 10 000 JO-R301 ». Pour les demandes en langage libre, utilisez l’application publiée sur claude.ai.');
+      return say(
+        history,
+        'Dites-moi la quantité et la référence, par exemple « passe la commande de 10 000 JO-R301 ». Pour les demandes en langage libre, utilisez l’application publiée sur claude.ai.',
+      );
     setBusy(true);
     setLive('');
     abort.current = new AbortController();
@@ -282,11 +303,18 @@ export default function Assistant() {
       },
       {
         name: 'find_products',
-        description: 'Cherche dans le catalogue JONAS (référence JONAS ou fournisseur, mots de la désignation, marque). Renvoie {productId, ref, supplierRef, name, supplier}. Plusieurs mots = tous requis.',
+        description:
+          'Cherche dans le catalogue JONAS (référence JONAS ou fournisseur, mots de la désignation, marque). Renvoie {productId, ref, supplierRef, name, supplier}. Plusieurs mots = tous requis.',
         inputSchema: { type: 'object', properties: { query: { type: 'string' } }, required: ['query'] },
         execute: (i: Record<string, unknown>) => {
-          const norm = (x: string) => x.normalize('NFD').replace(/\p{Diacritic}/gu, '').toLowerCase();
-          const words = norm(String(i.query ?? '')).split(/\s+/).filter(Boolean);
+          const norm = (x: string) =>
+            x
+              .normalize('NFD')
+              .replace(/\p{Diacritic}/gu, '')
+              .toLowerCase();
+          const words = norm(String(i.query ?? ''))
+            .split(/\s+/)
+            .filter(Boolean);
           return state.products
             .filter((p) => words.every((w) => norm(`${p.ref} ${p.supplierRef ?? ''} ${p.name} ${state.brands.find((b) => b.id === p.brandId)?.name ?? ''}`).includes(w)))
             .slice(0, 25)
@@ -306,7 +334,7 @@ export default function Assistant() {
           },
           required: ['lines', 'etd'],
         },
-        execute: (i: Record<string, unknown>, ctx: { signal: AbortSignal }) => {
+        execute: async (i: Record<string, unknown>, ctx: { signal: AbortSignal }) => {
           if (ctx.signal.aborted) throw new Error('Arrêté');
           const lines = (Array.isArray(i.lines) ? (i.lines as Record<string, unknown>[]) : []).map((l) => {
             const p = state.products.find((x) => x.id === String(l.productId));
@@ -318,7 +346,7 @@ export default function Assistant() {
           if (!lines.length) throw new Error('Aucune ligne');
           const etd = String(i.etd ?? '');
           if (!/^\d{4}-\d{2}-\d{2}$/.test(etd) || etd < TODAY) throw new Error('Date d’expédition manquante ou passée : demande-la à l’utilisateur avant de passer la commande.');
-          const ids = placeOrders(lines, etd, i.title ? String(i.title) : undefined);
+          const ids = await placeOrders(lines, etd, i.title ? String(i.title) : undefined);
           created.push(...ids);
           return { orders: ids };
         },
@@ -444,7 +472,10 @@ Réponds en français, de façon concise (listes à puces).`;
           <div className="as-list" ref={list}>
             {turns.length === 0 && (
               <div className="as-empty">
-                <p className="small muted">Donnez la quantité et la référence (JONAS ou fournisseur). La commande part chez le fournisseur de l’article avec demande de proforma ; vous pouvez l’annuler tant qu’il n’a rien déposé.</p>
+                <p className="small muted">
+                  Donnez la quantité et la référence (JONAS ou fournisseur). La commande part chez le fournisseur de l’article avec demande de proforma ; vous pouvez l’annuler tant qu’il n’a rien
+                  déposé.
+                </p>
                 {EXAMPLES.map((e) => (
                   <button key={e} className="as-example" onClick={() => setInput(e)}>
                     {e}
@@ -455,7 +486,9 @@ Réponds en français, de façon concise (listes à puces).`;
             {turns.map((t, i) => (
               <div key={i} className={`as-msg ${t.role}`}>
                 <div className="as-text">{t.content}</div>
-                {t.orders?.map((id) => <OrderCard key={id} id={id} />)}
+                {t.orders?.map((id) => (
+                  <OrderCard key={id} id={id} />
+                ))}
               </div>
             ))}
             {busy && (

@@ -1949,19 +1949,24 @@ export function nextPoNumber(s: State) {
   return `PO-JONAS-${max + 1}`;
 }
 
-export function nextProformaId(s: State) {
+/**
+ * Prochain numéro de proforma. `known` : numéros déjà pris en base partagée (lus au moment d'enregistrer) — un navigateur
+ * qui n'a pas reçu la dernière proforma d'un collègue ne doit jamais reprendre son numéro (sinon les deux se mélangent).
+ */
+export function nextProformaId(s: State, known: string[] = []) {
   const year = TODAY.slice(0, 4);
   const me0 = currentUser(s);
+  const taken = [...allPfs(s).map((p) => p.id), ...known];
   if (isSupplier(me0) && me0.supplierId) {
     // Le fournisseur ne voit que ses proformas : numéro à son nom, jamais en conflit avec celles des autres
     const base = `PF-${year}-${supplierCode(me0.supplierId)}-`;
-    const ids = new Set(allPfs(s).map((p) => p.id));
+    const ids = new Set(taken);
     let n = 1;
     while (ids.has(base + String(n).padStart(2, '0'))) n++;
     return base + String(n).padStart(2, '0');
   }
-  const max = allPfs(s).reduce((m, p) => {
-    const x = p.id.match(/^PF-(\d{4})-(\d{4})$/);
+  const max = taken.reduce((m, id) => {
+    const x = id.match(/^PF-(\d{4})-(\d{4})$/);
     return x && x[1] === year ? Math.max(m, +x[2]) : m;
   }, 0);
   return `PF-${year}-${String(max + 1).padStart(4, '0')}`;

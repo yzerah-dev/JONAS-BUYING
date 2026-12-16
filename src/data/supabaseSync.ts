@@ -28,6 +28,19 @@ export async function currentMember(): Promise<Member | null> {
 }
 
 /** Tous les documents visibles par l'utilisateur (selon ses droits), par pages de 1 000 */
+/** Numéros de proforma déjà pris en base (au moment d'enregistrer une nouvelle commande) ; [] hors mode partagé ou en cas d'erreur */
+export async function takenProformaIds(): Promise<string[]> {
+  try {
+    const { remoteEnabled } = await import('./remote');
+    if (!remoteEnabled()) return [];
+    const { data, error } = await supabase().from('docs').select('id').eq('collection', 'proformas').like('id', 'PF-%').limit(5000);
+    if (error) return [];
+    return (data ?? []).map((d) => (d as { id: string }).id);
+  } catch {
+    return [];
+  }
+}
+
 export async function loadDocs(): Promise<Doc[]> {
   const out: Doc[] = [];
   for (let from = 0; ; from += 1000) {
