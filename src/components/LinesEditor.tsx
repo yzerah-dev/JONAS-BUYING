@@ -4,6 +4,7 @@ import { currentUser, manualCodes, roundToCarton, useStore } from '../data/store
 import { isSupplier } from '../data/permissions';
 import { emptyLine, jonasRefClash, toNum, type EditLine } from '../lib/editLines';
 import { useT } from '../i18n';
+import { askNewBrand, NEW_BRAND } from '../lib/newBrand';
 import Combobox from './Combobox';
 
 /** Éditeur de lignes : produit (saisie avec suggestions ou nouveau produit), quantité, prix, montant */
@@ -24,7 +25,7 @@ export default function LinesEditor({
   /** Nom de la marque par défaut de la commande (lignes de nouveaux produits sans marque choisie) */
   defaultBrand?: string;
 }) {
-  const { state } = useStore();
+  const { state, dispatch } = useStore();
   const { t, fmt, td } = useT();
   const supplierSide = isSupplier(currentUser(state));
   const products = state.products.filter((p) => p.supplierId === supplierId);
@@ -172,7 +173,19 @@ export default function LinesEditor({
               {!supplierSide && (
                 <label>
                   <small>Marque</small>
-                  <select aria-label={`Marque ${i + 1}`} className="input" value={l.brandId ?? ''} onChange={(e) => set(i, { brandId: e.target.value || undefined })}>
+                  <select
+                    aria-label={`Marque ${i + 1}`}
+                    className="input"
+                    value={l.brandId ?? ''}
+                    onChange={(e) => {
+                      if (e.target.value === NEW_BRAND) {
+                        const made = askNewBrand(state, dispatch);
+                        if (made) set(i, { brandId: made.id });
+                        return;
+                      }
+                      set(i, { brandId: e.target.value || undefined });
+                    }}
+                  >
                     <option value="">{defaultBrand ? `Par défaut (${defaultBrand})` : 'Par défaut'}</option>
                     {state.brands.map((b) => (
                       <option key={b.id} value={b.id}>
@@ -180,6 +193,7 @@ export default function LinesEditor({
                         {b.tagline ? ` ${b.tagline}` : ''}
                       </option>
                     ))}
+                    <option value={NEW_BRAND}>+ Nouvelle marque…</option>
                   </select>
                 </label>
               )}

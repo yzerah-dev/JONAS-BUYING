@@ -312,6 +312,8 @@ export type Action =
   | { type: 'receive'; containerId: string; lines?: ReceptionLine[]; note?: string }
   /** Packing list finale lue : quantités expédiées et carton / poids réels (remplacent ceux de la proforma) */
   | { type: 'applyPackingList'; containerId: string; items: PackingItem[] }
+  /** Deux fiches pour le même conteneur physique (même n°) : on n'en garde qu'une, avec tout le contenu des deux */
+  | { type: 'mergeContainers'; keepId: string; dropId: string }
   /** Case « CTN contrôlé » : le contenu du conteneur a été vérifié */
   | { type: 'setContainerChecked'; containerId: string; on: boolean }
   /** Rattrapage : marquer le conteneur arrivé, toutes les étapes d'avant validées d'office */
@@ -1286,6 +1288,12 @@ export function isAllowed(s: State, a: Action): boolean {
       if (isForwarder(u)) return forwarderOwns(u, c) && (a.type === 'fwdConfirm' || !!c.fwdConfirmedAt);
       return can(u, 'logistics.booking');
     }
+    case 'mergeContainers': {
+      const k = s.containers.find((x) => x.id === a.keepId);
+      const d = s.containers.find((x) => x.id === a.dropId);
+      if (!k || !d || k.id === d.id || k.supplierId !== d.supplierId || isSupplier(u) || isForwarder(u)) return false;
+      return u.role === 'pilote' || can(u, 'logistics.plan') || can(u, 'logistics.booking') || can(u, 'logistics.correct');
+    }
     case 'setContainerChecked':
       return s.containers.some((x) => x.id === a.containerId) && !isSupplier(u) && !isForwarder(u);
     case 'applyPackingList': {
@@ -1547,6 +1555,18 @@ export function roundLinesToCarton(s: State, lines: ImportLine[]): ImportLine[] 
     const pcb = l.productId ? s.products.find((p) => p.id === l.productId)?.pcb : l.newProduct?.pcb;
     return { ...l, qty: roundToCarton(l.qty, pcb) };
   });
+}
+
+/** Conteneurs en double : même n° de conteneur (4 lettres + 7 chiffres) sur deux fiches du même fournisseur */
+export function duplicateContainers(s: State): Container[][] {
+  const by = new Map<string, Container[]>();
+  for (const c of s.containers) {
+    const n = c.number?.toUpperCase().replace(/[^A-Z0-9]/g, '');
+    if (!n || !/^[A-Z]{4}\d{7}$/.test(n)) continue;
+    const k = `${c.supplierId}|${n}`;
+    by.set(k, [...(by.get(k) ?? []), c]);
+  }
+  return [...by.values()].filter((g) => g.length > 1);
 }
 
 /** Un article de la packing list finale, rapproché d'un produit du conteneur */
@@ -3220,6 +3240,46 @@ function applyAction(s: State, a: Action): State {
       }
       return syncProformaStatuses(next);
     }
+    case 'mergeContainers': {
+      const k = s.containers.find((x) => x.id === a.keepId)!;
+      const d = s.containers.find((x) => x.id === a.dropId)!;
+      const order: Container['status'][] = ['a_booker', 'booking_demande', 'booke', 'en_transit', 'arrive'];
+      // Le plus avancé des deux donne le statut ; les infos manquantes de l'un sont reprises de l'autre
+      const ahead = order.indexOf(d.status) > order.indexOf(k.status) ? d : k;
+      const allocations = [...k.allocations];
+      for (const al of d.allocations) {
+        const same = allocations.findIndex((x) => x.proformaId === al.proformaId && x.productId === al.productId);
+        if (same >= 0) allocations[same] = { ...allocations[same], qty: allocations[same].qty + al.qty };
+        else allocations.push(al);
+      }
+      const merged: Container = {
+        ...d,
+        ...k,
+        status: ahead.status,
+        number: k.number ?? d.number,
+        bookingNo: k.bookingNo ?? d.bookingNo,
+        seal: k.seal ?? d.seal,
+        carrier: k.carrier ?? d.carrier,
+        forwarder: k.forwarder ?? d.forwarder,
+        booking: k.booking ?? d.booking,
+        etdReal: k.etdReal ?? d.etdReal,
+        etaReal: k.etaReal ?? d.etaReal,
+        etaRevised: k.etaRevised ?? d.etaRevised,
+        receivedOn: k.receivedOn ?? d.receivedOn,
+        ...(ahead === d ? { etdPlanned: d.etdPlanned, etaPlanned: d.etaPlanned } : {}),
+        allocations,
+        documents: [...new Set([...k.documents, ...d.documents])],
+        docFiles: { ...(d.docFiles ?? {}), ...(k.docFiles ?? {}) },
+        dateHistory: [...k.dateHistory, ...d.dateHistory.map((h) => ({ ...h, text: `[${d.id}] ${h.text}` })), hist(me, `Fusionné avec ${d.id} (même conteneur ${k.number ?? d.number ?? ''})`)],
+      };
+      const next = {
+        ...s,
+        containers: s.containers.filter((x) => x.id !== d.id).map((x) => (x.id === k.id ? merged : x)),
+        // Lots rattachés au conteneur retiré : passent sur celui qu'on garde
+        products: s.products.map((p) => (p.lots?.some((l) => l.containerId === d.id) ? { ...p, lots: p.lots.map((l) => (l.containerId === d.id ? { ...l, containerId: k.id } : l)) } : p)),
+      };
+      return syncProformaStatuses(next);
+    }
     case 'setContainerChecked':
       return mapC(s, a.containerId, (c) => ({
         ...c,
@@ -4109,6 +4169,8 @@ function describe(s: State, a: Action): { target?: string; text: string } | null
       return { target: ctn(a.containerId), text: 'Booking confirmé' };
     case 'ship':
       return { target: ctn(a.containerId), text: 'Départ (en transit)' };
+    case 'mergeContainers':
+      return { target: ctn(a.keepId), text: `Conteneurs fusionnés : ${a.dropId} → ${a.keepId}` };
     case 'setContainerChecked':
       return { target: ctn(a.containerId), text: a.on ? 'CTN contrôlé' : 'Contrôle du CTN retiré' };
     case 'applyPackingList': {

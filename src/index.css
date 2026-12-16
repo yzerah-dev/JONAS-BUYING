@@ -1305,6 +1305,22 @@ tr[draggable='true'] {
   display: grid;
   gap: 3px;
 }
+.ctn-dups {
+  display: grid;
+  gap: 8px;
+  margin: 8px 0 12px;
+}
+.ctn-dup {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+  padding: 10px 14px;
+  border: 2px solid #f6c38f;
+  border-radius: 12px;
+  background: #fff8f0;
+  font-size: 14px;
+}
 .pfx-num {
   font-weight: 700;
   font-size: 13px;

@@ -1,6 +1,7 @@
 // Corps de la commande (onglet Produits) : prix, quantité, marque et designer modifiables directement dans le tableau.
 import { useState } from 'react';
-import { UNASSIGNED, brandOf, roundToCarton, signedVersion, useAuth, useStore } from '../data/store';
+import { UNASSIGNED, brandOf, canEditProduct, currentUser, roundToCarton, signedVersion, useAuth, useStore } from '../data/store';
+import { askNewBrand, NEW_BRAND } from '../lib/newBrand';
 import type { Product, Proforma } from '../data/types';
 import { money, num } from '../lib/format';
 import { useDesigners } from '../lib/designers';
@@ -101,10 +102,20 @@ export function BrandCell({ p }: { p: Product }) {
       value={p.brandId}
       onClick={stop}
       onChange={(e) => {
-        const a = { type: 'updateProducts' as const, items: [{ productId: p.id, patch: { brandId: e.target.value } }], source: 'fiche' as const };
-        if (!auth.allowed(a)) return toast('Changement de marque refusé.');
+        let id = e.target.value;
+        let label = state.brands.find((b) => b.id === id)?.name ?? id;
+        const fresh = id === NEW_BRAND;
+        if (fresh) {
+          const made = askNewBrand(state, dispatch);
+          if (!made) return;
+          id = made.id;
+          label = made.name;
+        }
+        const a = { type: 'updateProducts' as const, items: [{ productId: p.id, patch: { brandId: id } }], source: 'fiche' as const };
+        // Marque tout juste créée : le contrôle se fait sur la liste à jour (dans le store)
+        if (!fresh && !auth.allowed(a)) return toast('Changement de marque refusé.');
         dispatch(a);
-        toast(`${p.ref} : marque ${state.brands.find((b) => b.id === e.target.value)?.name ?? e.target.value}`);
+        toast(`${p.ref} : marque ${label}`);
       }}
     >
       {!known && <option value={p.brandId}>{p.brandId || '—'}</option>}
@@ -113,6 +124,7 @@ export function BrandCell({ p }: { p: Product }) {
           {b.name}
         </option>
       ))}
+      {canEditProduct(currentUser(state)) && <option value={NEW_BRAND}>+ Nouvelle marque…</option>}
     </select>
   );
 }

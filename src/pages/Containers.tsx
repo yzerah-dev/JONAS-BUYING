@@ -26,6 +26,7 @@ import { CONTAINER_STATUSES, FORWARDERS, FORWARDER_OPTIONS, type Container, type
 import ReceptionDialog from '../components/ReceptionDialog';
 import { can } from '../data/permissions';
 import ContainerCard, { CtnChecked } from '../components/ContainerCard';
+import ContainerDuplicates from '../components/ContainerDuplicates';
 import { ContainerStatusPill, Pill, ProductThumb, Progress, Seg, SupplierLogo } from '../components/ui';
 import { toast } from '../components/ui-shared';
 import { curSumLabel, mergeCur, type CurSum } from '../lib/curr';
@@ -113,6 +114,7 @@ export default function Containers() {
       <div className="pf-page ctn-head">
         <h1 className="pf-title">Conteneurs</h1>
 
+        <ContainerDuplicates />
         <div className="pf-toolbar">
           <label className="pf-search">
             <Search size={20} />

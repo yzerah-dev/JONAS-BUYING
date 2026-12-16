@@ -160,6 +160,16 @@ export function ContainerPapers({ c }: { c: Container }) {
               if (canNumber && valid && changed) {
                 dispatch({ type: 'setContainerNumber', containerId: c.id, number: clean, seal });
                 toast(t('cl.numberSaved', { id: clean }));
+                // Même n° déjà sur une autre fiche de ce fournisseur : même conteneur ? on propose de fusionner
+                const twin = state.containers.find((x) => x.id !== c.id && x.supplierId === c.supplierId && x.number?.toUpperCase().replace(/[^A-Z0-9]/g, '') === clean);
+                if (twin && auth.allowed({ type: 'mergeContainers', keepId: twin.id, dropId: c.id })) {
+                  if (window.confirm(`Le n° ${clean} est déjà sur ${twin.id}. C'est le même conteneur : fusionner les deux fiches ?`)) {
+                    const order = ['a_booker', 'booking_demande', 'booke', 'en_transit', 'arrive'];
+                    const [keep, drop] = order.indexOf(twin.status) >= order.indexOf(c.status) ? [twin, c] : [c, twin];
+                    dispatch({ type: 'mergeContainers', keepId: keep.id, dropId: drop.id });
+                    toast(`Conteneurs fusionnés dans ${keep.id} (${clean})`);
+                  }
+                }
               }
             }}
           >
