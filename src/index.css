@@ -1269,6 +1269,34 @@ tr[draggable='true'] {
     grid-template-columns: 1fr;
   }
 }
+.pfd-nums {
+  display: inline-flex;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.pfd-num {
+  display: inline-flex;
+  flex-direction: column;
+  padding: 4px 12px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: #fff;
+  line-height: 1.2;
+}
+.pfd-num small {
+  font-size: 10px;
+  color: var(--muted);
+  text-transform: uppercase;
+  letter-spacing: 0.4px;
+}
+.pfd-num b {
+  font-size: 14px;
+  font-variant-numeric: tabular-nums;
+}
+.pfd-num.empty b {
+  color: var(--muted);
+  font-weight: 500;
+}
 .pf-nums {
   display: grid;
   gap: 8px;

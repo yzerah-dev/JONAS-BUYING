@@ -134,6 +134,7 @@ export default function ProformaDetail() {
         {shipmentLabel(state, pf) && <span className="pill violet">{shipmentLabel(state, pf)}</span>}
         {pf.order?.draft ? <span className="pill orange">Brouillon · non envoyée</span> : <ProformaStatusPill status={pf.status} />}
         <ImportedTag tag={pf.imported} />
+        <PfNumberChips pf={pf} />
         <div className="grow" />
         <OrderDocsButtons pf={pf} />
         <BookingRequestButton pf={pf} />
@@ -816,6 +817,27 @@ const TRACK_STEPS: { label: string; reached: (pf: Proforma) => boolean; date: (p
   { label: 'Arrivée port', reached: (p) => p.status === 'arrive', date: (p, { fmt }) => fmt.fshort(p.eta) },
   { label: 'Réception', reached: (p) => p.status === 'arrive', date: (p, { fmt }) => fmt.weekLabel(addDays(p.eta, 3)) },
 ];
+
+/** En-tête : les 3 numéros (proforma fournisseur, commande fournisseur, commande TCI) bien visibles */
+function PfNumberChips({ pf }: { pf: Proforma }) {
+  const n = pfNumbers(pf);
+  return (
+    <span className="pfd-nums" aria-label="Numéros de la commande">
+      {(
+        [
+          ['pi', 'N° proforma'],
+          ['four', 'Commande four.'],
+          ['tci', 'Commande TCI'],
+        ] as const
+      ).map(([k, l]) => (
+        <span key={k} className={`pfd-num ${n[k] ? '' : 'empty'}`} title={n[k] ? undefined : 'À renseigner dans Détails'}>
+          <small>{l}</small>
+          <b>{n[k] || '—'}</b>
+        </span>
+      ))}
+    </span>
+  );
+}
 
 /** N° de proforma du fournisseur, de commande fournisseur et de commande TCI : modifiables */
 function PfNumbersEdit({ pf }: { pf: Proforma }) {

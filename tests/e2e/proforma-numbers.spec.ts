@@ -9,6 +9,9 @@ test('proformas : n° proforma, commande fournisseur et commande TCI en colonnes
   await page.getByLabel('N° commande TCI').fill('1000059999');
   await page.getByRole('button', { name: 'Enregistrer les n°' }).click();
   await expect(toast(page)).toContainText('Numéros enregistrés');
+  // En-tête de la proforma : les 3 numéros
+  await expect(page.getByLabel('Numéros de la commande')).toContainText('ZZ-PI-999');
+  await expect(page.getByLabel('Numéros de la commande')).toContainText('1000059999');
 
   await go(page, 'proformas');
   const head = page.locator('table.pfx thead').first();
