@@ -4578,12 +4578,13 @@ export function proformaTotals(s: State, pf: Proforma) {
   let cbm = 0;
   let packsOk = 0;
   for (const l of pf.lines) {
-    const p = byId(s.products, l.productId);
+    // Produit absent de la liste (fournisseur qui ne voit pas un produit d'un autre fournisseur) : la ligne compte, sans bloquer l'écran
+    const p = s.products.find((x) => x.id === l.productId);
     amountCur += l.qty * l.price;
     amount += l.qty * l.price * fx;
     qty += l.qty;
     cbm += l.cbm ?? lineCbm(p, l.qty);
-    if (packDone(p)) packsOk++;
+    if (p && packDone(p)) packsOk++;
   }
   const deposit = pf.depositAmount ?? (amount * pf.depositPct) / 100;
   // Acompte et solde dans la devise de la proforma (celle du fournisseur)

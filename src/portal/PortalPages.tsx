@@ -423,7 +423,8 @@ export function PortalProformas() {
                     {view === 'galerie' ? (
                       <div className="gallery pp-gallery pf-lines-gallery">
                         {pf.lines.map((l) => {
-                          const p = byId(state.products, l.productId);
+                          const p = state.products.find((x) => x.id === l.productId);
+                          if (!p) return null;
                           const size = productSize(p);
                           return (
                             <Link key={p.id} to={`/portail/produits/${p.id}`} className="pcard" aria-label={`${p.ref} · ${p.name}`}>
@@ -488,7 +489,23 @@ export function PortalProformas() {
                           </thead>
                           <tbody>
                             {pf.lines.map((l) => {
-                              const p = byId(state.products, l.productId);
+                              const p = state.products.find((x) => x.id === l.productId);
+                              // Produit rattaché à un autre fournisseur : la ligne reste visible, sans fiche
+                              if (!p)
+                                return (
+                                  <tr key={l.productId}>
+                                    <td>
+                                      <span className="ref-tag">{l.productId}</span>
+                                    </td>
+                                    <td className="num">{money(l.price, t.currency)}</td>
+                                    <td className="num">{num(l.qty)}</td>
+                                    <td className="num">{dec(l.cbm ?? 0, 2)}</td>
+                                    <td className="num">{money(l.qty * l.price, t.currency)}</td>
+                                    <td className="num">{num(allocatedQty(state, pf.id, l.productId))}</td>
+                                    <td />
+                                    <td />
+                                  </tr>
+                                );
                               return (
                                 <tr key={p.id}>
                                   <td>
@@ -527,12 +544,12 @@ export function PortalProformas() {
                           {tr('pp.cancelledLines', { n: pf.cancelledLines.length })}
                         </div>
                         {pf.cancelledLines.map((l) => {
-                          const p = byId(state.products, l.productId);
+                          const p = state.products.find((x) => x.id === l.productId);
                           return (
                             <div key={l.productId} className="row small" style={{ gap: 8 }}>
-                              <ProductThumb product={p} size={28} />
+                              {p && <ProductThumb product={p} size={28} />}
                               <s className="muted">
-                                {p.ref} · {p.name} · {num(l.qty)} · {money(l.price, t.currency)}
+                                {p ? `${p.ref} · ${p.name}` : l.productId} · {num(l.qty)} · {money(l.price, t.currency)}
                               </s>
                               <span className="pill red">{tr('pp.cancelledTag')}</span>
                             </div>

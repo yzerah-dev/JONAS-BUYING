@@ -38,7 +38,18 @@ function PortalShell() {
     el.appendChild(n);
     n.remove();
   }, [lang]);
-  if (!isSupplier(user) || !supplier) return <Navigate to="/" replace />;
+  if (!isSupplier(user)) return <Navigate to="/" replace />;
+  // Compte fournisseur rattaché à une fiche introuvable : un message, pas un renvoi vers « / » (qui renverrait ici, en boucle)
+  if (!supplier)
+    return (
+      <div className="auth-screen">
+        <div className="card pad auth-card">
+          <p>Votre accès n’est rattaché à aucune fiche fournisseur. Contactez JONAS.</p>
+          <p className="muted small">Your access is not linked to a supplier record. Please contact JONAS.</p>
+          <UserSwitcher />
+        </div>
+      </div>
+    );
   const myQuotes = state.quotations.filter((q) => q.supplierId === supplier.id);
   const quotesToAnswer = myQuotes.filter((q) => q.origin === 'rfq' && (q.status === 'demande' || q.status === 'negociation')).length;
   const offersToAnswer = myQuotes.filter((q) => q.origin !== 'rfq' && q.status === 'negociation').length;

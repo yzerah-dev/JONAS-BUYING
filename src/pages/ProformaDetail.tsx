@@ -834,7 +834,9 @@ export function LogisticsTab({ pf, portal }: { pf: Proforma; portal?: boolean })
 
   const otherPfs = state.proformas.filter((p) => p.supplierId === pf.supplierId && p.id !== pf.id && !['arrive', 'en_transit'].includes(p.status));
   const sourcePfs = scope === 'pf' ? [pf] : scope === 'others' ? otherPfs : [pf, ...otherPfs];
-  const lines = sourcePfs.flatMap((p) => p.lines.map((l) => ({ pf: p, line: l })));
+  // Produit invisible (portail : rattaché à un autre fournisseur) : la ligne n'est pas proposée au chargement
+  const known = new Set(state.products.map((p) => p.id));
+  const lines = sourcePfs.flatMap((p) => p.lines.filter((l) => known.has(l.productId)).map((l) => ({ pf: p, line: l })));
 
   const totalQty = pf.lines.reduce((s, l) => s + l.qty, 0);
   const totalCbm = proformaTotals(state, pf).cbm;
@@ -1164,7 +1166,8 @@ function ContainerPanel({ c, index, portal }: { c: Container; index: number; por
         </thead>
         <tbody>
           {c.allocations.map((a) => {
-            const p = byId(state.products, a.productId);
+            const p = state.products.find((x) => x.id === a.productId);
+            if (!p) return null;
             return (
               <tr key={a.proformaId + a.productId}>
                 <td>
