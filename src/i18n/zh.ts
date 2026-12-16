@@ -1024,6 +1024,8 @@ export const zh: Record<Key, string> = {
   'cl.searchDocsHint': '在邮件和云盘中查找提单、装箱单、发票和电放单',
   'cl.number': '集装箱号',
   'cl.seal': '封条号',
+  'cl.booking': '订舱号',
+  'cl.bookingSaved': '订舱号已保存：{no}',
   'cl.numberSaved': '集装箱 {id} 已保存',
   'cl.numberFormat': '4 个字母 + 7 位数字（例如 MSKU1234567）',
   'cl.replace': '替换',

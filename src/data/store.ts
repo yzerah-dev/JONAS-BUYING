@@ -186,6 +186,8 @@ export type Action =
   | { type: 'addContainerDoc'; containerId: string; doc: string; file?: { fileId: string; name: string; size: number; type: string } }
   | { type: 'setContainerNumber'; containerId: string; number: string; seal?: string }
   | { type: 'setContainerInfo'; containerId: string; info: ContainerInfo }
+  /** N° de booking saisi à la main (reçu par mail du transitaire, rattrapage…) */
+  | { type: 'setBookingNo'; containerId: string; bookingNo: string }
   /** Recherche IA (douane et normes) : enregistrée sur la fiche ; code NC et droits repris pour le prix de revient s'ils sont vides */
   | { type: 'setAiResearch'; productId: string; research: AiResearch }
   | { type: 'setLabelAdvice'; productId: string; advice: LabelAdvice }
@@ -1240,6 +1242,12 @@ export function isAllowed(s: State, a: Action): boolean {
       if (isForwarder(u)) return forwarderOwns(u, c);
       return can(u, 'logistics.booking') || can(u, 'logistics.plan');
     }
+    case 'setBookingNo': {
+      const c = s.containers.find((x) => x.id === a.containerId);
+      if (!c || !a.bookingNo.trim() || a.bookingNo.trim().length > 40 || isSupplier(u)) return false;
+      if (isForwarder(u)) return forwarderOwns(u, c);
+      return u.role === 'pilote' || can(u, 'logistics.booking') || can(u, 'logistics.plan') || can(u, 'logistics.correct');
+    }
     case 'setContainerInfo': {
       // JONAS (logistique, Direction, acheteurs…) ; le fournisseur : seulement sa propre référence de conteneur
       const c = s.containers.find((x) => x.id === a.containerId);
@@ -2087,6 +2095,12 @@ function applyAction(s: State, a: Action): State {
         seal: a.seal?.trim() ? a.seal.trim().toUpperCase() : c.seal,
         dateHistory: [...c.dateHistory, hist(me, `N° de conteneur : ${a.number}${a.seal?.trim() ? ` · plomb ${a.seal.trim().toUpperCase()}` : ''}`)],
       }));
+    case 'setBookingNo': {
+      const no = a.bookingNo.trim().toUpperCase();
+      return mapC(s, a.containerId, (c) =>
+        c.bookingNo === no ? c : { ...c, bookingNo: no, dateHistory: [...c.dateHistory, hist(me, `N° de booking : ${no}${c.bookingNo ? ` (avant : ${c.bookingNo})` : ''}`)] },
+      );
+    }
     case 'addContainerDoc':
       return mapC(s, a.containerId, (c) => ({
         ...c,
@@ -3878,6 +3892,8 @@ function describe(s: State, a: Action): { target?: string; text: string } | null
       return { target: ref(a.productId), text: `Avis d'étiquetage : ${a.advice.category}` };
     case 'setContainerNumber':
       return { target: a.containerId, text: `N° de conteneur ${a.number}${a.seal ? ` · plomb ${a.seal}` : ''}` };
+    case 'setBookingNo':
+      return { target: ctn(a.containerId), text: `N° de booking : ${a.bookingNo.trim().toUpperCase()}` };
     case 'addContainerDoc':
       return { target: ctn(a.containerId), text: `Document déposé : ${a.doc}` };
     case 'requestBooking':

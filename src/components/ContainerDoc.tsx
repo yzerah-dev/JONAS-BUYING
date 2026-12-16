@@ -94,6 +94,9 @@ export function ContainerPapers({ c }: { c: Container }) {
   const { t } = useT();
   const [num, setNum] = useState(c.number ?? '');
   const [seal, setSeal] = useState(c.seal ?? '');
+  const [booking, setBooking] = useState(c.bookingNo ?? '');
+  const canBooking = auth.allowed({ type: 'setBookingNo', containerId: c.id, bookingNo: 'X' });
+  const bookingChanged = !!booking.trim() && booking.trim().toUpperCase() !== (c.bookingNo ?? '');
   const clean = num.toUpperCase().replace(/[^A-Z0-9]/g, '');
   const valid = /^[A-Z]{4}\d{7}$/.test(clean);
   const canNumber = auth.allowed({ type: 'setContainerNumber', containerId: c.id, number: 'ABCD1234567' });
@@ -123,14 +126,34 @@ export function ContainerPapers({ c }: { c: Container }) {
           <span>{t('cl.seal')}</span>
           <input id={`ctn-seal-${c.id}`} className="input" placeholder="Ex. SL400123" value={seal} disabled={!canNumber} onChange={(e) => setSeal(e.target.value.toUpperCase())} />
         </label>
-        {canNumber && (
+        {(canBooking || c.bookingNo) && (
+          <label htmlFor={`ctn-bk-${c.id}`}>
+            <span>{t('cl.booking')}</span>
+            <input
+              id={`ctn-bk-${c.id}`}
+              className="input"
+              placeholder="Ex. SHAS00299840"
+              value={booking}
+              disabled={!canBooking}
+              maxLength={40}
+              onChange={(e) => setBooking(e.target.value.toUpperCase())}
+            />
+          </label>
+        )}
+        {(canNumber || canBooking) && (
           <button
             type="button"
             className="btn primary"
-            disabled={!valid || !changed}
+            disabled={!((valid && changed) || (canBooking && bookingChanged))}
             onClick={() => {
-              dispatch({ type: 'setContainerNumber', containerId: c.id, number: clean, seal });
-              toast(t('cl.numberSaved', { id: clean }));
+              if (canBooking && bookingChanged) {
+                dispatch({ type: 'setBookingNo', containerId: c.id, bookingNo: booking });
+                toast(t('cl.bookingSaved', { no: booking.trim() }));
+              }
+              if (canNumber && valid && changed) {
+                dispatch({ type: 'setContainerNumber', containerId: c.id, number: clean, seal });
+                toast(t('cl.numberSaved', { id: clean }));
+              }
             }}
           >
             {t('cl.save')}
