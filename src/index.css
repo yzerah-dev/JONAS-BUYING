@@ -1269,6 +1269,14 @@ tr[draggable='true'] {
     grid-template-columns: 1fr;
   }
 }
+.bullet-btn {
+  cursor: pointer;
+  border: 2px dashed var(--green);
+  background: #fff;
+}
+.bullet-btn:hover {
+  background: var(--green-soft);
+}
 .po-missing td {
   background: #fff8f0;
 }

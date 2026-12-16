@@ -331,6 +331,11 @@ function ContainerDetail({ c, onClose }: { c: Container; onClose: () => void }) 
     { l: 'Arrivée', d: `${fshort(containerEta(c))} (${weekLabel(containerEta(c))})` },
   ];
   const reached = [true, idx >= 2, idx >= 3, idx >= 3, idx >= 4];
+  const forceArrived = () => {
+    if (!window.confirm(`Marquer ${c.number ?? c.id} comme arrivé ? Booking, chargement et transit seront validés d’office (rattrapage).`)) return;
+    dispatch({ type: 'forceArrived', containerId: c.id });
+    toast(`${c.number ?? c.id} : arrivé`);
+  };
 
   return (
     <div className="card pad">
@@ -347,6 +352,11 @@ function ContainerDetail({ c, onClose }: { c: Container; onClose: () => void }) 
           </div>
         </div>
         <ContainerStatusPill status={c.status} />
+        {auth.allowed({ type: 'forceArrived', containerId: c.id }) && (
+          <button className="btn sm" onClick={forceArrived} title="Rattrapage : valide booking, chargement, transit et arrivée">
+            <Check size={14} /> Marquer arrivé
+          </button>
+        )}
         <button className="btn ghost sm" onClick={onClose}>
           <X size={16} />
         </button>
@@ -354,7 +364,11 @@ function ContainerDetail({ c, onClose }: { c: Container; onClose: () => void }) 
       <div className="stepper mt mb">
         {steps.map((s, i) => (
           <div key={s.l} className={`step ${reached[i] ? 'done' : ''}`}>
-            <div className="bullet">{reached[i] ? <Check size={14} strokeWidth={3} /> : null}</div>
+            {i === steps.length - 1 && !reached[i] && auth.allowed({ type: 'forceArrived', containerId: c.id }) ? (
+              <button type="button" className="bullet bullet-btn" aria-label="Forcer l’arrivée" title="Forcer l’arrivée (rattrapage)" onClick={forceArrived} />
+            ) : (
+              <div className="bullet">{reached[i] ? <Check size={14} strokeWidth={3} /> : null}</div>
+            )}
             <div className="lbl xs">{s.l}</div>
             <div className="xs muted">{s.d}</div>
           </div>

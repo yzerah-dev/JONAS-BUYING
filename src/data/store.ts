@@ -300,6 +300,8 @@ export type Action =
   | { type: 'cancelBooking'; containerId: string }
   | { type: 'ship'; containerId: string }
   | { type: 'receive'; containerId: string; lines?: ReceptionLine[]; note?: string }
+  /** Rattrapage : marquer le conteneur arrivé, toutes les étapes d'avant validées d'office */
+  | { type: 'forceArrived'; containerId: string }
   | { type: 'reviseEta'; containerId: string; eta: ISODate }
   | { type: 'fwdConfirm'; containerId: string; number: string; seal?: string; vessel: string; cutoff?: ISODate; etd: ISODate }
   | { type: 'setCustoms'; containerId: string; status: CustomsStatus }
@@ -1259,6 +1261,11 @@ export function isAllowed(s: State, a: Action): boolean {
       if (!c || c.status !== 'booke') return false;
       if (isForwarder(u)) return forwarderOwns(u, c) && (a.type === 'fwdConfirm' || !!c.fwdConfirmedAt);
       return can(u, 'logistics.booking');
+    }
+    case 'forceArrived': {
+      const c = s.containers.find((x) => x.id === a.containerId);
+      if (!c || c.status === 'arrive' || isSupplier(u) || isForwarder(u)) return false;
+      return u.role === 'pilote' || can(u, 'logistics.booking') || can(u, 'logistics.correct');
     }
     case 'portArrival': {
       const c = s.containers.find((x) => x.id === a.containerId);
@@ -3026,6 +3033,32 @@ function applyAction(s: State, a: Action): State {
       }
       return syncProformaStatuses(next);
     }
+    case 'forceArrived': {
+      // Rattrapage : booking, chargement, transit et arrivée validés d'un coup, aux dates prévues (pas de mouvement de stock :
+      // le stock vient de l'ERP)
+      const forced = mapC(s, a.containerId, (c) => {
+        const eta = c.etaReal ?? (containerEta(c) <= TODAY ? containerEta(c) : TODAY);
+        const etd = c.etdReal ?? (containerEtd(c) <= eta ? containerEtd(c) : eta);
+        return {
+          ...c,
+          status: 'arrive' as const,
+          booking: { reminders: [], ...(c.booking ?? {}), confirmedAt: c.booking?.confirmedAt ?? nowStamp() },
+          etdReal: etd,
+          etaReal: eta,
+          receivedOn: c.receivedOn ?? eta,
+          dateHistory: [...c.dateHistory, hist(me, `Arrivée forcée (rattrapage) : étapes booking, chargement et transit validées · départ ${etd} · arrivée ${eta}`)],
+        };
+      });
+      const ids = new Set(forced.containers.find((c) => c.id === a.containerId)?.allocations.map((x) => x.proformaId) ?? []);
+      return syncProformaStatuses({
+        ...forced,
+        proformas: forced.proformas.map((pf) => {
+          if (!ids.has(pf.id) || pf.balancePaid) return pf;
+          const due = addDays(realDeparture(forced, pf) ?? TODAY, balanceDaysOf(forced, pf));
+          return due === pf.balanceDue ? pf : { ...pf, balanceDue: due, history: [...pf.history, hist('Système', `Échéance du solde recalculée sur le départ réel : ${due}`)] };
+        }),
+      });
+    }
     case 'setContainerInfo':
       return mapC(s, a.containerId, (c) => {
         const next = { ...c };
@@ -3857,6 +3890,8 @@ function describe(s: State, a: Action): { target?: string; text: string } | null
       return { target: ctn(a.containerId), text: 'Booking confirmé' };
     case 'ship':
       return { target: ctn(a.containerId), text: 'Départ (en transit)' };
+    case 'forceArrived':
+      return { target: ctn(a.containerId), text: 'Arrivée forcée (rattrapage) : toutes les étapes validées' };
     case 'receive': {
       const gaps = (a.lines ?? []).filter((l) => l.received !== l.expected).length;
       return { target: ctn(a.containerId), text: `Réception${gaps ? ` avec ${gaps} écart(s)` : ' conforme'}` };
