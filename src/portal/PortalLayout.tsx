@@ -1,6 +1,6 @@
 import { useEffect, useRef } from 'react';
 import { UploadProgress } from '../components/UploadProgress';
-import { Navigate, NavLink, Outlet } from 'react-router-dom';
+import { Navigate, NavLink, Outlet, useLocation } from 'react-router-dom';
 import { Bell, Boxes, CalendarCheck, Container as Ctn, Euro, FileQuestion, FileText, Home, Package, ShieldCheck, Tag, Truck } from 'lucide-react';
 import { isSupplier } from '../data/permissions';
 import { useTableLabels } from '../components/useTableLabels';
@@ -28,6 +28,7 @@ function PortalShell() {
   const { state, user, supplier, packsToValidate, dieCutsRequested, bookingsToDo, bookingsToAccept, proformasToUpload, splitsToAccept, docsMissing, complianceToDo, products } = usePortal();
   const { t, td, lang } = useT();
   const mainRef = useRef<HTMLElement>(null);
+  const location = useLocation();
   useTableLabels(mainRef);
   // Les libellés de colonnes (data-label, vue téléphone) sont recalculés sur mutation du DOM :
   // un changement de langue ne modifie que des nœuds texte, on provoque donc une mutation.
@@ -64,19 +65,26 @@ function PortalShell() {
     docsMissing.length +
     complianceToDo.length;
 
+  // Menu court : les pages de tous les jours ; les autres n'apparaissent que lorsqu'elles ont quelque chose à faire
+  // (ou dans « Autres pages », replié)
   const NAV = [
     { to: '/portail', label: t('nav.home'), icon: Home, end: true },
     { to: '/portail/produits', label: t('nav.products'), icon: Boxes, badge: products.reduce((n, p) => n + unreadCount(p, 'fournisseur'), 0) },
     { to: '/portail/proformas', label: t('nav.proformas'), icon: FileText, badge: proformasToUpload.length + splitsToAccept.length },
-    { to: '/portail/quotations', label: t('nav.rfq'), icon: FileQuestion, badge: quotesToAnswer },
-    { to: '/portail/offres', label: t('nav.myOffers'), icon: Tag, badge: offersToAnswer },
     { to: '/portail/packs', label: t('nav.packs'), icon: Package, badge: packsToValidate.length + dieCutsRequested.length },
-    { to: '/portail/conformite', label: t('nav.compliance'), icon: ShieldCheck, badge: complianceToDo.length },
-    { to: '/portail/booking', label: t('nav.booking'), icon: CalendarCheck, badge: bookingsToDo.length + bookingsToAccept.length },
-    { to: '/portail/chargement', label: t('nav.loading'), icon: Truck },
     { to: '/portail/conteneurs', label: t('nav.containers'), icon: Ctn, badge: docsMissing.length },
     { to: '/portail/finance', label: t('nav.finance'), icon: Euro },
   ];
+  const MORE = [
+    { to: '/portail/quotations', label: t('nav.rfq'), icon: FileQuestion, badge: quotesToAnswer },
+    { to: '/portail/offres', label: t('nav.myOffers'), icon: Tag, badge: offersToAnswer },
+    { to: '/portail/conformite', label: t('nav.compliance'), icon: ShieldCheck, badge: complianceToDo.length },
+    { to: '/portail/booking', label: t('nav.booking'), icon: CalendarCheck, badge: bookingsToDo.length + bookingsToAccept.length },
+    { to: '/portail/chargement', label: t('nav.loading'), icon: Truck, badge: 0 },
+  ];
+  const here = (to: string) => location.pathname === to || location.pathname.startsWith(to + '/');
+  const shown = [...NAV, ...MORE.filter((m) => m.badge > 0 || here(m.to))];
+  const hidden = MORE.filter((m) => !shown.includes(m));
 
   return (
     <div className="app portal">
@@ -100,12 +108,22 @@ function PortalShell() {
         </div>
       </header>
       <nav className="sidebar">
-        {NAV.map((n) => (
-          <NavLink key={n.to} to={n.to} end={n.end}>
+        {shown.map((n) => (
+          <NavLink key={n.to} to={n.to} end={'end' in n ? n.end : undefined}>
             <n.icon size={19} /> <span className="grow">{n.label}</span>
             {!!n.badge && <span className="pill red">{n.badge}</span>}
           </NavLink>
         ))}
+        {hidden.length > 0 && (
+          <details className="nav-more">
+            <summary>{t('nav.more')}</summary>
+            {hidden.map((n) => (
+              <NavLink key={n.to} to={n.to}>
+                <n.icon size={17} /> <span className="grow">{n.label}</span>
+              </NavLink>
+            ))}
+          </details>
+        )}
         <div className="spacer" />
         <div className="xs muted" style={{ padding: '8px 12px' }}>
           {t('layout.scope', { name: supplier.shortName })}

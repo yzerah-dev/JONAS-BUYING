@@ -9,7 +9,7 @@ test.describe('Portail fournisseur', () => {
     await loginAs(page, 'Mr. Chen');
     await expect(page).toHaveURL(/#\/portail$/);
     const nav = await sidebarItems(page);
-    expect(nav).toEqual(expect.arrayContaining(['Mes produits', 'Mes proformas', 'Bookings', 'Plans de chargement']));
+    expect(nav).toEqual(expect.arrayContaining(['Mes produits', 'Mes proformas', 'Packs & die cuts', 'Conteneurs & documents']));
     expect(nav.join(' ')).toContain('Vous ne voyez que les données de Tide Living');
 
     // Isolation : pas de produits d'un autre fournisseur (AB-M026 = Jinfa)
@@ -39,10 +39,8 @@ test.describe('Portail fournisseur', () => {
 test('portail fournisseur : commandes en cours, fiche produit, refus du pack avec motif', async ({ page }) => {
   await resetApp(page);
   await loginAs(page, 'Mr. Chen');
-  // Tableau de bord : chaque commande et ce que JONAS attend du fournisseur
-  const flow = page.getByRole('region', { name: 'Mes commandes en cours' });
-  await expect(flow.locator('[data-pf="PF-2026-0141"]')).toContainText('Déposer BL, Invoice et Packing List');
-  await expect(flow.locator('[data-pf="PF-2026-0141"] li[aria-current="step"]')).toContainText('Départ');
+  // Accueil : une grosse carte par action attendue de JONAS
+  await expect(page.locator('.ph-card', { hasText: 'documents manquants' })).toBeVisible();
   // Mes produits : recherche puis fiche
   await go(page, 'portail/produits');
   await page.getByRole('button', { name: /^Pack à valider \(\d+\)$/ }).click();

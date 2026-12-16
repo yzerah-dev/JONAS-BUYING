@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import SupplierProfileCard from '../components/SupplierProfileCard';
 import { Link, useSearchParams } from 'react-router-dom';
-import { AlertTriangle, Boxes, Calendar, Check, Container as Ctn, Download, Euro, FileText, LayoutGrid, List, Package, Pencil, Scissors, Send, Ship, Truck, Upload } from 'lucide-react';
+import { AlertTriangle, Calendar, Check, Container as Ctn, Download, Euro, FileText, LayoutGrid, List, Package, Pencil, Scissors, Send, Ship, Truck, Upload } from 'lucide-react';
 import {
   allocatedQty,
   byId,
@@ -43,7 +43,6 @@ import { downloadPaymentProof } from '../lib/paymentProof';
 import { ContainerDocLink, ContainerDocUpload } from '../components/ContainerDoc';
 import { proformaDocPdf } from '../lib/proformaPdf';
 import { saveBlob } from '../lib/files';
-import PortalFlow from './PortalFlow';
 export { PortalProducts, PortalProductDetail } from './PortalProduct';
 import SupplierDisplay from './SupplierDisplay';
 import { PortalCompliance as ComplianceList } from './SupplierCompliance';
@@ -78,32 +77,35 @@ function usePayMoney() {
 
 // ---------------------------------------------------------------------------
 export function PortalHome() {
-  const { state, supplier, user, products, proformas, containers, packsToValidate, dieCutsRequested, bookingsToDo, bookingsToAccept, proformasToUpload, splitsToAccept, docsMissing } = usePortal();
-  const pays = payments(state).filter((p) => p.supplierId === supplier!.id);
-  const nextPay = pays.find((p) => !p.paid);
-  const payMoney = usePayMoney();
-  const amount = sumByCurrency(proformas.map((p) => ({ cur: p.currency ?? 'EUR', v: proformaTotals(state, p).amountCur })));
-  const { t: tr, td, fmt } = useT();
+  const { state, supplier, user, packsToValidate, dieCutsRequested, bookingsToDo, bookingsToAccept, proformasToUpload, splitsToAccept, docsMissing, complianceToDo } = usePortal();
+  const { t: tr, fmt } = useT();
   const { fdate, weekLabel } = fmt;
+  const myQuotes = state.quotations.filter((q) => q.supplierId === supplier!.id);
+  const rfq = myQuotes.filter((q) => q.origin === 'rfq' && (q.status === 'demande' || q.status === 'negociation')).length;
+  const offers = myQuotes.filter((q) => q.origin !== 'rfq' && q.status === 'negociation').length;
 
+  // Accueil simple : uniquement ce que JONAS attend du fournisseur, une grosse carte par action
   const todo: { to: string; icon: React.ReactNode; text: string; n: number }[] = [
     {
       to: proformasToUpload[0] ? `/portail/proformas?pf=${proformasToUpload[0].id}` : '/portail/proformas',
-      icon: <FileText size={16} className="orange" />,
+      icon: <FileText size={26} />,
       text: tr('home.todo.pfUpload'),
       n: proformasToUpload.length,
     },
     {
       to: splitsToAccept[0] ? `/portail/proformas?pf=${splitsToAccept[0].id}` : '/portail/proformas',
-      icon: <Truck size={16} className="orange" />,
+      icon: <Truck size={26} />,
       text: tr('home.todo.split'),
       n: splitsToAccept.length,
     },
-    { to: '/portail/packs', icon: <Package size={16} className="orange" />, text: tr('home.todo.packs'), n: packsToValidate.length },
-    { to: '/portail/packs?vue=diecut', icon: <Scissors size={16} className="orange" />, text: tr('home.todo.diecuts'), n: dieCutsRequested.length },
-    { to: '/portail/booking', icon: <Calendar size={16} className="orange" />, text: tr('home.todo.booking'), n: bookingsToDo.length + bookingsToAccept.length },
-    { to: '/portail/conteneurs', icon: <FileText size={16} className="red" />, text: tr('home.todo.docs'), n: docsMissing.length },
-  ];
+    { to: '/portail/packs', icon: <Package size={26} />, text: tr('home.todo.packs'), n: packsToValidate.length },
+    { to: '/portail/packs?vue=diecut', icon: <Scissors size={26} />, text: tr('home.todo.diecuts'), n: dieCutsRequested.length },
+    { to: '/portail/booking', icon: <Calendar size={26} />, text: tr('home.todo.booking'), n: bookingsToDo.length + bookingsToAccept.length },
+    { to: '/portail/conteneurs', icon: <Ctn size={26} />, text: tr('home.todo.docs'), n: docsMissing.length },
+    { to: '/portail/quotations', icon: <FileText size={26} />, text: tr('home.todo.rfq'), n: rfq },
+    { to: '/portail/offres', icon: <Euro size={26} />, text: tr('home.todo.offers'), n: offers },
+    { to: '/portail/conformite', icon: <AlertTriangle size={26} />, text: tr('home.todo.compliance'), n: complianceToDo.length },
+  ].filter((x) => x.n > 0);
 
   return (
     <>
@@ -114,49 +116,26 @@ export function PortalHome() {
           <div className="page-sub">{tr('home.sub', { supplier: supplier!.name, date: fdate(TODAY), week: weekLabel(TODAY) })}</div>
         </div>
       </div>
-      {!supplier!.logo && (
-        <div className="card pad mb">
-          <SupplierLogoEdit supplier={supplier!} />
-        </div>
-      )}
-      <div className="kpis mb">
-        <Kpi icon={<Boxes size={18} />} value={products.length} label={tr('home.kpi.products')} />
-        <Kpi icon={<FileText size={18} />} value={proformas.length} label={tr('home.kpi.proformas')} />
-        <Kpi icon={<Ctn size={18} />} value={containers.length} label={tr('home.kpi.containers')} />
-        <Kpi icon={<AlertTriangle size={18} />} value={todo.reduce((n, x) => n + x.n, 0)} label={tr('home.kpi.todo')} color="orange" />
-        <Kpi icon={<Euro size={18} />} value={amount} label={tr('home.kpi.amount')} />
-      </div>
-      <div className="card pad mb">
-        <div className="card-title">
-          <AlertTriangle size={18} className="orange" /> {tr('home.todo.title')}
-        </div>
-        {todo.every((t) => !t.n) && <p className="small muted">{tr('home.allDone')}</p>}
-        {todo
-          .filter((t) => t.n)
-          .map((t) => (
-            <Link key={t.to} to={t.to} className="alert-line">
-              {t.icon}
-              <span className="bold" style={{ minWidth: 22 }}>
-                {t.n}
-              </span>
-              {t.text}
-              <span className="grow" />›
+      <h2 className="ph-title">{tr('home.todo.title')}</h2>
+      {todo.length ? (
+        <div className="ph-todo">
+          {todo.map((x) => (
+            <Link key={x.to} to={x.to} className="ph-card">
+              <span className="ph-ic">{x.icon}</span>
+              <span className="ph-n">{x.n}</span>
+              <span className="ph-txt">{x.text}</span>
+              <span className="btn primary ph-go">{tr('home.open')} ›</span>
             </Link>
           ))}
-        {nextPay && (
-          <div className="pill green mt" style={{ width: '100%', justifyContent: 'space-between', padding: 10, borderRadius: 10 }}>
-            <span>{tr('home.nextPay', { kind: td(nextPay.kind), pf: nextPay.proformaId, date: fdate(nextPay.due) })}</span>
-            <span>{payMoney(nextPay)}</span>
-          </div>
-        )}
-      </div>
-      <PortalFlow />
-      <SupplierProfileCard key={`sp-${supplier!.id}`} supplier={supplier!} />
-      {supplier!.logo && (
-        <div className="card pad mt">
-          <SupplierLogoEdit supplier={supplier!} size={64} />
         </div>
+      ) : (
+        <div className="card pad ph-done">{tr('home.allDone')}</div>
       )}
+      {/* Conditions & usine : seulement tant que l'incoterm ou le port ne sont pas renseignés */}
+      {(!supplier!.incoterm || !supplier!.port) && <SupplierProfileCard key={`sp-${supplier!.id}`} supplier={supplier!} />}
+      <div className="card pad mt">
+        <SupplierLogoEdit supplier={supplier!} size={supplier!.logo ? 64 : undefined} />
+      </div>
     </>
   );
 }
