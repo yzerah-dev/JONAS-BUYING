@@ -1269,6 +1269,31 @@ tr[draggable='true'] {
     grid-template-columns: 1fr;
   }
 }
+.pf-nums {
+  display: grid;
+  gap: 8px;
+}
+.pf-nums label {
+  display: grid;
+  gap: 3px;
+}
+.pfx-num {
+  font-weight: 700;
+  font-size: 13px;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+.pfx-sort {
+  border: 0;
+  background: none;
+  font: inherit;
+  color: inherit;
+  cursor: pointer;
+  padding: 0;
+  white-space: nowrap;
+  text-transform: inherit;
+  letter-spacing: inherit;
+}
 .ctk {
   margin-top: 14px;
   border-top: 1px dashed var(--line);

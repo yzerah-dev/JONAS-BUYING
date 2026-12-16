@@ -65,6 +65,7 @@ import {
   currentUser,
   signedVersion,
   canEditLines,
+  pfNumbers,
 } from '../data/store';
 import type { Container, Product, Proforma, ProformaStatus } from '../data/types';
 import { ProductPic, ContainerStatusPill, PackPill, Pill, ProductThumb, ProformaStatusPill, Progress, Ring, Seg, SupplierLogo, Tabs } from '../components/ui';
@@ -612,6 +613,7 @@ function DetailsTab({ pf, state }: { pf: Proforma; state: State }) {
             {weekLabel(pf.eta)} – {fdate(pf.eta)}
           </dd>
         </dl>
+        <PfNumbersEdit pf={pf} />
         <div className="mt">
           <div className="muted small mb">
             {auth.can('proforma.sign') ? 'Forcer le statut (Direction, Pilote)' : 'Statut automatique : signature, conteneurs, réception. Seuls la Direction et le Pilote peuvent le forcer.'}
@@ -812,6 +814,45 @@ const TRACK_STEPS: { label: string; reached: (pf: Proforma) => boolean; date: (p
   { label: 'Arrivée port', reached: (p) => p.status === 'arrive', date: (p, { fmt }) => fmt.fshort(p.eta) },
   { label: 'Réception', reached: (p) => p.status === 'arrive', date: (p, { fmt }) => fmt.weekLabel(addDays(p.eta, 3)) },
 ];
+
+/** N° de proforma du fournisseur, de commande fournisseur et de commande TCI : modifiables */
+function PfNumbersEdit({ pf }: { pf: Proforma }) {
+  const { dispatch } = useStore();
+  const auth = useAuth();
+  const n = pfNumbers(pf);
+  const [v, setV] = useState(n);
+  const can = auth.allowed({ type: 'setProformaNumbers', id: pf.id });
+  const changed = v.pi !== n.pi || v.four !== n.four || v.tci !== n.tci;
+  return (
+    <div className="mt pf-nums">
+      {(
+        [
+          ['pi', 'N° proforma (fournisseur)'],
+          ['four', 'N° commande fournisseur'],
+          ['tci', 'N° commande TCI'],
+        ] as const
+      ).map(([k, label]) => (
+        <label key={k}>
+          <span className="muted small">{label}</span>
+          <input className="input" value={v[k]} disabled={!can} onChange={(e) => setV({ ...v, [k]: e.target.value })} />
+        </label>
+      ))}
+      {can && (
+        <button
+          type="button"
+          className="btn primary"
+          disabled={!changed}
+          onClick={() => {
+            dispatch({ type: 'setProformaNumbers', id: pf.id, piNumber: v.pi, supplierOrder: v.four, tciOrder: v.tci });
+            toast('Numéros enregistrés');
+          }}
+        >
+          Enregistrer les n°
+        </button>
+      )}
+    </div>
+  );
+}
 
 /** Suivi conteneur par conteneur : booking demandé, booké, chargé, arrivé au port, livré (avec les dates) */
 function CtnTracks({ pf, containers, onPick }: { pf: Proforma; containers: Container[]; onPick: (id: string) => void }) {

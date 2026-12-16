@@ -19,11 +19,12 @@ export default function PackingListSync({ c, file, onDone }: { c: Container; fil
   const products = state.products.filter((p) => c.allocations.some((a) => a.productId === p.id));
   const allowed = products.length > 0 && auth.allowed({ type: 'applyPackingList', containerId: c.id, items: [{ productId: products[0].id, facts: {} }] });
 
-  const read = async (blob: Blob, name: string) => {
+  // silent : lecture automatique après dépôt — pas de message si le fichier n'est pas lisible
+  const read = async (blob: Blob, name: string, silent = false) => {
     setBusy(true);
     try {
       const ext = await extractProforma(blob, blob.type || (name.toLowerCase().endsWith('.pdf') ? 'application/pdf' : ''), name, 'packing');
-      if (!ext.lines.length) return toast('Packing list illisible : aucune ligne reconnue.');
+      if (!ext.lines.length) return silent ? undefined : toast('Packing list illisible : aucune ligne reconnue.');
       const byProduct = new Map<string, PackingItem>();
       const unknown: string[] = [];
       for (const l of ext.lines) {
@@ -39,7 +40,7 @@ export default function PackingListSync({ c, file, onDone }: { c: Container; fil
       }
       setFound({ items: [...byProduct.values()], unknown });
     } catch {
-      toast('Lecture de la packing list impossible pour le moment.');
+      if (!silent) toast('Lecture de la packing list impossible pour le moment.');
     } finally {
       setBusy(false);
     }
@@ -47,7 +48,7 @@ export default function PackingListSync({ c, file, onDone }: { c: Container; fil
 
   // Packing list qui vient d'être déposée : lue tout de suite
   useEffect(() => {
-    if (file && allowed) void read(file, file.name);
+    if (file && allowed) void read(file, file.name, true);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [file]);
 

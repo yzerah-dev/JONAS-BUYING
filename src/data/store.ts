@@ -218,7 +218,12 @@ export type Action =
       };
       /** Proforma déposée par le fournisseur (obligatoire côté fournisseur) */
       file?: { fileId: string; name: string; size: number; mime: string };
+      /** N° lus sur la proforma */
+      piNumber?: string;
+      supplierOrder?: string;
     }
+  /** N° de proforma fournisseur, de commande fournisseur et de commande TCI, saisis à la main */
+  | { type: 'setProformaNumbers'; id: string; piNumber?: string; supplierOrder?: string; tciOrder?: string }
   | { type: 'setSupplierTerms'; supplierId: string; terms: SupplierTerms }
   | { type: 'setSupplierLogo'; supplierId: string; logo: ProductPhoto | null }
   | { type: 'logSupplierMail'; supplierId: string; proformaId?: string; subject: string; to: string[]; ok: boolean; demo?: boolean }
@@ -1101,6 +1106,8 @@ export function isAllowed(s: State, a: Action): boolean {
       if (isSupplier(u)) return a.supplierId === u.supplierId && !!a.file;
       return can(u, 'proforma.edit') || can(u, 'proforma.sign');
     }
+    case 'setProformaNumbers':
+      return s.proformas.some((x) => x.id === a.id) && !isSupplier(u) && !isForwarder(u) && (can(u, 'proforma.edit') || can(u, 'proforma.sign'));
     case 'requestProforma': {
       const pf = s.proformas.find((x) => x.id === a.id);
       return !!pf?.order?.draft && !pf.cancelled && pf.lines.length > 0 && !isSupplier(u) && (can(u, 'proforma.edit') || can(u, 'proforma.sign'));
@@ -1971,6 +1978,17 @@ export function nextProformaId(s: State, known: string[] = []) {
   }, 0);
   return `PF-${year}-${String(max + 1).padStart(4, '0')}`;
 }
+/**
+ * Les 3 numéros d'une commande : proforma du fournisseur, commande fournisseur, commande TCI.
+ * Saisis sur la proforma, sinon déduits : PI en tête de l'intitulé importé (« WY262045 · … »), n° TCI = n° à 10 chiffres.
+ */
+export function pfNumbers(p: Pick<Proforma, 'id' | 'title' | 'poNumber' | 'piNumber' | 'supplierOrder' | 'tciOrder'>): { pi: string; four: string; tci: string } {
+  const head = p.title?.split(' · ')[0]?.trim() ?? '';
+  const piGuess = /^(PI\s+)?[A-Z0-9][A-Z0-9\-/._]{3,24}$/i.test(head) && /\d/.test(head) ? head.replace(/^PI\s+/i, '') : '';
+  const tciGuess = [p.id, p.poNumber].find((x) => /^\d{10}$/.test(x ?? '')) ?? '';
+  return { pi: p.piNumber ?? piGuess, four: p.supplierOrder ?? (p.poNumber?.startsWith('PO-') ? p.poNumber : ''), tci: p.tciOrder ?? tciGuess };
+}
+
 /** Reliquat : expédition créée par une expédition partielle (Exp. 2, 3…) */
 export const isReliquat = (pf: Proforma) => !!pf.split && pf.split.part > 1;
 /** Reliquats pas encore arrivés */
@@ -2244,6 +2262,13 @@ function applyAction(s: State, a: Action): State {
         docFiles: a.file ? { ...(c.docFiles ?? {}), [a.doc]: { ...a.file, at: nowStamp(), by: me } } : c.docFiles,
         dateHistory: [...c.dateHistory, hist(me, `Document déposé : ${a.doc}${a.file ? ` (${a.file.name})` : ''}`)],
       }));
+    case 'setProformaNumbers':
+      return mapPF(s, a.id, (pf) => {
+        const clean = (v?: string) => v?.trim() || undefined;
+        const next = { ...pf, piNumber: clean(a.piNumber), supplierOrder: clean(a.supplierOrder), tciOrder: clean(a.tciOrder) };
+        const n = pfNumbers(next);
+        return { ...next, history: [...pf.history, hist(me, `N° : proforma ${n.pi || '—'} · commande fournisseur ${n.four || '—'} · commande TCI ${n.tci || '—'}`)] };
+      });
     case 'createProforma': {
       const u = currentUser(s);
       const bySupplier = isSupplier(u);
@@ -2256,6 +2281,8 @@ function applyAction(s: State, a: Action): State {
         currency: terms.currency,
         title: a.title.trim(),
         poNumber: nextPoNumber(s),
+        ...(a.piNumber?.trim() ? { piNumber: a.piNumber.trim() } : {}),
+        ...(a.supplierOrder?.trim() ? { supplierOrder: a.supplierOrder.trim() } : {}),
         date: TODAY,
         status: 'a_signer',
         etd: a.etd,
@@ -3792,6 +3819,8 @@ function describe(s: State, a: Action): { target?: string; text: string } | null
       return null;
     case 'signProforma':
       return { target: a.id, text: `Proforma signée et tamponnée (expédition demandée ${a.etdWanted})` };
+    case 'setProformaNumbers':
+      return { target: a.id, text: `N° de proforma / commande fournisseur / commande TCI mis à jour` };
     case 'createProforma':
       return { target: a.id, text: `Nouvelle proforma ${a.id} : ${a.title}${a.file ? ' (déposée par le fournisseur)' : ''}` };
     case 'cancelProforma':

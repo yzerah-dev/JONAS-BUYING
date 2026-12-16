@@ -381,6 +381,10 @@ export interface Proforma {
   /** Intitulé de la commande (ex. « Brumes corps », « Mobilier jardin – Été 2027 ») */
   title?: string;
   poNumber: string;
+  /** N° de la proforma du fournisseur (« P/I No. »), n° de commande chez le fournisseur, n° de commande TCI (ERP) */
+  piNumber?: string;
+  supplierOrder?: string;
+  tciOrder?: string;
   date: ISODate;
   status: ProformaStatus;
   etd: ISODate;

@@ -147,7 +147,7 @@ function NewProformaDialog({ onClose, onCreated }: { onClose: () => void; onCrea
     }
     const ls1 = supplierSide ? ls0 : ls0.map((l) => (l.newProduct ? { ...l, newProduct: { ...l.newProduct, brandId: l.newProduct.brandId || newBrand, designer: newDesigner } } : l));
     const ls = await withLinePhotos(lines, ls1, supplierId, id);
-    dispatch({ type: 'createProforma', id, supplierId, title, etd, eta, lines: ls, file: f, order });
+    dispatch({ type: 'createProforma', id, supplierId, title, etd, eta, lines: ls, file: f, order, piNumber: read?.header.piNumber, supplierOrder: read?.header.orderNumber });
     toast(
       supplierSide
         ? t('np.createdSup', { id })

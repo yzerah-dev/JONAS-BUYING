@@ -19,6 +19,7 @@ import {
   PROFORMA_STATUS_LABEL,
   type State,
   hasDeposit,
+  pfNumbers,
 } from '../data/store';
 import { PROFORMA_STATUSES, type Proforma, type ProformaStatus } from '../data/types';
 import { ProductPic, ProformaStatusPill, SupplierMark } from '../components/ui';
@@ -322,6 +323,23 @@ function Group({
 }) {
   const [open, setOpen] = useState(defaultOpen);
   const [over, setOver] = useState(false);
+  // Tri par n° de proforma, de commande fournisseur ou de commande TCI (clic sur l'en-tête : croissant, puis décroissant)
+  const [sort, setSort] = useState<{ k: NumKey; dir: 1 | -1 } | null>(null);
+  const sorted = sort
+    ? [...items].sort((a, b) => {
+        const x = pfNumbers(a)[sort.k];
+        const y = pfNumbers(b)[sort.k];
+        if (!x !== !y) return x ? -1 : 1;
+        return sort.dir * x.localeCompare(y, 'fr', { numeric: true });
+      })
+    : items;
+  const sortTh = (k: NumKey, label: string) => (
+    <th aria-sort={sort?.k === k ? (sort.dir === 1 ? 'ascending' : 'descending') : 'none'}>
+      <button type="button" className="pfx-sort" onClick={() => setSort(sort?.k === k ? (sort.dir === 1 ? { k, dir: -1 } : null) : { k, dir: 1 })}>
+        {label} {sort?.k === k ? (sort.dir === 1 ? '▲' : '▼') : '↕'}
+      </button>
+    </th>
+  );
   const target = !!weekDate && !!(move.moving || move.dragging);
   const navigate = useNavigate();
   const totals = items.map((p) => proformaTotals(state, p));
@@ -380,6 +398,9 @@ function Group({
             <thead>
               <tr>
                 <th>Commande</th>
+                {sortTh('pi', 'N° proforma')}
+                {sortTh('four', 'Commande four.')}
+                {sortTh('tci', 'Commande TCI')}
                 <th className="c">Packs</th>
                 <th>Statut</th>
                 <th className="c">ETD → ETA</th>
@@ -388,7 +409,7 @@ function Group({
               </tr>
             </thead>
             <tbody>
-              {items.map((p) => (
+              {sorted.map((p) => (
                 <Row key={p.id} p={p} state={state} showMoney={showMoney} onSign={onSign} onOpen={() => navigate(`/proformas/${p.id}`)} move={move} />
               ))}
             </tbody>
@@ -409,6 +430,21 @@ function Group({
         </div>
       )}
     </section>
+  );
+}
+
+type NumKey = 'pi' | 'four' | 'tci';
+/** N° de proforma, de commande fournisseur et de commande TCI : trois colonnes lisibles */
+function NumCells({ p }: { p: Proforma }) {
+  const n = pfNumbers(p);
+  return (
+    <>
+      {(['pi', 'four', 'tci'] as const).map((k) => (
+        <td key={k} className="pfx-num">
+          {n[k] || <span className="muted">—</span>}
+        </td>
+      ))}
+    </>
   );
 }
 
@@ -710,6 +746,7 @@ function Row({ p, state, showMoney, onSign, onOpen, move }: RowProps) {
           </div>
         </div>
       </td>
+      <NumCells p={p} />
       <td className="c">
         {packsDone ? (
           <span className="pfx-ok">
