@@ -49,3 +49,20 @@ test('conteneur : « Modifier le contenu » ouvre le chargement de la proforma, 
   await expect(page.getByRole('button', { name: 'Suivi & Logistique' })).toHaveClass(/active/);
   await expect(page.getByRole('button', { name: 'Tous', exact: true }).first()).toHaveClass(/active/);
 });
+
+test('chargement : recherche et tri des lignes à ajouter (toutes les proformas)', async ({ page }) => {
+  await resetApp(page);
+  await setUser(page, 'yzerah', 'conteneurs?c=PLAN-031');
+  await go(page, 'conteneurs?c=PLAN-031');
+  await page.getByRole('link', { name: 'Modifier le contenu' }).click();
+  const rows = page.locator('.lg-tbl tbody tr');
+  await expect(rows.first()).toBeVisible();
+  const n = await rows.count();
+  const ref = (await rows.last().locator('.ref-tag').first().innerText()).trim();
+  await page.getByLabel('Rechercher une réf., un nom, une proforma…').fill(ref);
+  await expect(rows.first()).toContainText(ref);
+  expect(await rows.count()).toBeLessThanOrEqual(n);
+  await page.getByLabel('Rechercher une réf., un nom, une proforma…').fill('');
+  await page.getByLabel('Trier').selectOption('ref');
+  await expect(rows).toHaveCount(n);
+});

@@ -33,6 +33,7 @@ import {
   Truck,
   User,
   Upload,
+  Search,
 } from 'lucide-react';
 import {
   allocatedQty,
@@ -820,6 +821,8 @@ export function LogisticsTab({ pf, portal }: { pf: Proforma; portal?: boolean })
   const fromCtn = params.get('c');
   const [scope, setScope] = useState<'pf' | 'others' | 'all'>(fromCtn ? 'all' : 'pf');
   const [selected, setSelected] = useState<string | null>(fromCtn);
+  const [lineQ, setLineQ] = useState('');
+  const [lineSort, setLineSort] = useState<'pf' | 'ref' | 'rest'>('pf');
   const [dragOver, setDragOver] = useState<string | null>(null);
   // Alternative tactile au glisser-déposer : toucher une ligne, puis un conteneur
   const [picked, setPicked] = useState<string | null>(null);
@@ -841,7 +844,18 @@ export function LogisticsTab({ pf, portal }: { pf: Proforma; portal?: boolean })
   const sourcePfs = scope === 'pf' ? [pf] : scope === 'others' ? otherPfs : [pf, ...otherPfs];
   // Produit invisible (portail : rattaché à un autre fournisseur) : la ligne n'est pas proposée au chargement
   const known = new Set(state.products.map((p) => p.id));
-  const lines = sourcePfs.flatMap((p) => p.lines.filter((l) => known.has(l.productId)).map((l) => ({ pf: p, line: l })));
+  const all = sourcePfs.flatMap((p) => p.lines.filter((l) => known.has(l.productId)).map((l) => ({ pf: p, line: l })));
+  // Recherche (réf., désignation, réf. fournisseur, EAN, proforma) et tri, pour retrouver vite la ligne à ajouter
+  const needle = lineQ.trim().toLowerCase();
+  const prodOf = (id: string) => state.products.find((p) => p.id === id);
+  const restOf = (x: (typeof all)[number]) => x.line.qty - allocatedQty(state, x.pf.id, x.line.productId);
+  const lines = all
+    .filter((x) => {
+      if (!needle) return true;
+      const p = prodOf(x.line.productId);
+      return [p?.ref, p?.name, p?.supplierRef, p?.ean, x.pf.id, x.pf.title].some((v) => v?.toLowerCase().includes(needle));
+    })
+    .sort((a, b) => (lineSort === 'ref' ? (prodOf(a.line.productId)?.ref ?? '').localeCompare(prodOf(b.line.productId)?.ref ?? '') : lineSort === 'rest' ? restOf(b) - restOf(a) : 0));
 
   const totalQty = pf.lines.reduce((s, l) => s + l.qty, 0);
   const totalCbm = proformaTotals(state, pf).cbm;
@@ -902,6 +916,17 @@ export function LogisticsTab({ pf, portal }: { pf: Proforma; portal?: boolean })
                 { id: 'all', label: t('log.all') },
               ]}
             />
+          </div>
+          <div className="row mb lg-find" style={{ gap: 8 }}>
+            <label className="pp-search grow">
+              <Search size={16} />
+              <input className="input" type="search" value={lineQ} placeholder={t('log.search')} aria-label={t('log.search')} onChange={(e) => setLineQ(e.target.value)} />
+            </label>
+            <select className="input" style={{ width: 'auto' }} value={lineSort} aria-label={t('log.sort')} onChange={(e) => setLineSort(e.target.value as 'pf' | 'ref' | 'rest')}>
+              <option value="pf">{t('log.sort.pf')}</option>
+              <option value="ref">{t('log.sort.ref')}</option>
+              <option value="rest">{t('log.sort.rest')}</option>
+            </select>
           </div>
           <div className="tbl-wrap">
             <table className="tbl lg-tbl">
