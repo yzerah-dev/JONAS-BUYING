@@ -25,7 +25,7 @@ export default function PortalLayout() {
 }
 
 function PortalShell() {
-  const { state, user, supplier, packsToValidate, dieCutsRequested, bookingsToDo, bookingsToAccept, proformasToUpload, splitsToAccept, docsMissing, complianceToDo, products } = usePortal();
+  const { user, supplier, products, actions } = usePortal();
   const { t, td, lang } = useT();
   const mainRef = useRef<HTMLElement>(null);
   const location = useLocation();
@@ -51,20 +51,10 @@ function PortalShell() {
         </div>
       </div>
     );
-  const myQuotes = state.quotations.filter((q) => q.supplierId === supplier.id);
-  const quotesToAnswer = myQuotes.filter((q) => q.origin === 'rfq' && (q.status === 'demande' || q.status === 'negociation')).length;
-  const offersToAnswer = myQuotes.filter((q) => q.origin !== 'rfq' && q.status === 'negociation').length;
-  const todo =
-    quotesToAnswer +
-    offersToAnswer +
-    packsToValidate.length +
-    dieCutsRequested.length +
-    bookingsToDo.length +
-    bookingsToAccept.length +
-    proformasToUpload.length +
-    splitsToAccept.length +
-    docsMissing.length +
-    complianceToDo.length;
+  // Badges : la même liste d'actions que l'accueil (fonction unique supplierActions)
+  const todo = actions.length;
+  const orderTodo = actions.filter((a) => a.pfIds.length && !a.productIds.length).length;
+  const productTodo = new Set(actions.flatMap((a) => a.productIds)).size;
 
   // Menu en 4 pages : À faire, Mes commandes, Mes produits, Paiements. Les autres écrans (packs, booking, documents,
   // devis, conformité…) s'ouvrent depuis une carte « À faire » ou le bouton d'une commande ; le menu reste allumé sur la page mère.
@@ -74,14 +64,14 @@ function PortalShell() {
       to: '/portail/commandes',
       label: t('nav.orders'),
       icon: FileText,
-      badge: 0,
+      badge: orderTodo,
       also: ['/portail/proformas', '/portail/booking', '/portail/chargement', '/portail/conteneurs'],
     },
     {
       to: '/portail/produits',
       label: t('nav.products'),
       icon: Boxes,
-      badge: products.reduce((n, p) => n + unreadCount(p, 'fournisseur'), 0),
+      badge: productTodo + products.reduce((n, p) => n + unreadCount(p, 'fournisseur'), 0),
       also: ['/portail/packs', '/portail/conformite', '/portail/quotations', '/portail/offres'],
     },
     { to: '/portail/finance', label: t('nav.finance'), icon: Euro, badge: 0, also: [] },

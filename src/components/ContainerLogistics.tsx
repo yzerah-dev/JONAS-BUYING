@@ -103,7 +103,12 @@ export default function ContainerLogistics({ c }: { c: Container }) {
             {c.loading && (
               <em className={c.loading.status === 'validated' ? 'green' : 'orange'}>
                 {' '}
-                · {c.loading.status === 'validated' ? t('cl.dateValidated', { date: fdate(c.loading.date) }) : t('cl.dateProposed', { date: fdate(c.loading.date) })}
+                ·{' '}
+                {c.loading.status === 'validated'
+                  ? t('cl.dateValidated', { date: fdate(c.loading.date) })
+                  : c.loading.status === 'supplier'
+                    ? t('cl.dateSupplier', { date: fdate(c.loading.date) })
+                    : t('cl.dateProposed', { date: fdate(c.loading.date) })}
               </em>
             )}
           </span>

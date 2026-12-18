@@ -285,6 +285,16 @@ export default function ProductInfoView({ product: p }: { product: Product }) {
     }
     const next = { cartonL: p.cartonL, cartonW: p.cartonW, cartonH: p.cartonH, [k]: n };
     const cbm = k !== 'cartonKg' && next.cartonL && next.cartonW && next.cartonH ? Math.round(((next.cartonL * next.cartonW * next.cartonH) / 1e6) * 10000) / 10000 : undefined;
+    // Volume qui change de plus de 5 % : effet sur les commandes en cours et le plan de chargement, à confirmer
+    if (cbm && p.cbmCarton > 0 && Math.abs(cbm - p.cbmCarton) / p.cbmCarton > 0.05) {
+      const open = state.proformas.filter((pf) => !['en_transit', 'arrive'].includes(pf.status) && pf.lines.some((l) => l.productId === p.id));
+      if (
+        !window.confirm(
+          `Le CBM carton passe de ${dec(p.cbmCarton, 3)} à ${dec(cbm, 3)} m³ (${Math.round(((cbm - p.cbmCarton) / p.cbmCarton) * 100)} %).${open.length ? ` Commandes en cours touchées : ${open.map((x) => x.id).join(', ')} (volume et plan de chargement à revoir).` : ''} Confirmer ?`,
+        )
+      )
+        return false;
+    }
     return save(label, { [k]: n, ...(cbm ? { cbmCarton: cbm } : {}) });
   };
   const netCtn = p.weight && p.pcb ? p.weight * p.pcb : 0;
@@ -539,7 +549,7 @@ export default function ProductInfoView({ product: p }: { product: Product }) {
             <div className="pi-label">Poids (kg)</div>
             <div className="pi-weights">
               {ro ? (
-                <Field label="Poids net produit" value={`${dec(p.weight, 3)} kg`} />
+                <Field label="Poids net produit" value={p.weight > 0 ? `${dec(p.weight, 3)} kg` : 'Manquant'} />
               ) : (
                 <Edit id="pi-weight" label="Poids net produit" kind="num" value={String(p.weight)} onSave={number('weight', 'Poids net produit')} />
               )}

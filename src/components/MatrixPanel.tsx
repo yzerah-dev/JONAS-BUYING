@@ -1,6 +1,7 @@
 // Champs du référencement à leur place dans la fiche produit (un seul endroit par information) :
 // Informations produit, Commandes, Design & Pack, Logistique, Conformité. Jaune = rempli par le fournisseur, vert = par JONAS,
 // auto = calculé par l'application. Côté portail : une seule page « À compléter » avec tous les champs du fournisseur.
+import { matrixErrors } from '../data/matrixRules';
 import { useMemo, useState } from 'react';
 import { CheckCircle2, Lock, Save, Sparkles } from 'lucide-react';
 import type { Product } from '../data/types';
@@ -87,6 +88,20 @@ export default function MatrixPanel({ p, place, mode = 'jonas' }: { p: Product; 
   function save() {
     const values = Object.fromEntries(Object.entries(draft).filter(([c, v]) => (mv.source[c] === 'fiche' ? true : (p.matrix?.values[c] ?? '') !== v.trim())));
     if (Object.keys(values).length) {
+      const errs = matrixErrors(values, mv.values);
+      if (errs.length) return toast(`${t('mx.invalid')} ${errs.join(' · ')}`);
+      // Dimensions du carton : un volume qui change de plus de 5 % touche la commande et le plan de chargement
+      if (['CT03', 'CT04', 'CT05'].some((c) => c in values) && p.cbmCarton > 0) {
+        const dim = (c: string) => Number((values[c] ?? mv.values[c] ?? '').replace(',', '.'));
+        const L = dim('CT03');
+        const W = dim('CT04');
+        const H = dim('CT05');
+        if (L > 0 && W > 0 && H > 0) {
+          const cbm = (L * W * H) / 1e6;
+          const delta = (cbm - p.cbmCarton) / p.cbmCarton;
+          if (Math.abs(delta) > 0.05 && !window.confirm(t('mx.cbmConfirm', { from: p.cbmCarton.toFixed(3), to: cbm.toFixed(3), pct: Math.round(delta * 100) }))) return;
+        }
+      }
       dispatch({ type: 'setMatrix', productId: p.id, values });
       toast(t('mx.saved', { n: Object.keys(values).length }));
     }

@@ -67,6 +67,7 @@ import {
   signedVersion,
   canEditLines,
   pfNumbers,
+  piDiffs,
 } from '../data/store';
 import type { Container, Product, Proforma, ProformaStatus } from '../data/types';
 import { ProductPic, ContainerStatusPill, PackPill, Pill, ProductThumb, ProformaStatusPill, Progress, Ring, Seg, SupplierLogo, Tabs } from '../components/ui';
@@ -144,6 +145,8 @@ export default function ProformaDetail() {
         <ProformaCancelButtons pf={pf} />
       </div>
       <DraftBanner pf={pf} />
+      <ChangeRequestsBanner pf={pf} />
+      <PiDiffBanner pf={pf} />
       <AskedBanner pf={pf} onUpload={() => setTab('documents')} />
 
       <div className="row wrap gap-lg" style={{ alignItems: 'stretch' }}>
@@ -718,6 +721,100 @@ function PayLine({ pf, kind, amountCur, currency, paid, due }: { pf: Proforma; k
  * Commande en brouillon : on la travaille (produits, quantités, prix) sans que le fournisseur la voie ;
  * « Valider et demander la proforma » envoie le bon de commande et ouvre la commande dans son portail.
  */
+/** Écarts entre les lignes et le fichier de la PI à signer : la signature est bloquée, on demande une v2 */
+function PiDiffBanner({ pf }: { pf: Proforma }) {
+  const { state } = useStore();
+  const diffs = piDiffs(pf);
+  if (!diffs.length) return null;
+  const cur = pf.currency ?? 'EUR';
+  const ref = (id: string) => state.products.find((p) => p.id === id)?.ref ?? id;
+  return (
+    <section className="card pad mb pi-diff" role="region" aria-label="Écarts entre les lignes et le fichier de la PI">
+      <div className="card-title red">
+        <Lock size={18} /> Signature bloquée : {diffs.length} écart(s) entre les lignes et le fichier de la PI v{pendingVersion(pf)?.version}
+      </div>
+      <table className="tbl">
+        <thead>
+          <tr>
+            <th>Produit</th>
+            <th className="num">Fichier : qté</th>
+            <th className="num">Fichier : prix</th>
+            <th className="num">Commande : qté</th>
+            <th className="num">Commande : prix</th>
+          </tr>
+        </thead>
+        <tbody>
+          {diffs.map((d) => (
+            <tr key={d.productId}>
+              <td className="bold">{ref(d.productId)}</td>
+              <td className="num">{d.fileQty !== undefined ? num(d.fileQty) : '—'}</td>
+              <td className="num">{d.filePrice !== undefined ? money(d.filePrice, cur) : '—'}</td>
+              <td className={`num ${d.qty !== d.fileQty ? 'red bold' : ''}`}>{d.qty !== undefined ? num(d.qty) : '—'}</td>
+              <td className={`num ${d.price !== d.filePrice ? 'red bold' : ''}`}>{d.price !== undefined ? money(d.price, cur) : '—'}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+      <p className="small muted mt">Demandez une nouvelle proforma (v2) au fournisseur avec ces valeurs (bouton « Demander une nouvelle proforma »), ou remettez les lignes comme sur le fichier.</p>
+    </section>
+  );
+}
+
+/** Demandes de modification du fournisseur (commande signée) : JONAS accepte (appliquée à la ligne) ou refuse */
+function ChangeRequestsBanner({ pf }: { pf: Proforma }) {
+  const { state, dispatch } = useStore();
+  const auth = useAuth();
+  const pending = (pf.changeRequests ?? []).filter((r) => r.status === 'pending');
+  if (!pending.length) return null;
+  const cur = pf.currency ?? 'EUR';
+  return (
+    <section className="card pad mb chg-banner" role="region" aria-label="Demandes de modification du fournisseur">
+      <div className="card-title">
+        <PenLine size={18} className="orange" /> {pending.length} demande(s) de modification du fournisseur
+      </div>
+      {pending.map((r) => {
+        const p = state.products.find((x) => x.id === r.productId);
+        const can = auth.allowed({ type: 'decideLineChange', id: pf.id, requestId: r.id, accept: true });
+        return (
+          <div key={r.id} className="alert-line">
+            <span className="bold">{p?.ref ?? r.productId}</span>
+            <span>
+              {r.qty !== undefined && `Qté ${num(r.qtyBefore)} → ${num(r.qty)} · `}
+              {r.price !== undefined && `Prix ${money(r.priceBefore, cur)} → ${money(r.price, cur)} · `}« {r.reason} » · {r.by}
+            </span>
+            <span className="grow" />
+            {can && (
+              <>
+                <button
+                  type="button"
+                  className="btn sm primary"
+                  onClick={() => {
+                    dispatch({ type: 'decideLineChange', id: pf.id, requestId: r.id, accept: true });
+                    toast(`Modification acceptée : ${p?.ref ?? r.productId}`);
+                  }}
+                >
+                  Accepter
+                </button>
+                <button
+                  type="button"
+                  className="btn sm"
+                  onClick={() => {
+                    const answer = window.prompt('Motif du refus (envoyé au fournisseur)') ?? '';
+                    dispatch({ type: 'decideLineChange', id: pf.id, requestId: r.id, accept: false, answer });
+                    toast(`Modification refusée : ${p?.ref ?? r.productId}`);
+                  }}
+                >
+                  Refuser
+                </button>
+              </>
+            )}
+          </div>
+        );
+      })}
+    </section>
+  );
+}
+
 function DraftBanner({ pf }: { pf: Proforma }) {
   const { state, dispatch } = useStore();
   const auth = useAuth();
@@ -764,6 +861,12 @@ function SignButton({ pf }: { pf: Proforma }) {
   if (pf.priceReview?.length)
     return (
       <button className="btn locked" onClick={() => toast(`Validez ou refusez d’abord les ${pf.priceReview!.length} prix proposés par le fournisseur (onglet Produits)`)}>
+        <Lock size={16} /> Signer
+      </button>
+    );
+  if (piDiffs(pf).length)
+    return (
+      <button className="btn locked" onClick={() => toast(`Les lignes diffèrent du fichier de la PI (${piDiffs(pf).length} écart(s)) : demandez une v2 au fournisseur`)}>
         <Lock size={16} /> Signer
       </button>
     );

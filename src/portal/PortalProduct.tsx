@@ -1,16 +1,17 @@
 import { lazy, Suspense, useState } from 'react';
 import AssortmentCard from '../components/AssortmentCard';
-import { Link, useNavigate, useParams } from 'react-router-dom';
+import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
+import { laterFields, type SupplierAction } from './supplierActions';
+import type { Key } from '../i18n/dict';
 import { ArrowLeft, FileText, Package, Search } from 'lucide-react';
-import { brandOf, dieCutRequested } from '../data/store';
-import { complianceTodo } from '../lib/compliance';
+import { brandOf } from '../data/store';
 import { BrandLogo, PA, PackPill, Pill, ProductPic, ProformaStatusPill, Seg, ValidationCircuit } from '../components/ui';
 import ProductGallery from '../components/ProductGallery';
 import PhotoImport from '../components/PhotoImport';
 import { money } from '../lib/format';
 import { productSize } from '../lib/productSize';
 import { useT } from '../i18n';
-import { awaitsAny, awaitsSupplier, usePortal } from './usePortal';
+import { awaitsSupplier, usePortal } from './usePortal';
 import SupplierDisplay from './SupplierDisplay';
 import SupplierCompliance from './SupplierCompliance';
 import SupplierPackRounds from './SupplierPackRounds';
@@ -19,17 +20,30 @@ import ProductChat from '../components/ProductChat';
 import ProductLots from '../components/ProductLots';
 const MatrixPanel = lazy(() => import('../components/MatrixPanel'));
 
-type Tab = 'todo' | 'order' | 'all';
+type Tab = 'todo' | 'later' | 'order' | 'all';
 
 /** Mes produits : une galerie de photos ; en orange, ce que le fournisseur doit faire sur le produit */
 export function PortalProducts() {
-  const { products, proformas } = usePortal();
+  const { products: all, proformas, actions, state, supplier } = usePortal();
+  const later = new Set(supplier ? laterFields(state, supplier.id).map((x) => x.productId) : []);
   const { t } = useT();
   const nav = useNavigate();
-  const actionOf = (p: (typeof products)[number]) => (awaitsAny(p) ? t('pp.act.pack') : dieCutRequested(p) ? t('pp.act.diecut') : complianceTodo(p).length ? t('pp.act.compliance') : '');
+  // « ?pf=… » : les produits d'une commande (lien « produits à compléter » de l'accueil)
+  const [params, setParams] = useSearchParams();
+  const pfId = params.get('pf');
+  const pf = pfId ? proformas.find((p) => p.id === pfId) : undefined;
+  const products = pf ? all.filter((p) => pf.lines.some((l) => l.productId === p.id)) : all;
+  // Même source que l'accueil : la première action en attente sur le produit
+  const KEY: Partial<Record<SupplierAction['kind'], string>> = { pack: 'pp.act.pack', dieCut: 'pp.act.diecut', compliance: 'pp.act.compliance', fields: 'pp.act.fields' };
+  const actionOf = (p: (typeof products)[number]) => {
+    const a = actions.find((x) => x.productIds.includes(p.id) && KEY[x.kind]);
+    return a ? t(KEY[a.kind] as Key) : '';
+  };
   const onOrder = new Set(proformas.filter((p) => p.status !== 'arrive').flatMap((p) => p.lines.map((l) => l.productId)));
   const lists: Record<Tab, typeof products> = {
     todo: products.filter((p) => !!actionOf(p)),
+    // Fiches incomplètes des commandes déjà expédiées : pas réclamées, à compléter plus tard
+    later: products.filter((p) => !actionOf(p) && later.has(p.id)),
     order: products.filter((p) => onOrder.has(p.id)),
     all: products,
   };
@@ -43,6 +57,11 @@ export function PortalProducts() {
     <>
       <div className="page-head">
         <h1>{t('products.title', { n: products.length })}</h1>
+        {pf && (
+          <button type="button" className="pill green" onClick={() => setParams({})} title={t('pp.allProducts')}>
+            {pf.id} ✕
+          </button>
+        )}
         <div className="grow" />
         <PhotoImport products={products} />
       </div>
@@ -52,6 +71,7 @@ export function PortalProducts() {
           onChange={setTab}
           options={[
             { id: 'todo', label: t('pp.tab.todo', { n: lists.todo.length }) },
+            ...(lists.later.length ? [{ id: 'later' as const, label: t('pp.tab.later', { n: lists.later.length }) }] : []),
             { id: 'order', label: t('pp.tab.order', { n: lists.order.length }) },
             { id: 'all', label: t('pp.tab.all', { n: lists.all.length }) },
           ]}
@@ -125,8 +145,9 @@ export function PortalProductDetail() {
     [t('pp.pa'), <PA key="pa" product={p} />],
     [t('pp.pcb'), p.pcb],
     [t('pp.cbm'), fmt.dec(p.cbmCarton, 3)],
-    [t('pp.weight'), p.weight ? `${fmt.dec(p.weight, 2)} kg` : '—'],
-    [t('pp.material'), td(p.material)],
+    // Valeur absente (ou « à préciser ») : « Manquant », jamais une valeur par défaut
+    [t('pp.weight'), p.weight > 0 ? `${fmt.dec(p.weight, 2)} kg` : t('pp.missingValue')],
+    [t('pp.material'), p.material && !/pr[ée]ciser/i.test(p.material) ? td(p.material) : t('pp.missingValue')],
     ...(productSize(p) ? ([[t('pp.size'), productSize(p)!.text]] as [string, React.ReactNode][]) : []),
   ];
   return (

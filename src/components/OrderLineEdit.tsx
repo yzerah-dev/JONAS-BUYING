@@ -44,7 +44,7 @@ function NumCell({ value, label, onSave, show }: { value: number; label: string;
   );
 }
 
-export function PriceCell({ pf, p, price, editable }: { pf: Proforma; p: Product; price: number; editable: boolean }) {
+export function PriceCell({ pf, p, price, editable, confirm }: { pf: Proforma; p: Product; price: number; editable: boolean; confirm?: boolean }) {
   const { dispatch } = useStore();
   const auth = useAuth();
   const cur = pf.currency ?? 'EUR';
@@ -57,6 +57,7 @@ export function PriceCell({ pf, p, price, editable }: { pf: Proforma; p: Product
         show={money(price, cur)}
         onSave={(v) => {
           const a = { type: 'setProformaLine' as const, id: pf.id, productId: p.id, price: v };
+          if (confirm && !window.confirm(`${p.ref} : ${money(price, cur)} → ${money(v, cur)} ?`)) return;
           if (!auth.allowed(a)) return toast('Prix refusé : il doit être positif.');
           dispatch(a);
           toast(`${p.ref} : prix d’achat ${money(v, cur)}${signedVersion(pf) ? ' · commande signée : prévenez le fournisseur' : ''}`);
@@ -67,7 +68,7 @@ export function PriceCell({ pf, p, price, editable }: { pf: Proforma; p: Product
   );
 }
 
-export function QtyCell({ pf, p, qty, editable }: { pf: Proforma; p: Product; qty: number; editable: boolean }) {
+export function QtyCell({ pf, p, qty, editable, confirm }: { pf: Proforma; p: Product; qty: number; editable: boolean; confirm?: boolean }) {
   const { dispatch } = useStore();
   const auth = useAuth();
   if (!editable) return <>{num(qty)}</>;
@@ -78,6 +79,7 @@ export function QtyCell({ pf, p, qty, editable }: { pf: Proforma; p: Product; qt
       show={p.pcb ? `${num(qty)} pcs · arrondi au colis de ${p.pcb}` : `${num(qty)} pcs`}
       onSave={(v) => {
         const a = { type: 'setProformaLine' as const, id: pf.id, productId: p.id, qty: v };
+        if (confirm && !window.confirm(`${p.ref} : ${num(qty)} → ${num(v)} pcs ?`)) return;
         if (!auth.allowed(a)) return toast('Quantité refusée : elle doit être supérieure à 0 (pour retirer le produit, annulez-le).');
         dispatch(a);
         const r = roundToCarton(v, p.pcb);

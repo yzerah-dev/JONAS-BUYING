@@ -23,6 +23,7 @@ import {
   brandOf,
   hasDeposit,
   useAuth,
+  balanceSchedule,
 } from '../data/store';
 import SupplierPackRounds from './SupplierPackRounds';
 import { BrandLogo, ContainerStatusPill, Kpi, PackPill, Pill, ProductPic, ProductThumb, Seg, SupplierLogo, ValidationCircuit } from '../components/ui';
@@ -38,6 +39,11 @@ import { LogisticsTab } from '../pages/ProformaDetail';
 import { TODAY, addDays, weekStart } from '../lib/format';
 import { useT } from '../i18n';
 import { usePortal } from './usePortal';
+import { LateBox, RequestChange } from './OrderChanges';
+import { ctnShipped, docsDue, pfStage } from './supplierActions';
+import BulkDocs from './BulkDocs';
+import { groupActions, type ActionKind, type SupplierAction } from './supplierActions';
+import type { Key } from '../i18n/dict';
 import { productSize } from '../lib/productSize';
 import { downloadPaymentProof } from '../lib/paymentProof';
 import { ContainerDocLink, ContainerDocUpload } from '../components/ContainerDoc';
@@ -47,8 +53,7 @@ export { PortalProducts, PortalProductDetail } from './PortalProduct';
 import SupplierDisplay from './SupplierDisplay';
 import { PortalCompliance as ComplianceList } from './SupplierCompliance';
 import PackDecision, { LastPackRejection } from './PackDecision';
-import { money } from '../lib/format';
-import { fxOf } from '../data/store';
+import { amount, money } from '../lib/format';
 
 /** Montants par devise (jamais convertis) : « 12 000,00 USD + 3 000,00 € » */
 function sumByCurrency(items: { cur: string; v: number }[]) {
@@ -58,54 +63,44 @@ function sumByCurrency(items: { cur: string; v: number }[]) {
   return [...by].map(([c, v]) => money(Math.round(v), c).replace(/,00(?=\s|$)/, '')).join(' + ');
 }
 
-/** Échéance JONAS exprimée dans la devise de la proforma */
-function usePayCurrency() {
-  const { state } = usePortal();
-  return (p: { proformaId: string; amount: number }) => {
-    const pf = state.proformas.find((x) => x.id === p.proformaId);
-    const fx = pf ? fxOf(state, pf) : 1;
-    return { cur: pf?.currency ?? 'EUR', v: p.amount / fx };
-  };
-}
-function usePayMoney() {
-  const cur = usePayCurrency();
-  return (p: { proformaId: string; amount: number }) => {
-    const c = cur(p);
-    return money(c.v, c.cur);
-  };
-}
-
-// ---------------------------------------------------------------------------
 export function PortalHome() {
-  const { state, supplier, user, packsToValidate, dieCutsRequested, bookingsToDo, bookingsToAccept, proformasToUpload, splitsToAccept, docsMissing, complianceToDo } = usePortal();
+  const { state, supplier, user, actions } = usePortal();
   const { t: tr, fmt } = useT();
-  const { fdate, weekLabel } = fmt;
-  const myQuotes = state.quotations.filter((q) => q.supplierId === supplier!.id);
-  const rfq = myQuotes.filter((q) => q.origin === 'rfq' && (q.status === 'demande' || q.status === 'negociation')).length;
-  const offers = myQuotes.filter((q) => q.origin !== 'rfq' && q.status === 'negociation').length;
-
-  // Accueil simple : uniquement ce que JONAS attend du fournisseur, une grosse carte par action
-  const todo: { to: string; icon: React.ReactNode; text: string; n: number }[] = [
-    {
-      to: proformasToUpload[0] ? `/portail/proformas?pf=${proformasToUpload[0].id}` : '/portail/proformas',
-      icon: <FileText size={26} />,
-      text: tr('home.todo.pfUpload'),
-      n: proformasToUpload.length,
-    },
-    {
-      to: splitsToAccept[0] ? `/portail/proformas?pf=${splitsToAccept[0].id}` : '/portail/proformas',
-      icon: <Truck size={26} />,
-      text: tr('home.todo.split'),
-      n: splitsToAccept.length,
-    },
-    { to: '/portail/packs', icon: <Package size={26} />, text: tr('home.todo.packs'), n: packsToValidate.length },
-    { to: '/portail/packs?vue=diecut', icon: <Scissors size={26} />, text: tr('home.todo.diecuts'), n: dieCutsRequested.length },
-    { to: '/portail/booking', icon: <Calendar size={26} />, text: tr('home.todo.booking'), n: bookingsToDo.length + bookingsToAccept.length },
-    { to: '/portail/conteneurs', icon: <Ctn size={26} />, text: tr('home.todo.docs'), n: docsMissing.length },
-    { to: '/portail/quotations', icon: <FileText size={26} />, text: tr('home.todo.rfq'), n: rfq },
-    { to: '/portail/offres', icon: <Euro size={26} />, text: tr('home.todo.offers'), n: offers },
-    { to: '/portail/conformite', icon: <AlertTriangle size={26} />, text: tr('home.todo.compliance'), n: complianceToDo.length },
-  ].filter((x) => x.n > 0);
+  const { fdate, fshort, weekLabel } = fmt;
+  // Accueil : les actions de la fonction unique supplierActions, regroupées par type, les plus urgentes d'abord
+  const ICON: Record<ActionKind, React.ReactNode> = {
+    late: <AlertTriangle size={26} />,
+    pfUpload: <FileText size={26} />,
+    split: <Truck size={26} />,
+    booking: <Calendar size={26} />,
+    bookingProposal: <Calendar size={26} />,
+    loadingDate: <Calendar size={26} />,
+    plan: <Truck size={26} />,
+    docs: <Ctn size={26} />,
+    pack: <Package size={26} />,
+    dieCut: <Scissors size={26} />,
+    fields: <Pencil size={26} />,
+    compliance: <AlertTriangle size={26} />,
+    rfq: <FileText size={26} />,
+    offer: <Euro size={26} />,
+    message: <FileText size={26} />,
+  };
+  const label = (a: SupplierAction) => {
+    const c = a.containerId ? state.containers.find((x) => x.id === a.containerId) : undefined;
+    const p = a.productIds.length === 1 ? state.products.find((x) => x.id === a.productIds[0]) : undefined;
+    const what =
+      a.kind === 'fields'
+        ? `${a.pfIds[0]} · ${tr('home.item.products', { n: a.n })}`
+        : a.kind === 'docs'
+          ? `${c?.number ?? c?.id} · ${(a.docs ?? []).map((d) => d.split('.')[0]).join(', ')}`
+          : c
+            ? (c.number ?? c.id)
+            : p
+              ? p.ref
+              : (a.pfIds[0] ?? '');
+    return `${what}${a.due ? ` · ${a.urgency === 'late' ? tr('home.item.lateSince', { date: fshort(a.due) }) : tr('home.item.due', { date: fshort(a.due) })}` : ''}`;
+  };
+  const todo = groupActions(actions).map((g) => ({ ...g, icon: ICON[g.kind], text: tr(`home.todo.k.${g.kind}` as Key) }));
 
   return (
     <>
@@ -120,12 +115,22 @@ export function PortalHome() {
       {todo.length ? (
         <div className="ph-todo">
           {todo.map((x) => (
-            <Link key={x.to} to={x.to} className="ph-card">
+            <div key={x.kind} className={`ph-card ${x.urgency}`} data-kind={x.kind}>
               <span className="ph-ic">{x.icon}</span>
               <span className="ph-n">{x.n}</span>
               <span className="ph-txt">{x.text}</span>
-              <span className="btn primary ph-go">{tr('home.open')} ›</span>
-            </Link>
+              <ul className="ph-items">
+                {x.items.slice(0, 4).map((a) => (
+                  <li key={a.id} className={a.urgency}>
+                    <Link to={a.to}>{label(a)} ›</Link>
+                  </li>
+                ))}
+                {x.items.length > 4 && <li className="muted">+ {x.items.length - 4}</li>}
+              </ul>
+              <Link to={x.to} className="btn primary ph-go">
+                {tr('home.open')} ›
+              </Link>
+            </div>
           ))}
         </div>
       ) : (
@@ -159,12 +164,25 @@ function StageBadge({ pf }: { pf: Proforma }) {
   } else if (pending) {
     cls = 'violet';
     text = t('pfl.stage.revision', { n: pending.version });
-  } else if (pf.status === 'en_dev') {
-    cls = 'blue';
-    text = t('pfl.stage.dev', { ok: tot.packsOk, total: tot.packsTotal });
-  } else if (pf.status === 'en_transit' || pf.status === 'arrive') {
-    cls = 'grey';
-    text = t('pfl.stage.shipped');
+  } else {
+    // Statut tiré des conteneurs : en retard, « 3/5 conteneurs partis », en mer (jamais avant le départ), arrivé
+    const st = pfStage(state, pf);
+    if (st.stage === 'late') {
+      cls = 'red';
+      text = t('orders.st.late');
+    } else if (st.stage === 'partial') {
+      cls = 'blue';
+      text = t('orders.st.partial', { n: st.shipped, total: st.total });
+    } else if (st.stage === 'atSea' || st.stage === 'arrived') {
+      cls = 'grey';
+      text = t(`orders.st.${st.stage}`);
+    } else if (st.stage === 'booked') {
+      cls = 'green';
+      text = t('orders.st.booked');
+    } else if (pf.status === 'en_dev') {
+      cls = 'blue';
+      text = t('pfl.stage.dev', { ok: tot.packsOk, total: tot.packsTotal });
+    }
   }
   return <span className={`pfl-stage ${cls}`}>{text}</span>;
 }
@@ -318,6 +336,7 @@ export function PortalProformas() {
                 </div>
                 {open && (
                   <div style={{ padding: 16 }}>
+                    <LateBox pf={pf} />
                     {/* Proforma : cadre de dépôt seulement quand JONAS l'attend ; PI déjà déposée → ses versions (et « Demander une modification ») ; reprise sans PI → rien. Paiements : « Factures & paiements » */}
                     {(pf.status === 'a_signer' || !!pf.newProformaAsked || !!pf.versions?.length) && (
                       <div className="mb">
@@ -403,6 +422,7 @@ export function PortalProformas() {
                               <th className="num">{tr('col.loaded')}</th>
                               <th>{tr('col.artworkDeadline')}</th>
                               <th>{tr('col.packState')}</th>
+                              <th>{tr('chg.col')}</th>
                               <th>{tr('pp.toFill')}</th>
                             </tr>
                           </thead>
@@ -421,6 +441,7 @@ export function PortalProformas() {
                                     <td className="num">{dec(l.cbm ?? 0, 2)}</td>
                                     <td className="num">{money(l.qty * l.price, t.currency)}</td>
                                     <td className="num">{num(allocatedQty(state, pf.id, l.productId))}</td>
+                                    <td />
                                     <td />
                                     <td />
                                     <td />
@@ -451,10 +472,10 @@ export function PortalProformas() {
                                     </div>
                                   </td>
                                   <td className="num">
-                                    <PriceCell pf={pf} p={p} price={l.price} editable={editable} />
+                                    <PriceCell pf={pf} p={p} price={l.price} editable={editable} confirm />
                                   </td>
                                   <td className="num">
-                                    <QtyCell pf={pf} p={p} qty={l.qty} editable={editable} />
+                                    <QtyCell pf={pf} p={p} qty={l.qty} editable={editable} confirm />
                                   </td>
                                   <td className="num">{dec(lineCbm(p, l.qty), 2)}</td>
                                   <td className="num">{money(l.qty * l.price, t.currency)}</td>
@@ -462,6 +483,9 @@ export function PortalProformas() {
                                   <td>{fdate(p.pack.artworkDeadline)}</td>
                                   <td>
                                     <PackPill product={p} />
+                                  </td>
+                                  <td>
+                                    <RequestChange pf={pf} p={p} />
                                   </td>
                                   <td>
                                     <Link to={`/portail/produits/${p.id}`} className={`pill ${missing ? 'orange' : 'green'}`}>
@@ -633,102 +657,161 @@ export function PortalContainers() {
   const { containers, REQUIRED_DOCS } = usePortal();
   const { t, fmt } = useT();
   const { fshort, weekLabel } = fmt;
-  // Ouvert depuis « Mes commandes » : seulement les conteneurs de cette commande
+  // Ouvert depuis « Mes commandes » ou l'accueil : seulement les conteneurs de cette commande / ce conteneur
   const [params, setParams] = useSearchParams();
   const pfId = params.get('pf');
-  const missing = (c: (typeof containers)[number]) => ['booke', 'en_transit'].includes(c.status) && REQUIRED_DOCS.some((d) => !c.documents.includes(d));
-  const shown = containers.filter((c) => !pfId || c.allocations.some((a) => a.proformaId === pfId));
+  const ctnId = params.get('c');
+  const shown = containers.filter((c) => (!pfId || c.allocations.some((a) => a.proformaId === pfId)) && (!ctnId || c.id === ctnId));
+  // Documents demandés : Invoice et Packing List avant le départ, BL seulement après l'ETD ; tri : en retard, cette semaine, à venir
+  const week = addDays(TODAY, 7);
+  const groupOf = (c: (typeof containers)[number]) => {
+    const d = docsDue(c);
+    return !d ? 'ok' : d.due < TODAY ? 'late' : d.due <= week ? 'week' : 'soon';
+  };
+  const GROUPS = ['late', 'week', 'soon', 'ok'] as const;
   return (
     <>
       <div className="page-head">
         <h1>{t('containers.title')}</h1>
         <span className="page-sub">{t('containers.sub')}</span>
       </div>
-      {pfId && (
+      {(pfId || ctnId) && (
         <div className="row mb" style={{ gap: 10 }}>
-          <Pill color="green">{pfId}</Pill>
+          <Pill color="green">{pfId ?? shown[0]?.number ?? ctnId}</Pill>
           <button type="button" className="btn sm" onClick={() => setParams({})}>
             {t('containers.all')}
           </button>
         </div>
       )}
-      <div className="card tbl-wrap">
-        <table className="tbl">
-          <thead>
-            <tr>
-              <th>{t('col.container')}</th>
-              <th>{t('col.proformas')}</th>
-              <th>{t('col.etd')}</th>
-              <th>{t('col.status')}</th>
-              <th>{t('col.documents')}</th>
-            </tr>
-          </thead>
-          <tbody>
-            {[...shown]
-              .sort((a, b) => Number(missing(b)) - Number(missing(a)) || containerEtd(b).localeCompare(containerEtd(a)))
-              .map((c) => {
-                const docsOpen = ['booke', 'en_transit'].includes(c.status);
-                return (
-                  <tr key={c.id} className={missing(c) ? 'po-missing' : ''}>
-                    <td className="bold">{c.number ?? c.id}</td>
-                    <td className="small">{containerProformas(c).join(', ')}</td>
-                    <td className="small">
-                      {weekLabel(containerEtd(c))} – {fshort(containerEtd(c))}
-                    </td>
-                    <td>
-                      <ContainerStatusPill status={c.status} />
-                    </td>
-                    <td>
-                      <div className="row wrap" style={{ gap: 4 }}>
-                        {REQUIRED_DOCS.map((d) =>
-                          c.docFiles?.[d] ? (
-                            <span key={d} className="row" style={{ gap: 2 }}>
-                              <Pill color="green" icon={<Check size={11} />}>
+      <BulkDocs />
+      {GROUPS.map((g) => {
+        const list = shown.filter((c) => groupOf(c) === g).sort((a, b) => (docsDue(a)?.due ?? containerEtd(b)).localeCompare(docsDue(b)?.due ?? containerEtd(a)));
+        if (!list.length) return null;
+        return (
+          <section key={g} className={`card tbl-wrap mb ctn-group ${g}`} aria-label={t(`containers.g.${g}` as Key)}>
+            <div className="card-title pad">
+              {t(`containers.g.${g}` as Key)} ({list.length})
+            </div>
+            <table className="tbl">
+              <thead>
+                <tr>
+                  <th>{t('col.container')}</th>
+                  <th>{t('col.proformas')}</th>
+                  <th>{t('col.etd')}</th>
+                  <th>{t('col.status')}</th>
+                  <th>{t('col.documents')}</th>
+                </tr>
+              </thead>
+              <tbody>
+                {list.map((c) => {
+                  const due = docsDue(c);
+                  const etdPassed = containerEtd(c) <= TODAY;
+                  return (
+                    <tr key={c.id} data-ctn={c.id}>
+                      <td className="bold">{c.number ?? c.id}</td>
+                      <td className="small">{containerProformas(c).join(', ')}</td>
+                      <td className="small">
+                        {weekLabel(containerEtd(c))} – {fshort(containerEtd(c))}
+                        {due && <div className={`xs ${g === 'late' ? 'red bold' : 'muted'}`}>{t('containers.dueBy', { date: fshort(due.due) })}</div>}
+                      </td>
+                      <td>
+                        {/* Jamais « en transit » avant le départ */}
+                        <ContainerStatusPill status={c.status === 'en_transit' && !ctnShipped(c) ? 'booke' : c.status} />
+                      </td>
+                      <td>
+                        <div className="row wrap" style={{ gap: 4 }}>
+                          {REQUIRED_DOCS.map((d) =>
+                            c.docFiles?.[d] ? (
+                              <span key={d} className="row" style={{ gap: 2 }}>
+                                <Pill color="green" icon={<Check size={11} />}>
+                                  {d.split('.')[0]}
+                                </Pill>
+                                <ContainerDocLink c={c} doc={d} />
+                              </span>
+                            ) : c.documents.includes(d) ? (
+                              <Pill key={d} color="green" icon={<Check size={11} />}>
                                 {d.split('.')[0]}
                               </Pill>
-                              <ContainerDocLink c={c} doc={d} />
-                            </span>
-                          ) : docsOpen ? (
-                            <ContainerDocUpload key={d} c={c} doc={d} className="btn sm" done={t('containers.uploaded', { doc: d })}>
-                              <Upload size={12} /> {d.split('.')[0]}
-                            </ContainerDocUpload>
-                          ) : c.documents.includes(d) ? (
-                            <Pill key={d} color="green" icon={<Check size={11} />}>
-                              {d.split('.')[0]}
-                            </Pill>
-                          ) : null,
-                        )}
-                        {!docsOpen && !REQUIRED_DOCS.some((d) => c.documents.includes(d)) && <span className="xs muted">{t('containers.afterBooking')}</span>}
-                      </div>
-                    </td>
-                  </tr>
-                );
-              })}
-          </tbody>
-        </table>
-      </div>
+                            ) : due?.docs.includes(d) ? (
+                              <ContainerDocUpload key={d} c={c} doc={d} className="btn sm primary" done={t('containers.uploaded', { doc: d })}>
+                                <Upload size={12} /> {d.split('.')[0]}
+                              </ContainerDocUpload>
+                            ) : d === 'BL.pdf' && ['booke', 'en_transit'].includes(c.status) && !etdPassed ? (
+                              <span key={d} className="xs muted">
+                                {t('containers.blAfter')}
+                              </span>
+                            ) : null,
+                          )}
+                          {!['booke', 'en_transit', 'arrive'].includes(c.status) && <span className="xs muted">{t('containers.afterBooking')}</span>}
+                        </div>
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </section>
+        );
+      })}
     </>
   );
 }
 
 // ---------------------------------------------------------------------------
 export function PortalFinance() {
-  const { state, supplier } = usePortal();
-  const pays = payments(state).filter((p) => p.supplierId === supplier!.id);
-  const payMoney = usePayMoney();
-  const cur = usePayCurrency();
-  const paid = sumByCurrency(pays.filter((p) => p.paid).map((p) => cur(p)));
-  const open = sumByCurrency(pays.filter((p) => !p.paid).map((p) => cur(p)));
-  const { t, td, fmt } = useT();
+  const { state, supplier, proformas, dispatch } = usePortal();
+  const { t, fmt } = useT();
   const { fdate } = fmt;
+  // Acomptes : comme avant ; soldes : une échéance par conteneur (date réelle du BL + délai), « en retard » si échue et non payée
+  // PI non signées : dans aucun total
+  const signed = (id: string) => !!state.proformas.find((x) => x.id === id && signedVersion(x));
+  const deposits = payments(state)
+    .filter((p) => p.supplierId === supplier!.id && p.kind === 'Acompte' && (signed(p.proformaId) || state.proformas.find((x) => x.id === p.proformaId)?.status !== 'a_signer'))
+    .map((p) => {
+      const pf = state.proformas.find((x) => x.id === p.proformaId)!;
+      return {
+        key: `${p.proformaId}-dep`,
+        pf,
+        kind: 'deposit' as const,
+        label: t('pay.depositShort'),
+        ctn: '',
+        amountCur: p.amountCur,
+        currency: p.currency,
+        due: p.due,
+        real: true,
+        paid: p.paid,
+        overdue: !p.paid && p.due < TODAY,
+      };
+    });
+  const balances = proformas
+    .filter((pf) => !pf.cancelled && pf.status !== 'a_signer' && !pf.order?.draft)
+    .flatMap((pf) =>
+      balanceSchedule(state, pf).map((b, i) => ({
+        key: `${pf.id}-bal-${i}`,
+        pf,
+        kind: 'balance' as const,
+        label: t('pay.balanceShort'),
+        ctn: b.number ?? (b.containerId ? b.containerId : t('pay.notLoaded')),
+        amountCur: b.amountCur,
+        currency: b.currency,
+        due: b.due,
+        real: b.real,
+        paid: b.paid,
+        overdue: b.overdue,
+      })),
+    );
+  const rows = [...deposits, ...balances].sort((a, b) => Number(b.overdue) - Number(a.overdue) || Number(a.paid) - Number(b.paid) || a.due.localeCompare(b.due));
+  const sum = (list: typeof rows) => sumByCurrency(list.map((r) => ({ cur: r.currency, v: r.amountCur })));
   return (
     <>
       <div className="page-head">
         <h1>{t('finance.title')}</h1>
       </div>
       <div className="kpis mb">
-        <Kpi icon={<Check size={18} />} value={paid} label={t('finance.received')} />
-        <Kpi icon={<Euro size={18} />} value={open} label={t('finance.open')} color="orange" />
+        <Kpi icon={<Check size={18} />} value={sum(rows.filter((r) => r.paid))} label={t('finance.received')} />
+        <Kpi icon={<Euro size={18} />} value={sum(rows.filter((r) => !r.paid && !r.overdue))} label={t('finance.open')} color="orange" />
+        <Kpi icon={<Calendar size={18} />} value={sum(rows.filter((r) => !r.paid && !r.overdue && r.due <= addDays(TODAY, 7)))} label={t('finance.week')} color="orange" />
+        <Kpi icon={<AlertTriangle size={18} />} value={sum(rows.filter((r) => r.overdue))} label={t('finance.overdue')} color="red" />
       </div>
       <div className="card tbl-wrap">
         <table className="tbl">
@@ -736,6 +819,7 @@ export function PortalFinance() {
             <tr>
               <th>{t('pb.proforma')}</th>
               <th>{t('col.type')}</th>
+              <th>{t('col.container')}</th>
               <th className="num">{t('col.amount')}</th>
               <th>{t('col.due')}</th>
               <th>{t('col.status')}</th>
@@ -743,35 +827,62 @@ export function PortalFinance() {
             </tr>
           </thead>
           <tbody>
-            {pays.map((p) => (
-              <tr key={p.proformaId + p.kind}>
-                <td className="bold">{p.proformaId}</td>
-                <td>{td(p.kind)}</td>
-                <td className="num">{payMoney(p)}</td>
-                <td>{fdate(p.due)}</td>
-                <td>{p.paid ? <Pill color="green">{t('finance.paid')}</Pill> : <Pill color="orange">{t('finance.upcoming')}</Pill>}</td>
-                <td>
-                  {(() => {
-                    const pf = state.proformas.find((x) => x.id === p.proformaId);
-                    const kind = p.kind === 'Acompte' ? 'deposit' : 'balance';
-                    const proof = pf && (kind === 'deposit' ? pf.depositProof : pf.balanceProof);
-                    return proof ? (
+            {rows.map((r) => {
+              const proof = r.kind === 'deposit' ? r.pf.depositProof : r.pf.balanceProof;
+              return (
+                <tr key={r.key} className={r.overdue ? 'pay-overdue' : ''}>
+                  <td className="bold">{r.pf.id}</td>
+                  <td>{r.label}</td>
+                  <td className="small">{r.ctn || '—'}</td>
+                  <td className="num">{amount(r.amountCur, r.currency)}</td>
+                  <td>
+                    {fdate(r.due)}
+                    {r.kind === 'balance' && <div className="xs muted">{r.real ? t('pay.fromBl') : t('pay.fromPlanned')}</div>}
+                  </td>
+                  <td>
+                    {r.paid ? (
+                      <Pill color="green">{t('finance.paid')}</Pill>
+                    ) : r.overdue ? (
+                      <Pill color="red">{t('finance.overdueOne')}</Pill>
+                    ) : r.due <= addDays(TODAY, 7) ? (
+                      <Pill color="orange">{t('finance.weekOne')}</Pill>
+                    ) : (
+                      <Pill color="grey">{t('finance.upcoming')}</Pill>
+                    )}
+                  </td>
+                  <td>
+                    {proof ? (
                       <button
                         type="button"
                         className="btn sm"
                         onClick={async () => {
-                          if (!(await downloadPaymentProof(pf!, kind))) toast(t('pay.notFound'));
+                          if (!(await downloadPaymentProof(r.pf, r.kind))) toast(t('pay.notFound'));
                         }}
                       >
                         <Download size={13} /> {proof.name}
                       </button>
+                    ) : r.paid ? (
+                      r.pf.proofRequests?.some((x) => x.kind === r.kind) ? (
+                        <span className="xs muted">{t('pay.proofAsked')}</span>
+                      ) : (
+                        <button
+                          type="button"
+                          className="btn sm"
+                          onClick={() => {
+                            dispatch({ type: 'requestPaymentProof', id: r.pf.id, kind: r.kind });
+                            toast(t('pay.proofAskedToast'));
+                          }}
+                        >
+                          {t('pay.askProof')}
+                        </button>
+                      )
                     ) : (
                       <span className="xs muted">—</span>
-                    );
-                  })()}
-                </td>
-              </tr>
-            ))}
+                    )}
+                  </td>
+                </tr>
+              );
+            })}
           </tbody>
         </table>
       </div>

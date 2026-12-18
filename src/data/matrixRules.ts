@@ -40,3 +40,60 @@ export const LINKED_CARTON: Record<string, 'pcb' | 'cartonL' | 'cartonW' | 'cart
 
 export const isJonasCode = (c: string) => (c in WHO_OVERRIDE ? WHO_OVERRIDE[c] === 'j' : MATRIX_JONAS_CODES.has(c));
 export const isAutoCode = (c: string) => (c in WHO_OVERRIDE ? WHO_OVERRIDE[c] === 'a' : MATRIX_AUTO_CODES.has(c));
+
+/** Champs numériques qui doivent être strictement positifs (dimensions, poids, MOQ, délai) ; le prix peut valoir 0 */
+const POSITIVE = new Set([
+  'CO05',
+  'CO06',
+  'PR06',
+  'PR07',
+  'PR08',
+  'PR11',
+  'PR12',
+  'PK02',
+  'PK03',
+  'PK04',
+  'PK05',
+  'IN03',
+  'IN04',
+  'IN05',
+  'IN06',
+  'CT01',
+  'CT03',
+  'CT04',
+  'CT05',
+  'CT07',
+  'CT08',
+  'PA05',
+  'PA06',
+]);
+const numOf = (v?: string) => {
+  const t = (v ?? '').trim().replace(',', '.');
+  return t === '' ? undefined : Number(t);
+};
+
+/**
+ * Valeurs de la matrice incohérentes : négatives ou nulles, poids net supérieur au brut (produit, carton).
+ * `values` : ce qui est saisi ; `current` : valeurs déjà connues de la fiche (pour comparer net et brut). Renvoie les messages.
+ */
+export function matrixErrors(values: Record<string, string>, current: Record<string, string> = {}): string[] {
+  const out: string[] = [];
+  for (const [c, v] of Object.entries(values)) {
+    const n = numOf(v);
+    if (n === undefined) continue;
+    if (!Number.isFinite(n)) out.push(`${c} : nombre attendu`);
+    else if (POSITIVE.has(c) && n <= 0) out.push(`${c} : doit être supérieur à 0`);
+    else if (c === 'CO01' && n < 0) out.push(`${c} : prix négatif`);
+  }
+  const get = (c: string) => numOf(values[c] ?? current[c]);
+  const pairs: [string, string, string][] = [
+    ['PR11', 'PR12', 'poids net produit supérieur au poids brut'],
+    ['CT08', 'CT07', 'poids net carton supérieur au poids brut'],
+  ];
+  for (const [net, gross, msg] of pairs) {
+    const a = get(net);
+    const b = get(gross);
+    if (a !== undefined && b !== undefined && Number.isFinite(a) && Number.isFinite(b) && a > b && (net in values || gross in values)) out.push(`${net}/${gross} : ${msg}`);
+  }
+  return out;
+}

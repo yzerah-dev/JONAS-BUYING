@@ -229,6 +229,55 @@ export function notificationsFor(s: State): Notice[] {
     }
   }
 
+  // Booking : date de chargement à moins de 21 jours donnée par le fournisseur (à valider) ; 2 relances sans réponse (escalade acheteur)
+  if (can(u, 'logistics.booking') || can(u, 'logistics.plan') || u.role === 'acheteur' || u.role === 'pilote') {
+    const dates = s.containers.filter((c) => c.loading?.status === 'supplier');
+    if (dates.length)
+      add({
+        id: `ld21-${dates.map((c) => `${c.id}:${c.loading!.date}`).join(',')}`,
+        level: 'orange',
+        title: `${dates.length} date(s) de chargement à moins de 21 jours à valider`,
+        detail: dates.map((c) => `${c.number ?? c.id} → ${fshort(c.loading!.date)}`).join(' · '),
+        to: `/conteneurs?c=${dates[0].id}`,
+      });
+    const pfEsc = s.proformas.filter((p) => p.booking && !p.booking.ackAt && (p.booking.reminders?.length ?? 0) >= 2);
+    const ctnEsc = s.containers.filter((c) => c.status === 'booking_demande' && !c.booking?.confirmedAt && (c.booking?.reminders?.length ?? 0) >= 2);
+    if (pfEsc.length || ctnEsc.length)
+      add({
+        id: `esc-${[...pfEsc.map((p) => p.id), ...ctnEsc.map((c) => c.id)].join(',')}`,
+        level: 'red',
+        title: `Booking sans réponse après 2 relances : ${pfEsc.length + ctnEsc.length} à reprendre par l’acheteur`,
+        detail: [...pfEsc.map((p) => `${p.id} (fournisseur)`), ...ctnEsc.map((c) => `${c.number ?? c.id} (${c.forwarder ?? 'transitaire'})`)].join(' · '),
+        to: pfEsc.length ? `/proformas/${pfEsc[0].id}` : `/conteneurs?c=${ctnEsc[0].id}`,
+      });
+  }
+
+  // Copies de virement demandées par les fournisseurs
+  if (can(u, 'finance.pay') || can(u, 'proforma.sign')) {
+    const asks = s.proformas.filter((p) => p.proofRequests?.some((r) => !(r.kind === 'deposit' ? p.depositProof : p.balanceProof)));
+    if (asks.length)
+      add({
+        id: `proof-${asks.map((p) => p.id).join(',')}`,
+        level: 'orange',
+        title: `${asks.length} copie(s) de virement demandée(s) par des fournisseurs`,
+        detail: asks.map((p) => p.id).join(', '),
+        to: `/proformas/${asks[0].id}`,
+      });
+  }
+
+  // Demandes de modification d'une commande signée : à accepter ou refuser
+  if (can(u, 'proforma.edit') || can(u, 'proforma.sign')) {
+    const asks = s.proformas.filter((p) => p.changeRequests?.some((r) => r.status === 'pending'));
+    if (asks.length)
+      add({
+        id: `chg-${asks.map((p) => `${p.id}:${p.changeRequests!.filter((r) => r.status === 'pending').length}`).join(',')}`,
+        level: 'orange',
+        title: `${asks.reduce((n, p) => n + p.changeRequests!.filter((r) => r.status === 'pending').length, 0)} demande(s) de modification fournisseur à traiter`,
+        detail: asks.map((p) => p.id).join(', '),
+        to: `/proformas/${asks[0].id}`,
+      });
+  }
+
   // Modifications faites par un fournisseur (prix, informations, conditions…) : JONAS doit le savoir
   if (!isSupplier(u) && !isForwarder(u) && ['pilote', 'direction', 'acheteur'].includes(u.role)) {
     const since = addDays(TODAY, -14);

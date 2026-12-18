@@ -6,6 +6,7 @@ import type { PpwrCompany, PpwrData, PpwrDoc } from '../lib/ppwr';
 import { REQUEST_ITEMS, applyAnswer, reqItem, type Area, type ComplianceData } from '../lib/compliance';
 import type {
   DocFacts,
+  LineChangeRequest,
   SupplierAudit,
   ProductLot,
   AiResearch,
@@ -61,7 +62,7 @@ import type {
 } from './types';
 import { MATRIX_CHECK_CODES, MATRIX_CODE_RX } from './matrixCodes';
 import { MATRIX_FIELDS } from './matrixData';
-import { LINKED_CARTON, isAutoCode, isJonasCode } from './matrixRules';
+import { LINKED_CARTON, isAutoCode, isJonasCode, matrixErrors } from './matrixRules';
 import { ROLE_DEFS, can, canSee, canValidateStep, isForwarder, isSupplier, type Module, type Perm } from './permissions';
 import { addCur, type CurSum } from '../lib/curr';
 import { CONTAINER_CAPACITY, DEV_STAGES, REAPPRO_TYPES, VALIDATION_LABELS, VALIDATION_STEPS, MOINARD_OFF } from './types';
@@ -251,6 +252,13 @@ export type Action =
   | { type: 'refuseSplit'; id: string; reason?: string }
   | { type: 'uploadProforma'; id: string; fileId: string; name: string; size: number; mime: string; reason?: string; lines?: ImportLine[] }
   | { type: 'refuseProformaVersion'; id: string; reason: string }
+  /** Commande en retard : le fournisseur donne une nouvelle date de départ, avec le motif (JONAS est prévenu) */
+  | { type: 'supplierReschedule'; id: string; etd: ISODate; reason: string }
+  /** Paiement marqué payé sans copie du virement : le fournisseur la demande à JONAS */
+  | { type: 'requestPaymentProof'; id: string; kind: 'deposit' | 'balance' }
+  /** Commande signée : le fournisseur demande un changement de prix / quantité ; JONAS l'accepte ou le refuse */
+  | { type: 'requestLineChange'; id: string; productId: string; qty?: number; price?: number; reason: string }
+  | { type: 'decideLineChange'; id: string; requestId: string; accept: boolean; answer?: string }
   | { type: 'askNewProforma'; id: string; reason: string }
   /** Prix proposé par le fournisseur sur sa proforma : validé (appliqué à la commande et à la fiche) ou refusé (prix de la commande gardé) */
   | { type: 'reviewPrice'; id: string; productIds: string[]; accept: boolean }
@@ -516,13 +524,14 @@ function productFromQuotation(s: State, q: Quotation, ref: string, ean: string, 
     rayon: most('rayon', 'Divers'),
     collection: 'Nouveauté',
     gender: 'Mixte',
-    material: 'À préciser',
+    // Aucune valeur inventée : vide = « Manquant », réclamé au fournisseur
+    material: '',
     emoji: q.emoji || most('emoji', '📦'),
     tint: '#eef1f5',
     pa: Math.round((q.price ?? 0) * fx * 100) / 100,
     paSupplier: { price: q.price ?? 0, currency: q.currency },
     cbmCarton: 0,
-    weight: 0.5,
+    weight: 0,
     developed: false,
     devStage: 0,
     devDeadline: addDays(start, 60),
@@ -764,6 +773,8 @@ export function isAllowed(s: State, a: Action): boolean {
       // Carton (tenu par la fiche) : nombre positif ou vide
       for (const c of codes) if (c in LINKED_CARTON && a.values[c].trim() && !(Number(a.values[c].replace(',', '.')) > 0 && Number(a.values[c].replace(',', '.')) < 10000)) return false;
       if (a.proposed && isSupplier(u)) return false;
+      // Valeurs incohérentes (négatives, nulles, net > brut) : refusées, quel que soit l'écran
+      if (matrixErrors(a.values, p.matrix?.values ?? {}).length) return false;
       if (isSupplier(u)) return p.supplierId === u.supplierId && codes.every((c) => !isJonasCode(c));
       return canEditProduct(u);
     }
@@ -990,8 +1001,8 @@ export function isAllowed(s: State, a: Action): boolean {
       if (a.qty === undefined && a.price === undefined) return false;
       if (a.qty !== undefined && !(Number.isFinite(a.qty) && a.qty > 0)) return false;
       if (a.price !== undefined && !(Number.isFinite(a.price) && a.price >= 0)) return false;
-      // Le fournisseur corrige prix et quantités de sa commande tant qu'elle n'est pas partie (JONAS est prévenu)
-      if (isSupplier(u)) return !!pf && pf.supplierId === u.supplierId && !pf.cancelled && !shipped(pf) && !pf.split && pf.lines.some((l) => l.productId === a.productId);
+      // Le fournisseur corrige prix et quantités tant que la commande n'est pas signée ; après : « Demander une modification » (requestLineChange)
+      if (isSupplier(u)) return !!pf && pf.supplierId === u.supplierId && !pf.cancelled && !signedVersion(pf) && !shipped(pf) && !pf.split && pf.lines.some((l) => l.productId === a.productId);
       return !!pf && canEditLines(u, pf) && pf.lines.some((l) => l.productId === a.productId);
     }
     case 'addProformaLines': {
@@ -1170,6 +1181,30 @@ export function isAllowed(s: State, a: Action): boolean {
         a.productIds.every((id) => pf.priceReview?.some((r) => r.productId === id))
       );
     }
+    case 'requestPaymentProof': {
+      const pf = s.proformas.find((x) => x.id === a.id);
+      if (!pf || !isSupplier(u) || pf.supplierId !== u.supplierId) return false;
+      const proof = a.kind === 'deposit' ? pf.depositProof : pf.balanceProof;
+      return !proof && !pf.proofRequests?.some((r) => r.kind === a.kind);
+    }
+    case 'supplierReschedule': {
+      const pf = s.proformas.find((x) => x.id === a.id);
+      if (!pf || !isSupplier(u) || pf.supplierId !== u.supplierId || pf.cancelled || ['en_transit', 'arrive'].includes(pf.status)) return false;
+      return /^\d{4}-\d{2}-\d{2}$/.test(a.etd) && a.etd >= TODAY && a.reason.trim().length >= 3;
+    }
+    case 'requestLineChange': {
+      const pf = s.proformas.find((x) => x.id === a.id);
+      const line = pf?.lines.find((l) => l.productId === a.productId);
+      if (!pf || !line || !isSupplier(u) || pf.supplierId !== u.supplierId || !signedVersion(pf) || shipped(pf) || pf.cancelled) return false;
+      if (a.qty === undefined && a.price === undefined) return false;
+      if (a.qty !== undefined && !(Number.isFinite(a.qty) && a.qty > 0)) return false;
+      if (a.price !== undefined && !(Number.isFinite(a.price) && a.price >= 0)) return false;
+      return a.reason.trim().length >= 3 && !pf.changeRequests?.some((r) => r.productId === a.productId && r.status === 'pending');
+    }
+    case 'decideLineChange': {
+      const pf = s.proformas.find((x) => x.id === a.id);
+      return !!pf && !isSupplier(u) && !isForwarder(u) && canEditLines(u, pf) && !!pf.changeRequests?.some((r) => r.id === a.requestId && r.status === 'pending');
+    }
     case 'signProforma':
     case 'refuseProformaVersion': {
       // JONAS signe la version déposée ; une modification est signée (ou refusée) par la Direction
@@ -1178,6 +1213,8 @@ export function isAllowed(s: State, a: Action): boolean {
       if (a.type === 'refuseProformaVersion') return !!a.reason.trim();
       // Prix du fournisseur différents de la commande : à valider ou refuser avant de signer
       if (pf.priceReview?.length) return false;
+      // Lignes différentes du fichier de la PI : pas de signature (demander une v2)
+      if (a.type === 'signProforma' && piDiffs(pf).length) return false;
       return !!a.etdWanted;
     }
     case 'askNewProforma': {
@@ -1826,7 +1863,8 @@ function materializeLines(s: State, supplierId: string, lines: ImportLine[], etd
       rayon: most('rayon', 'Divers'),
       collection: 'Nouveauté',
       gender: 'Mixte',
-      material: 'À préciser',
+      // Aucune valeur inventée : vide = « Manquant », réclamé au fournisseur
+      material: '',
       emoji: most('emoji', '📦'),
       tint: '#eef1f5',
       pa: Math.round(l.price * fx * 100) / 100,
@@ -1834,7 +1872,7 @@ function materializeLines(s: State, supplierId: string, lines: ImportLine[], etd
       ...(pfId ? { createdFrom: pfId } : {}),
       pcb: n.pcb,
       cbmCarton: n.cbmCarton,
-      weight: 0.5,
+      weight: 0,
       developed: false,
       devStage: 0,
       devDeadline: addDays(etd, -45),
@@ -2211,6 +2249,23 @@ function applySplit(s: State, pfId: string, me: string): State {
 
 /** Version de proforma déposée, en attente de signature */
 export const pendingVersion = (pf: Proforma) => pf.versions?.find((v) => v.status === 'a_signer');
+/**
+ * Écarts entre les lignes de la commande et celles lues sur le fichier de la PI à signer (quantité, prix, produit en plus ou en moins).
+ * Une PI dont les lignes diffèrent du fichier ne peut pas être signée : demander une v2 au fournisseur.
+ */
+export function piDiffs(pf: Proforma): { productId: string; fileQty?: number; filePrice?: number; qty?: number; price?: number }[] {
+  const doc = pf.versions?.find((v) => v.status === 'a_signer');
+  if (!doc?.lines?.length) return [];
+  const out: { productId: string; fileQty?: number; filePrice?: number; qty?: number; price?: number }[] = [];
+  const file = new Map(doc.lines.map((l) => [l.productId, l]));
+  const app = new Map(pf.lines.map((l) => [l.productId, l]));
+  for (const id of new Set([...file.keys(), ...app.keys()])) {
+    const f = file.get(id);
+    const a = app.get(id);
+    if (!f || !a || f.qty !== a.qty || Math.abs(f.price - a.price) > 0.00001) out.push({ productId: id, fileQty: f?.qty, filePrice: f?.price, qty: a?.qty, price: a?.price });
+  }
+  return out;
+}
 /** Version signée en vigueur */
 export const signedVersion = (pf: Proforma) => pf.versions?.find((v) => v.status === 'signee');
 /** Demande de modification en attente (nouvelle version d'une proforma déjà signée) */
@@ -2306,6 +2361,13 @@ function applyAction(s: State, a: Action): State {
     case 'answerLoadingDate':
       return mapC(s, a.containerId, (c) => {
         const changed = a.date !== c.loading!.date;
+        // Date changée par le fournisseur, à moins de 21 jours : JONAS doit la valider avant toute demande de booking
+        if (changed && a.date < addDays(TODAY, 21))
+          return {
+            ...c,
+            loading: { ...c.loading!, date: a.date, status: 'supplier', initialDate: c.loading!.date },
+            dateHistory: [...c.dateHistory, hist(me, `Date de chargement proposée par le fournisseur à moins de 21 jours : ${c.loading!.date} → ${a.date} (à valider par JONAS)`)],
+          };
         return departAfterLoading(
           {
             ...c,
@@ -2840,6 +2902,64 @@ function applyAction(s: State, a: Action): State {
           ],
         };
       });
+    }
+    case 'requestPaymentProof':
+      return mapPF(s, a.id, (pf) => ({
+        ...pf,
+        proofRequests: [...(pf.proofRequests ?? []), { kind: a.kind, at: nowStamp(), by: me }],
+        history: [...pf.history, hist(me, `Copie du virement ${a.kind === 'deposit' ? 'd’acompte' : 'du solde'} demandée par le fournisseur`)],
+      }));
+    case 'supplierReschedule': {
+      const pf0 = s.proformas.find((x) => x.id === a.id)!;
+      const delta = diffDays(a.etd, pf0.etd);
+      const next = mapPF(s, a.id, (pf) => ({
+        ...pf,
+        etd: a.etd,
+        eta: addDays(pf.eta, delta),
+        balanceDue: pf.balancePaid || realDeparture(s, pf) ? pf.balanceDue : addDays(a.etd, balanceDaysOf(s, pf)),
+        reschedules: [...(pf.reschedules ?? []), { at: nowStamp(), by: me, from: pf.etd, to: a.etd, reason: a.reason.trim() }],
+        history: [...pf.history, hist(me, `Nouvelle date de départ donnée par le fournisseur : ${pf.etd} → ${a.etd} · motif : ${a.reason.trim()}`)],
+      }));
+      // Conteneurs pas encore partis, chargés uniquement pour cette commande : même décalage
+      return {
+        ...next,
+        containers: next.containers.map((c) =>
+          c.allocations.length && c.allocations.every((x) => x.proformaId === pf0.id) && !c.etdReal && ['a_booker', 'booking_demande', 'booke'].includes(c.status)
+            ? { ...c, etdPlanned: a.etd, etaPlanned: addDays(c.etaPlanned, delta), dateHistory: [...c.dateHistory, hist(me, `Départ décalé par le fournisseur au ${a.etd} (${a.reason.trim()})`)] }
+            : c,
+        ),
+      };
+    }
+    case 'requestLineChange':
+      return mapPF(s, a.id, (pf) => {
+        const l = pf.lines.find((x) => x.productId === a.productId)!;
+        const req: LineChangeRequest = {
+          id: `CR-${Date.now().toString(36)}`,
+          productId: a.productId,
+          ...(a.qty !== undefined ? { qty: a.qty } : {}),
+          ...(a.price !== undefined ? { price: a.price } : {}),
+          qtyBefore: l.qty,
+          priceBefore: l.price,
+          reason: a.reason.trim(),
+          at: nowStamp(),
+          by: me,
+          status: 'pending',
+        };
+        return { ...pf, changeRequests: [...(pf.changeRequests ?? []), req], history: [...pf.history, hist(me, `Demande de modification du fournisseur sur ${a.productId} : ${a.reason.trim()}`)] };
+      });
+    case 'decideLineChange': {
+      const r = s.proformas.find((x) => x.id === a.id)!.changeRequests!.find((x) => x.id === a.requestId)!;
+      const next = mapPF(s, a.id, (pf) => ({
+        ...pf,
+        changeRequests: pf.changeRequests!.map((x) =>
+          x.id === a.requestId ? { ...x, status: a.accept ? ('accepted' as const) : ('refused' as const), decidedAt: nowStamp(), decidedBy: me, answer: a.answer?.trim() || undefined } : x,
+        ),
+        history: [...pf.history, hist(me, `Demande de modification ${a.accept ? 'acceptée' : 'refusée'} (${r.productId})${a.answer?.trim() ? ` : ${a.answer.trim()}` : ''}`)],
+      }));
+      // Acceptée : appliquée comme une modification JONAS de la ligne
+      return a.accept
+        ? applyAction(next, { type: 'setProformaLine', id: a.id, productId: r.productId, ...(r.qty !== undefined ? { qty: r.qty } : {}), ...(r.price !== undefined ? { price: r.price } : {}) })
+        : next;
     }
     case 'refuseProformaVersion':
       return mapPF(s, a.id, (pf) => {
@@ -4153,6 +4273,17 @@ function describe(s: State, a: Action): { target?: string; text: string } | null
       return { target: a.id, text: `Nouvelle proforma demandée au fournisseur : ${a.reason.trim()}` };
     case 'uploadProforma':
       return { target: a.id, text: a.reason ? `Demande de modification déposée : ${a.reason}` : `Proforma déposée (${a.name})` };
+    case 'requestPaymentProof':
+      return { target: a.id, text: `Copie du virement ${a.kind === 'deposit' ? 'd’acompte' : 'du solde'} demandée par le fournisseur` };
+    case 'supplierReschedule':
+      return { target: a.id, text: `Commande en retard : nouvelle date de départ ${a.etd} · motif : ${a.reason.trim()}` };
+    case 'requestLineChange':
+      return {
+        target: a.id,
+        text: `Demande de modification : ${ref(a.productId)}${a.qty !== undefined ? ` · qté → ${a.qty}` : ''}${a.price !== undefined ? ` · prix → ${a.price}` : ''} · ${a.reason.trim()}`,
+      };
+    case 'decideLineChange':
+      return { target: a.id, text: `Demande de modification ${a.accept ? 'acceptée' : 'refusée'}` };
     case 'refuseProformaVersion':
       return { target: a.id, text: `Version de proforma refusée : ${a.reason}` };
     case 'setProformaStatus':
@@ -4908,6 +5039,16 @@ export function productPatchErrors(s: State, items: { productId: string; patch: 
     if (patch.ean !== undefined && patch.ean !== '' && !(/^\d{13}$/.test(patch.ean) && eanCheck(patch.ean.slice(0, 12)) === patch.ean[12]))
       errs.push(`${tag} : EAN ${patch.ean} invalide (13 chiffres, clé de contrôle)`);
     if (patch.supplierId !== undefined && !s.suppliers.some((x) => x.id === patch.supplierId)) errs.push(`${tag} : fournisseur inconnu`);
+    // Cohérence : pas de valeur négative ; colisage, dimensions et poids carton > 0 ; poids net du carton ≤ poids brut
+    const pp = patch as Partial<Product>;
+    for (const k of ['pcb', 'cartonL', 'cartonW', 'cartonH', 'cartonKg', 'cbmCarton'] as const)
+      if (pp[k] !== undefined && pp[k] !== null && !((pp[k] as number) > 0)) errs.push(`${tag} : ${k} doit être supérieur à 0`);
+    for (const k of ['weight', 'targetQty', 'pa'] as const) if (pp[k] !== undefined && pp[k] !== null && (pp[k] as number) < 0) errs.push(`${tag} : ${k} négatif`);
+    const w = pp.weight ?? p.weight;
+    const pcb = pp.pcb ?? p.pcb;
+    const kg = pp.cartonKg ?? p.cartonKg;
+    if ((pp.weight !== undefined || pp.pcb !== undefined || pp.cartonKg !== undefined) && w > 0 && pcb > 0 && kg && w * pcb > kg + 1e-6)
+      errs.push(`${tag} : poids net du carton (${Math.round(w * pcb * 100) / 100} kg) supérieur au poids brut (${kg} kg)`);
     if (patch.reappro && !REAPPRO_TYPES.some((x) => x.code === patch.reappro!.trim().toUpperCase()))
       errs.push(`${tag} : codification ${patch.reappro} inconnue (${REAPPRO_TYPES.map((x) => x.code).join(', ')})`);
     if (patch.brandId !== undefined && !brands.has(patch.brandId)) errs.push(`${tag} : marque inconnue`);
@@ -5053,6 +5194,52 @@ export const capacityOf = (s: State, designer: string) => s.settings?.capacity?.
 
 /** Cours de la devise de la proforma (1 unité = x €) */
 export const fxOf = (s: State, pf: Proforma) => s.settings?.fx?.[pf.currency ?? 'EUR'] ?? 1;
+
+/** Une échéance de solde : une par conteneur parti (date réelle du BL + délai du fournisseur), plus le reste pas encore chargé */
+export interface BalanceDue {
+  proformaId: string;
+  containerId?: string;
+  number?: string;
+  /** Montant dans la devise de la proforma */
+  amountCur: number;
+  currency: string;
+  /** Date de départ retenue : BL (embarquement), sinon départ réel, sinon départ prévu */
+  from: ISODate;
+  /** La date vient du BL ou du départ réel (sinon : prévue) */
+  real: boolean;
+  due: ISODate;
+  paid: boolean;
+  overdue: boolean;
+}
+
+/** Échéances du solde, conteneur par conteneur ; un solde échu et non payé est « en retard » (overdue) */
+export function balanceSchedule(s: State, pf: Proforma, today: ISODate = TODAY): BalanceDue[] {
+  const t = proformaTotals(s, pf);
+  const days = balanceDaysOf(s, pf);
+  const total = t.amountCur || 1;
+  const share = t.balanceCur / total; // part du montant qui reste à payer au solde (après acompte)
+  const price = new Map(pf.lines.map((l) => [l.productId, l.price]));
+  const rows: Omit<BalanceDue, 'paid' | 'overdue'>[] = [];
+  let loaded = 0;
+  for (const c of s.containers.filter((x) => x.allocations.some((a) => a.proformaId === pf.id))) {
+    const v = c.allocations.filter((a) => a.proformaId === pf.id).reduce((n, a) => n + a.qty * (price.get(a.productId) ?? 0), 0);
+    if (!v) continue;
+    loaded += v;
+    const bl = c.bl?.shippedOnBoard ?? c.etdReal;
+    const from = bl ?? c.etdPlanned;
+    rows.push({ proformaId: pf.id, containerId: c.id, number: c.number, amountCur: v * share, currency: t.currency, from, real: !!bl, due: addDays(from, days) });
+  }
+  const rest = t.amountCur - loaded;
+  if (rest > 0.01) rows.push({ proformaId: pf.id, amountCur: rest * share, currency: t.currency, from: pf.etd, real: false, due: addDays(pf.etd, days) });
+  rows.sort((a, b) => a.due.localeCompare(b.due));
+  // Règlements partiels du solde : imputés aux échéances les plus anciennes
+  let paidLeft = pf.balancePaid ? Infinity : paymentPaid(pf, 'balance');
+  return rows.map((r) => {
+    const paid = paidLeft >= r.amountCur - 0.01;
+    paidLeft = Math.max(0, paidLeft - r.amountCur);
+    return { ...r, paid, overdue: !paid && r.due < today };
+  });
+}
 
 export function proformaTotals(s: State, pf: Proforma) {
   const fx = fxOf(s, pf);

@@ -1,6 +1,7 @@
 import type { PackTarget, Product } from '../data/types';
 import { bookingStage, currentUser, dieCutRequested, pendingVersion, signedVersion, trackDone, trackOf, useStore } from '../data/store';
 import { complianceTodo } from '../lib/compliance';
+import { supplierActions } from './supplierActions';
 
 /** Le pack (ou le display) attend la validation de ce fournisseur */
 export const awaitsSupplier = (p: Product, t: PackTarget = 'pack') => {
@@ -39,7 +40,9 @@ export function usePortal() {
   const REQUIRED_DOCS = ['BL.pdf', 'Invoice.pdf', 'Packing List.xlsx'];
   /** Demandes de conformité (PPWR, DUE-C, FDS, RDUE) avec des éléments encore à fournir */
   const complianceToDo = products.filter((p) => complianceTodo(p).length > 0);
-  const docsMissing = containers.filter((c) => ['booke', 'en_transit'].includes(c.status) && REQUIRED_DOCS.some((d) => !c.documents.includes(d)));
+  // Une seule source pour tout ce que JONAS attend du fournisseur (accueil, badges, commandes, produits)
+  const actions = sid ? supplierActions(state, sid) : [];
+  const docsMissing = containers.filter((c) => actions.some((a) => a.kind === 'docs' && a.containerId === c.id));
 
   return {
     state,
@@ -61,5 +64,6 @@ export function usePortal() {
     docsMissing,
     complianceToDo,
     REQUIRED_DOCS,
+    actions,
   };
 }

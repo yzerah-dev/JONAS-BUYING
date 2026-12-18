@@ -429,6 +429,12 @@ export interface Proforma {
   balanceProof?: StoredFile;
   /** Prix de la proforma du fournisseur différents de ceux de la commande JONAS : à valider (ou refuser) par JONAS */
   priceReview?: { productId: string; ordered: number; proposed: number; version: number }[];
+  /** Copie du virement demandée par le fournisseur (paiement marqué payé sans copie) */
+  proofRequests?: { kind: 'deposit' | 'balance'; at: string; by: string }[];
+  /** Nouvelles dates de départ données par le fournisseur (commande en retard), avec le motif */
+  reschedules?: { at: string; by: string; from: ISODate; to: ISODate; reason: string }[];
+  /** Commande signée : demandes de modification de prix / quantité du fournisseur, validées ou refusées par JONAS */
+  changeRequests?: LineChangeRequest[];
   /** Règlements enregistrés (plusieurs virements possibles pour l'acompte comme pour le solde), dans la devise de la proforma */
   payments?: ProformaPayment[];
   /** Proforma annulée : gardée (onglet « Annulées »), sortie de toutes les listes, rétablissable */
@@ -490,6 +496,23 @@ export interface ImportTag {
  * 3. le transitaire fait sa proposition (compagnie, n°, navire, dates). S'il ne passe pas par l'appli, le fournisseur la saisit pour lui ;
  * 4. le fournisseur et JONAS acceptent : booké. Un refus renvoie la demande au transitaire.
  */
+export interface LineChangeRequest {
+  id: string;
+  productId: string;
+  qty?: number;
+  price?: number;
+  /** Valeurs au moment de la demande */
+  qtyBefore: number;
+  priceBefore: number;
+  reason: string;
+  at: string;
+  by: string;
+  status: 'pending' | 'accepted' | 'refused';
+  decidedAt?: string;
+  decidedBy?: string;
+  answer?: string;
+}
+
 export interface BookingRequest {
   requestedAt: string;
   requestedBy: string;
@@ -1010,7 +1033,8 @@ export interface JournalEntry {
 /** Date de chargement d'un conteneur : la demande de container à la compagnie ne part qu'une fois validée par le fournisseur */
 export interface LoadingDate {
   date: ISODate;
-  status: 'proposed' | 'validated';
+  /** proposed : par JONAS, au fournisseur ; supplier : date du fournisseur à moins de 21 jours, à valider par JONAS ; validated */
+  status: 'proposed' | 'supplier' | 'validated';
   proposedAt?: string;
   proposedBy?: string;
   /** Date initialement proposée par JONAS, si le fournisseur en a donné une autre */
