@@ -4,6 +4,7 @@ import { currentUser, useAuth, useStore } from '../data/store';
 import { isForwarder, isSupplier } from '../data/permissions';
 import ContainerDocSearch from './ContainerDocSearch';
 import PackingListSync from './PackingListSync';
+import BlSync from './BlSync';
 import type { Container } from '../data/types';
 import { forwarderScope, newFileId, putBlob, supplierScope } from '../lib/files';
 import { containerDocBlob, downloadContainerDoc } from '../lib/containerDocs';
@@ -113,6 +114,8 @@ export function ContainerPapers({ c }: { c: Container }) {
   const [viewed, setViewed] = useState<{ blob: Blob; name: string; title: string } | null>(null);
   // Packing list qui vient d'être déposée par JONAS : lue et comparée aussitôt
   const [plFile, setPlFile] = useState<File | null>(null);
+  // BL qui vient d'être déposé : lu et comparé à la fiche
+  const [blFile, setBlFile] = useState<File | null>(null);
   const changed = clean !== (c.number ?? '') || seal.trim().toUpperCase() !== (c.seal ?? '');
   return (
     <div className="ctp">
@@ -191,7 +194,7 @@ export function ContainerPapers({ c }: { c: Container }) {
                   className="ctp-ring"
                   title={`${f ? t('cl.replace') : t('cl.upload')} : ${t(r.label)}`}
                   done={t('cl.uploaded', { doc: t(r.label) })}
-                  onUploaded={r.doc === 'Packing List.xlsx' && canSearch ? setPlFile : undefined}
+                  onUploaded={r.doc === 'Packing List.xlsx' && canSearch ? setPlFile : r.doc === 'BL.pdf' ? setBlFile : undefined}
                 >
                   {f ? <Check size={30} strokeWidth={3} /> : <Upload size={26} />}
                 </ContainerDocUpload>
@@ -223,6 +226,7 @@ export function ContainerPapers({ c }: { c: Container }) {
           );
         })}
       </div>
+      <BlSync c={c} file={blFile} onDone={() => setBlFile(null)} />
       {canSearch && <PackingListSync c={c} file={plFile} onDone={() => setPlFile(null)} />}
       {canSearch && <ContainerDocSearch c={c} />}
       {viewed && <PdfViewer {...viewed} pdfAsImages onClose={() => setViewed(null)} />}

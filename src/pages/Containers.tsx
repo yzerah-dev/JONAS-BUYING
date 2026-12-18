@@ -454,6 +454,16 @@ function ContainerDetail({ c, onClose }: { c: Container; onClose: () => void }) 
               </dd>
               <dt>Scellé</dt>
               <dd>{c.seal ?? '—'}</dd>
+              {c.bl && (
+                <>
+                  <dt>N° de BL</dt>
+                  <dd>{c.bl.number ?? '—'}</dd>
+                  <dt>Navire · voyage</dt>
+                  <dd>{[c.bl.vessel, c.bl.voyage].filter(Boolean).join(' · ') || '—'}</dd>
+                  <dt>BL : colis · poids · volume</dt>
+                  <dd>{[c.bl.packages && `${c.bl.packages} colis`, c.bl.grossKg && `${c.bl.grossKg} kg`, c.bl.cbm && `${c.bl.cbm} m³`].filter(Boolean).join(' · ') || '—'}</dd>
+                </>
+              )}
               <dt>Réf. fournisseur</dt>
               <dd>{c.supplierRef ?? '—'}</dd>
               <dt>Réf. JONAS / client</dt>

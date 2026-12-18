@@ -314,6 +314,8 @@ export type Action =
   | { type: 'applyPackingList'; containerId: string; items: PackingItem[] }
   /** Deux fiches pour le même conteneur physique (même n°) : on n'en garde qu'une, avec tout le contenu des deux */
   | { type: 'mergeContainers'; keepId: string; dropId: string }
+  /** Infos lues sur le BL, appliquées à la fiche du conteneur (après vérification) */
+  | { type: 'applyBl'; containerId: string; patch: BlPatch }
   /** Case « CTN contrôlé » : le contenu du conteneur a été vérifié */
   | { type: 'setContainerChecked'; containerId: string; on: boolean }
   /** Rattrapage : marquer le conteneur arrivé, toutes les étapes d'avant validées d'office */
@@ -1290,6 +1292,13 @@ export function isAllowed(s: State, a: Action): boolean {
       if (isForwarder(u)) return forwarderOwns(u, c) && (a.type === 'fwdConfirm' || !!c.fwdConfirmedAt);
       return can(u, 'logistics.booking');
     }
+    case 'applyBl': {
+      const c = s.containers.find((x) => x.id === a.containerId);
+      if (!c || isSupplier(u)) return false;
+      if (a.patch.number && !/^[A-Z]{4}\d{7}$/.test(a.patch.number)) return false;
+      if (isForwarder(u)) return forwarderOwns(u, c);
+      return u.role === 'pilote' || can(u, 'logistics.booking') || can(u, 'logistics.plan') || can(u, 'logistics.correct');
+    }
     case 'mergeContainers': {
       const k = s.containers.find((x) => x.id === a.keepId);
       const d = s.containers.find((x) => x.id === a.dropId);
@@ -1557,6 +1566,106 @@ export function roundLinesToCarton(s: State, lines: ImportLine[]): ImportLine[] 
     const pcb = l.productId ? s.products.find((p) => p.id === l.productId)?.pcb : l.newProduct?.pcb;
     return { ...l, qty: roundToCarton(l.qty, pcb) };
   });
+}
+
+/** Ce que le BL change sur la fiche du conteneur */
+export type BlPatch = Partial<Pick<Container, 'number' | 'seal' | 'bookingNo' | 'carrier' | 'forwarder' | 'portFrom' | 'portTo' | 'etdReal' | 'type'>> & {
+  bl?: Omit<NonNullable<Container['bl']>, 'at' | 'by'>;
+};
+
+const PORT_FR: Record<string, string> = {
+  DUNKIRK: 'Dunkerque',
+  'LE HAVRE': 'Le Havre',
+  LEHAVRE: 'Le Havre',
+  FOS: 'Fos-sur-Mer',
+  'FOS SUR MER': 'Fos-sur-Mer',
+  ANTWERP: 'Anvers',
+  ROTTERDAM: 'Rotterdam',
+  HAMBURG: 'Hambourg',
+  MARSEILLE: 'Marseille',
+  GENOA: 'Gênes',
+  VALENCIA: 'Valence',
+  BARCELONA: 'Barcelone',
+};
+const portName = (p: string) => {
+  const k = p
+    .toUpperCase()
+    .replace(/,.*$/, '')
+    .replace(/\s+(PORT|CHINA|FRANCE)$/, '')
+    .trim();
+  return PORT_FR[k] ?? k.toLowerCase().replace(/(^|[\s-])\p{L}/gu, (m) => m.toUpperCase());
+};
+
+/**
+ * Infos d'un BL lu pour ce conteneur : ce qui manque ou diffère sur la fiche (n°, plomb, compagnie, transitaire, ports, date d'embarquement,
+ * colis / poids / volume). `rows` : « avant → après » à montrer avant d'appliquer.
+ */
+export function blChanges(
+  c: Container,
+  info: {
+    blNumber: string;
+    bookingNumber: string;
+    containers: { number: string; seal: string; type: string; packages: number; grossKg: number; cbm: number }[];
+    vessel: string;
+    voyage: string;
+    carrier: string;
+    portLoading: string;
+    portDischarge: string;
+    deliveryAgent: string;
+    shippedOnBoard: string;
+    freight: string;
+  },
+): { patch: BlPatch; rows: { label: string; from: string; to: string }[] } {
+  const ct = info.containers.find((x) => x.number === c.number) ?? (info.containers.length === 1 ? info.containers[0] : undefined);
+  const patch: BlPatch = {};
+  const rows: { label: string; from: string; to: string }[] = [];
+  const put = <K extends keyof BlPatch>(k: K, label: string, v: BlPatch[K] | undefined, cur: string | undefined) => {
+    if (!v || String(v) === (cur ?? '')) return;
+    patch[k] = v;
+    rows.push({ label, from: cur || '—', to: String(v) });
+  };
+  if (ct) {
+    put('number', 'N° de conteneur', ct.number, c.number);
+    put('seal', 'Plomb', ct.seal, c.seal);
+    if (ct.type === '40HC' || ct.type === '40' || ct.type === '20') put('type', 'Type', ct.type, c.type);
+  }
+  if (info.bookingNumber) put('bookingNo', 'N° de booking', info.bookingNumber, c.bookingNo);
+  put('carrier', 'Compagnie maritime', info.carrier ? info.carrier.toUpperCase() : undefined, c.carrier?.toUpperCase());
+  const fwd = /KUEHNE/i.test(info.deliveryAgent) ? 'Kuehne + Nagel' : /LOGFRET/i.test(info.deliveryAgent) ? 'Logfret' : undefined;
+  put('forwarder', 'Transitaire', fwd as Container['forwarder'], c.forwarder);
+  put('portFrom', 'Port de chargement', info.portLoading ? portName(info.portLoading) : undefined, c.portFrom);
+  put('portTo', 'Port de destination', info.portDischarge ? portName(info.portDischarge) : undefined, c.portTo);
+  if (info.shippedOnBoard && info.shippedOnBoard <= TODAY) put('etdReal', 'Départ réel (embarquement)', info.shippedOnBoard, c.etdReal);
+  const bl = {
+    number: info.blNumber || undefined,
+    vessel: info.vessel || undefined,
+    voyage: info.voyage || undefined,
+    packages: ct?.packages || undefined,
+    grossKg: ct?.grossKg || undefined,
+    cbm: ct?.cbm || undefined,
+    shippedOnBoard: info.shippedOnBoard || undefined,
+    deliveryAgent: info.deliveryAgent || undefined,
+    freight: info.freight || undefined,
+  };
+  const old = c.bl ?? {};
+  const shown: [keyof typeof bl, string][] = [
+    ['number', 'N° de BL'],
+    ['vessel', 'Navire'],
+    ['voyage', 'Voyage'],
+    ['packages', 'Colis'],
+    ['grossKg', 'Poids brut (kg)'],
+    ['cbm', 'Volume (m³)'],
+    ['freight', 'Fret'],
+  ];
+  let blChanged = false;
+  for (const [k, l] of shown) {
+    const v = bl[k];
+    if (v === undefined || String(v) === String((old as Record<string, unknown>)[k] ?? '')) continue;
+    blChanged = true;
+    rows.push({ label: l, from: String((old as Record<string, unknown>)[k] ?? '—'), to: String(v) });
+  }
+  if (blChanged) patch.bl = Object.fromEntries(Object.entries(bl).filter(([, v]) => v !== undefined)) as BlPatch['bl'];
+  return { patch, rows };
 }
 
 /** Conteneurs en double : même n° de conteneur (4 lettres + 7 chiffres) sur deux fiches du même fournisseur */
@@ -3242,6 +3351,18 @@ function applyAction(s: State, a: Action): State {
       }
       return syncProformaStatuses(next);
     }
+    case 'applyBl':
+      return mapC(s, a.containerId, (c) => {
+        const { bl, ...rest } = a.patch;
+        const lines = Object.entries(rest).map(([k, v]) => `${k} ${v}`);
+        return {
+          ...c,
+          ...rest,
+          ...(bl ? { bl: { ...(c.bl ?? {}), ...bl, at: nowStamp(), by: me } } : {}),
+          ...(bl?.vessel ? { booking: { reminders: [], ...(c.booking ?? {}), vessel: bl.vessel } } : {}),
+          dateHistory: [...c.dateHistory, hist(me, `Infos du BL appliquées${bl?.number ? ` (BL ${bl.number})` : ''}${lines.length ? ` · ${lines.join(' · ')}` : ''}`)],
+        };
+      });
     case 'mergeContainers': {
       const k = s.containers.find((x) => x.id === a.keepId)!;
       const d = s.containers.find((x) => x.id === a.dropId)!;
@@ -4176,6 +4297,8 @@ function describe(s: State, a: Action): { target?: string; text: string } | null
       return { target: ctn(a.containerId), text: 'Booking confirmé' };
     case 'ship':
       return { target: ctn(a.containerId), text: 'Départ (en transit)' };
+    case 'applyBl':
+      return { target: ctn(a.containerId), text: `Infos du BL appliquées${a.patch.bl?.number ? ` (BL ${a.patch.bl.number})` : ''}` };
     case 'mergeContainers':
       return { target: ctn(a.keepId), text: `Conteneurs fusionnés : ${a.dropId} → ${a.keepId}` };
     case 'setContainerChecked':
