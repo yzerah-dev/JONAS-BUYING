@@ -292,6 +292,7 @@ export type Action =
   | { type: 'remindPfBooking'; proformaId: string }
   | { type: 'cancelPfBooking'; proformaId: string }
   | { type: 'ackPfBooking'; proformaId: string; readyDate: ISODate; note?: string }
+  | { type: 'approveShortBooking'; proformaId: string }
   | { type: 'acceptPfBooking'; proformaId: string }
   | { type: 'rejectPfBooking'; proformaId: string; reason: string }
   | {
@@ -1235,10 +1236,16 @@ export function isAllowed(s: State, a: Action): boolean {
       if (u.role === 'pilote' && a.type === 'acceptPfBooking') return !p.jonasOk || !p.supplierOk;
       return canAskBooking(u) && (a.type === 'rejectPfBooking' || !p.jonasOk);
     }
+    case 'approveShortBooking': {
+      const pf = s.proformas.find((x) => x.id === a.proformaId);
+      return !!pf?.booking?.shortNotice && !pf.booking.shortNotice.approvedAt && canAskBooking(u);
+    }
     case 'proposePfBooking': {
       // Le transitaire fait sa proposition ; s'il ne passe pas par l'appli, le fournisseur la saisit pour lui
       const pf = s.proformas.find((x) => x.id === a.proformaId);
       if (!pf || bookingStage(pf) !== 'transitaire') return false;
+      // Marchandise prête à moins de 21 jours : pas de proposition avant la validation de JONAS
+      if (shortNoticePending(pf)) return false;
       if (isForwarder(u)) {
         if (u.forwarder !== pf.booking!.forwarder) return false;
       } else if (isSupplier(u)) {
@@ -2278,6 +2285,10 @@ export const bookingOpen = (pf: Proforma) => !!pf.booking && !pf.booking.answere
  * en validation (proposition à accepter par le fournisseur et JONAS), ou booké */
 export const bookingStage = (pf: Proforma): 'fournisseur' | 'transitaire' | 'validation' | 'booke' | undefined =>
   !pf.booking ? undefined : pf.booking.answeredAt ? 'booke' : pf.booking.proposal ? 'validation' : pf.booking.ackAt ? 'transitaire' : 'fournisseur';
+/** Délai demandé par le transitaire entre la marchandise prête et le chargement */
+export const SHORT_NOTICE_DAYS = 21;
+/** Marchandise prête à moins de 21 jours, pas encore validée par JONAS */
+export const shortNoticePending = (pf: Proforma) => !!pf.booking?.shortNotice && !pf.booking.shortNotice.approvedAt;
 /** Côté JONAS : qui peut demander, accepter ou refuser un booking (logistique, acheteurs, pilote) */
 export const canAskBooking = (u: User) => can(u, 'logistics.booking') || can(u, 'logistics.plan');
 /** Transitaire habituel du fournisseur (celui de ses derniers conteneurs) */
@@ -3216,7 +3227,15 @@ function applyAction(s: State, a: Action): State {
     case 'ackPfBooking': {
       const next = mapPF(s, a.proformaId, (pf) => ({
         ...pf,
-        booking: { ...pf.booking!, ackAt: nowStamp(), ackBy: me, readyDate: a.readyDate, ackNote: a.note, reminders: [] },
+        booking: {
+          ...pf.booking!,
+          ackAt: nowStamp(),
+          ackBy: me,
+          readyDate: a.readyDate,
+          ackNote: a.note,
+          reminders: [],
+          shortNotice: a.readyDate < addDays(TODAY, SHORT_NOTICE_DAYS) ? { date: a.readyDate } : undefined,
+        },
         history: [...pf.history, hist(me, `Booking pris en compte : marchandise prête le ${a.readyDate}, demande transmise à ${pf.booking!.forwarder}`)],
       }));
       const fwdAck = s.proformas.find((x) => x.id === a.proformaId)!.booking!.forwarder;
@@ -3246,6 +3265,12 @@ function applyAction(s: State, a: Action): State {
         containers: next.containers.map((c) => (c.status === 'booking_demande' && c.allocations.some((x) => x.proformaId === a.proformaId) ? { ...c, status: 'a_booker' } : c)),
       };
     }
+    case 'approveShortBooking':
+      return mapPF(s, a.proformaId, (pf) => ({
+        ...pf,
+        booking: { ...pf.booking!, shortNotice: { ...pf.booking!.shortNotice!, approvedAt: nowStamp(), approvedBy: me } },
+        history: [...pf.history, hist(me, `Date de marchandise prête à moins de 21 jours validée (${pf.booking!.shortNotice!.date})`)],
+      }));
     case 'proposePfBooking': {
       const u = currentUser(s);
       const enteredBy = isForwarder(u) ? 'transitaire' : isSupplier(u) ? 'fournisseur' : 'jonas';
@@ -4356,6 +4381,8 @@ function describe(s: State, a: Action): { target?: string; text: string } | null
       return { text: `${a.proformaId} : demande de booking annulée` };
     case 'ackPfBooking':
       return { text: `${a.proformaId} : booking pris en compte par le fournisseur (marchandise prête le ${a.readyDate})` };
+    case 'approveShortBooking':
+      return { text: `${a.proformaId} : date de marchandise prête à moins de 21 jours validée par JONAS` };
     case 'proposePfBooking':
       return { text: `${a.proformaId} : proposition de booking ${a.carrier} ${a.bookingNo} (départ ${a.etd})` };
     case 'acceptPfBooking':

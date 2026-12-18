@@ -91,10 +91,11 @@ function PortalShell() {
         <div className="grow" />
         <div className="top-actions">
           <LangToggle />
-          <span className="icon-btn" title={t('layout.pending', { n: todo })}>
+          {/* Cloche : ouvre la liste « À faire » (les tâches en attente) */}
+          <NavLink to="/portail" className="icon-btn" title={t('layout.pending', { n: todo })} aria-label={t('bell.title')}>
             <Bell size={22} />
             {todo > 0 && <span className="dot" />}
-          </span>
+          </NavLink>
           <UserSwitcher />
         </div>
       </header>

@@ -117,6 +117,7 @@ test.describe('Proforma déposée : lignes lues, produits reconnus ou créés', 
     ]);
     if (ordered && ordered !== 3.5) expect(pf1.priceReview).toEqual([{ productId: ref.id, ordered, proposed: 3.5, version: 1 }]);
     // Une nouvelle proforma avec la même référence fournisseur reconnaît le produit
+    await go(page, 'portail/commandes');
     await page.getByRole('button', { name: 'Nouvelle proforma' }).click();
     const dlg2 = page.getByRole('dialog');
     await dlg2

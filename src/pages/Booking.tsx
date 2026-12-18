@@ -2,7 +2,7 @@ import { useMemo, useState, type ReactNode } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import Reliquats from './Reliquats';
 import { Anchor, Ban, BadgeCheck, BellRing, Boxes, CalendarCheck, CalendarClock, CalendarPlus, ChevronDown, ChevronUp, Search, Send, Ship, Split } from 'lucide-react';
-import { bookingStage, byId, openReliquats, shipmentLabel, canRequestBooking, pfContainers, proformaTotals, useAuth, useStore, type State } from '../data/store';
+import { bookingStage, byId, shortNoticePending, openReliquats, shipmentLabel, canRequestBooking, pfContainers, proformaTotals, useAuth, useStore, type State } from '../data/store';
 import type { Proforma } from '../data/types';
 import { ProductThumb, ProformaStatusPill, Seg, SupplierLogo } from '../components/ui';
 import { estimateContainers, toast } from '../components/ui-shared';
@@ -216,7 +216,22 @@ function BookingStages() {
                 </span>
                 <LastRejection pf={pf} />
               </div>
-              <div className="bk-actions">{remindRemove(pf, w)}</div>
+              <div className="bk-actions">
+                {shortNoticePending(pf) && (canBook || auth.can('logistics.plan')) && (
+                  <button
+                    type="button"
+                    className="btn sm primary"
+                    title="Marchandise prête à moins de 21 jours : le transitaire ne peut pas proposer avant votre accord"
+                    onClick={() => {
+                      dispatch({ type: 'approveShortBooking', proformaId: pf.id });
+                      toast(`${pf.id} : date validée, le transitaire peut proposer`);
+                    }}
+                  >
+                    Valider la date (moins de 21 j)
+                  </button>
+                )}
+                {remindRemove(pf, w)}
+              </div>
             </Row>
           );
         })}

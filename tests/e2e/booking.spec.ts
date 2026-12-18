@@ -36,6 +36,15 @@ test.describe('Booking', () => {
     await form.getByRole('button', { name: 'Transmettre au transitaire' }).click();
     await expect(toast(page)).toContainText('Demande transmise à Logfret');
     await expect(page.locator('.pb-fwd', { hasText: 'PF-2026-0148' })).toContainText('en attente de la proposition de Logfret');
+    // Marchandise prête à moins de 21 jours : le transitaire attend la validation de JONAS
+    await expect(page.locator('.pb-fwd', { hasText: 'PF-2026-0148' })).toContainText('en attente de la validation de JONAS');
+    await loginAs(page, 'Julien Morel');
+    await expect(page.locator('.bk-row', { hasText: 'PF-2026-0148' })).toContainText('en attente de la validation de JONAS');
+    await expect(page.locator('.bk-row', { hasText: 'PF-2026-0148' }).getByRole('button', { name: 'Faire la proposition' })).toHaveCount(0);
+    await loginAs(page, 'Logistique');
+    await go(page, 'booking');
+    await page.locator('.bk-row', { hasText: 'PF-2026-0148' }).getByRole('button', { name: 'Valider la date (moins de 21 j)' }).click();
+    await expect(toast(page)).toContainText('date validée');
 
     // 3. Le transitaire fait sa proposition
     await loginAs(page, 'Julien Morel');

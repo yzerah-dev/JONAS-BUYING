@@ -1,7 +1,7 @@
 import { useState, type ReactNode } from 'react';
 import { Navigate, useParams } from 'react-router-dom';
 import { Anchor, CalendarCheck, Check, ClipboardCheck, FileUp, Search, Ship, Truck, Warehouse, X } from 'lucide-react';
-import { byId, containerCbm, containerEta, containerEtd, containerProformas, containerQty, currentUser, pfContainers, useStore, type State } from '../data/store';
+import { byId, containerCbm, containerEta, containerEtd, containerProformas, containerQty, currentUser, pfContainers, shortNoticePending, useStore, type State } from '../data/store';
 import type { Container, Proforma } from '../data/types';
 import BookingEntry from '../components/BookingEntry';
 import BookingReview, { LastRejection } from '../components/BookingReview';
@@ -238,9 +238,13 @@ function BookingRow({ s, pf, onBook }: { s: State; pf: Proforma; onBook: () => v
         </div>
       ) : (
         <div className="bk-actions">
-          <button className="btn sm primary" onClick={onBook}>
-            <Check size={14} /> {t('fw.makeProposal')}
-          </button>
+          {shortNoticePending(pf) ? (
+            <span className="pill orange">{t('fw.shortWait')}</span>
+          ) : (
+            <button className="btn sm primary" onClick={onBook}>
+              <Check size={14} /> {t('fw.makeProposal')}
+            </button>
+          )}
         </div>
       )}
     </div>

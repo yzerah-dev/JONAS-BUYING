@@ -27,6 +27,7 @@ import {
 import { MATRIX_LISTS } from '../data/matrixData';
 import { toast } from './ui-shared';
 import { useT } from '../i18n';
+import { MATRIX_BLOCK_EN, MATRIX_BLOCK_ZH, MATRIX_OPTION_ZH, MATRIX_ZH } from '../i18n/matrixZh';
 
 const LONG = /description|INCI|liste |formule|avertissement|précautions|adresse|composition|ingrédients|textes|fabricant/i;
 const UNIT = /\((cm|mm|g|kg|ml|m³|jours|mois|°C|h|€|%|UVC|d)\b[^)]*\)/i;
@@ -80,7 +81,11 @@ export default function MatrixPanel({ p, place, mode = 'jonas', steps = false }:
     });
   const mv = useMemo(() => matrixView(p, supplier, brand, draft), [p, supplier, brand, draft]);
   const fr = mode === 'jonas' || lang === 'fr';
-  const L = (f: MatrixField) => (fr ? f.fr : f.en);
+  // Portail en chinois : questions, titres de blocs et choix traduits (valeurs enregistrées inchangées)
+  const zh = mode === 'supplier' && lang === 'zh';
+  const L = (f: MatrixField) => (zh ? (MATRIX_ZH[f.code] ?? f.en) : fr ? f.fr : f.en);
+  const O = (o: string) => (zh ? (MATRIX_OPTION_ZH[o] ?? o) : o);
+  const B = (name: string) => (zh ? (MATRIX_BLOCK_ZH[name] ?? blockTitle(name)) : !fr ? (MATRIX_BLOCK_EN[name] ?? blockTitle(name)) : blockTitle(name));
   const canJonas = mode === 'jonas' && canEditProduct(u) && !isSupplier(u);
   const canSupplier = mode === 'supplier' && isSupplier(u) && u.supplierId === p.supplierId;
   const editable = (f: MatrixField) => f.who !== 'a' && (canJonas || (canSupplier && f.who !== 'j'));
@@ -203,7 +208,7 @@ export default function MatrixPanel({ p, place, mode = 'jonas', steps = false }:
         <div className="mx-yn" role="radiogroup" aria-label={aria} id={id}>
           {MATRIX_LISTS[f.list].map((o) => (
             <button key={o} type="button" role="radio" aria-checked={v === o} className={v === o ? 'on' : ''} onClick={() => set(f.code, v === o ? '' : o)}>
-              {fr ? o.split(' / ')[0].replace('OUI', 'Oui').replace('NON', 'Non') : (o.split(' / ')[1] ?? o)}
+              {zh ? O(o) : fr ? o.split(' / ')[0].replace('OUI', 'Oui').replace('NON', 'Non') : (o.split(' / ')[1] ?? o)}
             </button>
           ))}
         </div>
@@ -250,7 +255,7 @@ export default function MatrixPanel({ p, place, mode = 'jonas', steps = false }:
           {!MATRIX_LISTS[f.list].includes(v) && v && <option value={v}>{v}</option>}
           {MATRIX_LISTS[f.list].map((o) => (
             <option key={o} value={o}>
-              {o}
+              {O(o)}
             </option>
           ))}
         </select>
@@ -400,7 +405,7 @@ export default function MatrixPanel({ p, place, mode = 'jonas', steps = false }:
               {!place && !active && <h3 className="mxp-place">{t(`mx.place.${g.pl}`)}</h3>}
               {g.blocks.map(({ b, fs }) => (
                 <div key={b} className="mxp-block">
-                  <h4>{blockTitle(mv.blocks.find((x) => x.index === b)?.name ?? '')}</h4>
+                  <h4>{B(mv.blocks.find((x) => x.index === b)?.name ?? '')}</h4>
                   <div className="mx-qs">{fs.map(row)}</div>
                 </div>
               ))}

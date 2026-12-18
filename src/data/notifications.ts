@@ -240,6 +240,15 @@ export function notificationsFor(s: State): Notice[] {
         detail: dates.map((c) => `${c.number ?? c.id} → ${fshort(c.loading!.date)}`).join(' · '),
         to: `/conteneurs?c=${dates[0].id}`,
       });
+    const short = s.proformas.filter((p) => p.booking?.shortNotice && !p.booking.shortNotice.approvedAt && !p.booking.answeredAt);
+    if (short.length)
+      add({
+        id: `bk21-${short.map((p) => `${p.id}:${p.booking!.shortNotice!.date}`).join(',')}`,
+        level: 'orange',
+        title: `${short.length} booking(s) : marchandise prête à moins de 21 jours, date à valider`,
+        detail: short.map((p) => `${p.id} → ${fshort(p.booking!.shortNotice!.date)}`).join(' · '),
+        to: '/booking',
+      });
     const pfEsc = s.proformas.filter((p) => p.booking && !p.booking.ackAt && (p.booking.reminders?.length ?? 0) >= 2);
     const ctnEsc = s.containers.filter((c) => c.status === 'booking_demande' && !c.booking?.confirmedAt && (c.booking?.reminders?.length ?? 0) >= 2);
     if (pfEsc.length || ctnEsc.length)

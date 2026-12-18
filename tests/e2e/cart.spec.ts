@@ -35,8 +35,8 @@ test('panier : + par carton, validation par fournisseur, le fournisseur reçoit 
   await expect(page.getByRole('button', { name: 'Panier (1)' })).toBeVisible();
   // Le fournisseur : proforma à déposer
   await loginAs(page, 'Mr. Chen');
-  await go(page, 'portail/proformas');
-  await expect(page.locator('.week-head', { hasText: 'PF-2026-0154' })).toContainText('À vous : déposer la proforma');
+  await go(page, 'portail/commandes');
+  await expect(page.locator('tr[data-pf="PF-2026-0154"]')).toContainText('Déposer la proforma');
 });
 
 test('panier : vider un fournisseur, puis tout le panier (avec confirmation)', async ({ page }) => {

@@ -1,5 +1,6 @@
 import { useState } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useNavigate } from 'react-router-dom';
+import { NewProformaButton } from '../components/NewProforma';
 import { Check, Search } from 'lucide-react';
 import { useT } from '../i18n';
 import type { Key } from '../i18n/dict';
@@ -28,6 +29,7 @@ export default function PortalOrders() {
   const { state, proformas, actions } = usePortal();
   const { t, fmt } = useT();
   const [q, setQ] = useState('');
+  const navigate = useNavigate();
   const rows = proformas.map((pf) => {
     const st = pfStage(state, pf);
     const mine = actions.filter((a) => a.pfIds.includes(pf.id));
@@ -56,6 +58,8 @@ export default function PortalOrders() {
     <>
       <div className="page-head">
         <h1>{t('nav.orders')}</h1>
+        <div className="grow" />
+        <NewProformaButton className="btn" onCreated={(id) => navigate(`/portail/proformas?pf=${id}`)} />
       </div>
       <div className="row wrap mb" style={{ gap: 10 }}>
         <div className="seg po-filters" role="group" aria-label={t('orders.filter')}>

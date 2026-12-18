@@ -44,6 +44,7 @@ const ForwarderLayout = lazy(() => import('./forwarder/ForwarderLayout'));
 const ForwarderHome = lazy(() => import('./forwarder/ForwarderHome'));
 const PortalContainers = portal('PortalContainers');
 const PortalFinance = portal('PortalFinance');
+const PortalProfile = portal('PortalProfile');
 
 const page = (el: ReactNode) => <Suspense fallback={<div className="page-loading">Chargement…</div>}>{el}</Suspense>;
 
@@ -91,6 +92,7 @@ export default function App() {
             <Route path="chargement" element={page(<PortalLoading />)} />
             <Route path="conteneurs" element={page(<PortalContainers />)} />
             <Route path="finance" element={page(<PortalFinance />)} />
+            <Route path="profil" element={page(<PortalProfile />)} />
           </Route>
           <Route path="transitaire" element={page(<ForwarderLayout />)}>
             <Route index element={<Navigate to="a-booker" replace />} />

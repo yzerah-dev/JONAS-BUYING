@@ -32,6 +32,6 @@ test('panier → brouillon : modifiable, invisible pour le fournisseur ; validé
   await expect(page.getByRole('region', { name: 'Commande en brouillon' })).toHaveCount(0);
   await expect(page.locator('.mo-card', { hasText: 'Tide Living' })).toContainText('E-mail préparé');
   await loginAs(page, 'Mr. Chen');
-  await go(page, 'portail/proformas');
+  await go(page, 'portail/commandes');
   await expect(page.locator('main')).toContainText(id);
 });

@@ -160,29 +160,29 @@ test('plan de chargement : supprimer un conteneur pas encore booké (ses quantit
   expect(await count()).toBe(0);
 });
 
-test('Mes proformas : état mis en avant, chargement demandé, tri par semaine et filtres par état', async ({ page }) => {
+test('Mes commandes : une seule liste (tableau), statut tiré des conteneurs, ouverture du détail puis retour', async ({ page }) => {
   await resetApp(page);
   await loginAs(page, 'Mr. Chen');
+  // L'ancienne liste des proformas renvoie vers « Mes commandes »
   await go(page, 'portail/proformas');
-  // Groupées par semaine d'expédition, la plus proche d'abord
-  const weeks = page.locator('.pfl-week');
-  await expect(weeks.first()).toContainText('S49');
-  await expect(page.locator('.pfl-loading').first()).toContainText('Chargement demandé');
-  // Filtre : produits validés
-  await page.getByRole('button', { name: /^Confirmées · produits validés/ }).click();
-  await expect(page).toHaveURL(/etat=ok/);
-  await expect(page.locator('.week-head')).toHaveCount(2);
+  await expect(page).toHaveURL(/portail\/commandes$/);
+  await page.getByRole('button', { name: /^Toutes/ }).click();
   // Statut tiré des conteneurs : une commande confirmée dont le conteneur est booké s'affiche « Booké »
-  await expect(page.locator('.pfl-stage')).toHaveText(['Booké', 'Confirmée · produits validés']);
-  // Plus récentes : une seule liste
-  await page.getByRole('button', { name: 'Plus récentes' }).click();
-  await expect(page.locator('.pfl-week')).toHaveCount(0);
+  await expect(page.locator('tr[data-pf="PF-2026-0141"]')).toContainText('Booké');
+  await page.locator('tr[data-pf="PF-2026-0152"] .po-id').click();
+  await expect(page).toHaveURL(/proformas\?pf=PF-2026-0152/);
+  await expect(page.locator('.week-head')).toHaveCount(1);
+  await page
+    .getByRole('link', { name: /Mes commandes/ })
+    .first()
+    .click();
+  await expect(page).toHaveURL(/portail\/commandes$/);
 });
 
 test('proforma déposée par le fournisseur : « En attente : JONAS doit signer » bien visible', async ({ page }) => {
   await resetApp(page);
   await loginAs(page, 'Wang Lei');
-  await go(page, 'portail/proformas');
+  await go(page, 'portail/commandes');
   await page.getByRole('button', { name: 'Nouvelle proforma' }).click();
   const dlg = page.getByRole('dialog');
   await page.locator('#np-title').fill('Coussins');
@@ -197,8 +197,7 @@ test('proforma déposée par le fournisseur : « En attente : JONAS doit signer 
   });
   await dlg.getByRole('button', { name: 'Envoyer à JONAS' }).click();
   await expect(toast(page)).toContainText('envoyée à JONAS');
-  await page.getByRole('button', { name: /^En attente de signature \(1\)/ }).click();
-  await expect(page).toHaveURL(/etat=wait/);
+  await expect(page).toHaveURL(/proformas\?pf=/);
   await expect(page.locator('.pfl-stage')).toHaveCount(1);
   await expect(page.locator('.pfl-stage')).toHaveText('En attente : JONAS doit signer');
   await expect(page.locator('.pfl-loading')).toContainText('Chargement souhaité');

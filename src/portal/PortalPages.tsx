@@ -1,6 +1,6 @@
 import { useRef, useState } from 'react';
 import SupplierProfileCard from '../components/SupplierProfileCard';
-import { Link, useNavigate, useSearchParams } from 'react-router-dom';
+import { Link, Navigate, useNavigate, useSearchParams } from 'react-router-dom';
 import { PriceCell, QtyCell } from '../components/OrderLineEdit';
 import { matrixView } from '../lib/matrix';
 import { AlertTriangle, Calendar, Check, Download, Euro, FileText, LayoutGrid, List, Package, Pencil, Send, Ship, Truck, Upload } from 'lucide-react';
@@ -24,6 +24,7 @@ import {
   useAuth,
   balanceSchedule,
   bookingStage,
+  shortNoticePending,
 } from '../data/store';
 import SupplierPackRounds from './SupplierPackRounds';
 import { BrandLogo, ContainerStatusPill, Kpi, PackPill, Pill, ProductPic, ProductThumb, Seg, SupplierLogo, ValidationCircuit } from '../components/ui';
@@ -33,7 +34,6 @@ import type { Proforma } from '../data/types';
 import BookingEntry from '../components/BookingEntry';
 import ProformaVersions from '../components/ProformaVersions';
 import ShipmentsPanel from '../components/Shipments';
-import { NewProformaButton } from '../components/NewProforma';
 import BookingReview, { LastRejection } from '../components/BookingReview';
 import { LogisticsTab } from '../pages/ProformaDetail';
 import { TODAY, addDays, weekStart } from '../lib/format';
@@ -166,19 +166,29 @@ export function PortalHome() {
       ) : (
         <div className="card pad ph-done">{tr('home.allDone')}</div>
       )}
-      {/* Conditions & usine : seulement tant que l'incoterm ou le port ne sont pas renseignés */}
+      {/* Conditions & usine : seulement tant que l'incoterm ou le port ne sont pas renseignés (le logo est dans « Mon profil ») */}
       {(!supplier!.incoterm || !supplier!.port) && <SupplierProfileCard key={`sp-${supplier!.id}`} supplier={supplier!} />}
-      <div className="card pad mt">
-        <SupplierLogoEdit supplier={supplier!} size={supplier!.logo ? 64 : undefined} />
-      </div>
     </>
   );
 }
 
-type PfFilter = 'all' | 'wait' | 'dev' | 'ok' | 'shipped';
-/** Où en est la proforma, vu du fournisseur */
-const filterOf = (pf: Proforma): Exclude<PfFilter, 'all'> =>
-  pf.status === 'a_signer' ? 'wait' : pf.status === 'en_dev' ? 'dev' : pf.status === 'en_production' || pf.status === 'booke' ? 'ok' : 'shipped';
+/** Mon profil : logo, conditions & usine (ouvert depuis le menu du compte) */
+export function PortalProfile() {
+  const { supplier } = usePortal();
+  const { t } = useT();
+  return (
+    <>
+      <div className="page-head">
+        <SupplierLogo supplier={supplier!} size={48} />
+        <h1>{t('profile.title')}</h1>
+      </div>
+      <div className="card pad mb">
+        <SupplierLogoEdit supplier={supplier!} size={supplier!.logo ? 64 : undefined} />
+      </div>
+      <SupplierProfileCard key={`sp-${supplier!.id}`} supplier={supplier!} />
+    </>
+  );
+}
 
 /** Gros badge d'état : qui doit agir (JONAS doit signer, à vous de déposer…) et où en sont les produits */
 function StageBadge({ pf }: { pf: Proforma }) {
@@ -241,16 +251,9 @@ export function PortalProformas() {
       /* préférence non mémorisée */
     }
   };
-  const filter = (params.get('etat') as PfFilter | null) ?? 'all';
-  const pickFilter = (f: PfFilter) => {
-    const next = new URLSearchParams(params);
-    if (f === 'all') next.delete('etat');
-    else next.set('etat', f);
-    setParams(next);
-  };
-  const [sort, setSort] = useState<'week' | 'recent'>('week');
-  const count = (f: PfFilter) => proformas.filter((p) => filterOf(p) === f).length;
-  const shown = proformas.filter((p) => filter === 'all' || filterOf(p) === filter);
+  const sort = 'week' as 'week' | 'recent';
+  // Une seule liste des commandes (« Mes commandes ») : ici, seulement la commande ouverte
+  const shown = proformas.filter((p) => p.id === openId);
   const groups: { key: string; title?: string; items: Proforma[] }[] = [];
   if (sort === 'recent') groups.push({ key: 'all', items: [...shown].sort((x, y) => y.date.localeCompare(x.date)) });
   else
@@ -263,44 +266,13 @@ export function PortalProformas() {
       }
       g.items.push(pf);
     }
+  if (!openId) return <Navigate to="/portail/commandes" replace />;
   return (
     <>
-      <div className="page-head">
-        <h1>{tr('proformas.title', { n: proformas.length })}</h1>
-        <div className="grow" />
-        <NewProformaButton
-          className="btn primary"
-          onCreated={(id) =>
-            setParams((prev) => {
-              const next = new URLSearchParams(prev);
-              next.set('pf', id);
-              return next;
-            })
-          }
-        />
-      </div>
-      <div className="row wrap mb pfl-bar">
-        <Seg
-          value={filter}
-          onChange={pickFilter}
-          options={[
-            { id: 'all', label: tr('pfl.f.all', { n: proformas.length }) },
-            { id: 'wait', label: tr('pfl.f.wait', { n: count('wait') }) },
-            { id: 'dev', label: tr('pfl.f.dev', { n: count('dev') }) },
-            { id: 'ok', label: tr('pfl.f.ok', { n: count('ok') }) },
-            { id: 'shipped', label: tr('pfl.f.shipped', { n: count('shipped') }) },
-          ]}
-        />
-        <div className="grow" />
-        <Seg
-          value={sort}
-          onChange={setSort}
-          options={[
-            { id: 'week', label: tr('pfl.sort.week') },
-            { id: 'recent', label: tr('pfl.sort.recent') },
-          ]}
-        />
-      </div>
+      <Link to="/portail/commandes" className="small muted row" style={{ gap: 4, marginBottom: 8 }}>
+        ‹ {tr('nav.orders')}
+      </Link>
+      <h1 className="pf-title">{openId}</h1>
       {!shown.length && <div className="card empty">{tr('pfl.none')}</div>}
       {groups.map((g) => (
         <div key={g.key} className="pfl-group">
@@ -317,9 +289,9 @@ export function PortalProformas() {
                 <div
                   className={`week-head ${open ? 'open' : ''}`}
                   onClick={() => {
+                    if (open) return navigate('/portail/commandes');
                     const next = new URLSearchParams(params);
-                    if (open) next.delete('pf');
-                    else next.set('pf', pf.id);
+                    next.set('pf', pf.id);
                     setParams(next);
                   }}
                 >
@@ -360,7 +332,7 @@ export function PortalProformas() {
                   <div className="metric">
                     <div className="l">{tr('col.amount')}</div>
                     <div className="v" style={{ fontSize: 16 }}>
-                      {money(t.amountCur, t.currency)}
+                      {amount(t.amountCur, t.currency)}
                     </div>
                   </div>
                 </div>
@@ -424,7 +396,7 @@ export function PortalProformas() {
                                 </div>
                                 <div>
                                   <div className="l">{tr('col.amount')}</div>
-                                  <div className="v">{money(l.qty * l.price, t.currency)}</div>
+                                  <div className="v">{amount(l.qty * l.price, t.currency)}</div>
                                 </div>
                                 <div>
                                   <div className="l">{tr('col.loaded')}</div>
@@ -469,7 +441,7 @@ export function PortalProformas() {
                                     <td className="num">{money(l.price, t.currency)}</td>
                                     <td className="num">{num(l.qty)}</td>
                                     <td className="num">{dec(l.cbm ?? 0, 2)}</td>
-                                    <td className="num">{money(l.qty * l.price, t.currency)}</td>
+                                    <td className="num">{amount(l.qty * l.price, t.currency)}</td>
                                     <td className="num">{num(allocatedQty(state, pf.id, l.productId))}</td>
                                     <td />
                                     <td />
@@ -508,7 +480,7 @@ export function PortalProformas() {
                                     <QtyCell pf={pf} p={p} qty={l.qty} editable={editable} confirm />
                                   </td>
                                   <td className="num">{dec(lineCbm(p, l.qty), 2)}</td>
-                                  <td className="num">{money(l.qty * l.price, t.currency)}</td>
+                                  <td className="num">{amount(l.qty * l.price, t.currency)}</td>
                                   <td className="num">{num(allocatedQty(state, pf.id, p.id))}</td>
                                   <td>{fdate(p.pack.artworkDeadline)}</td>
                                   <td>
@@ -1147,6 +1119,7 @@ function AtForwarder({ pf }: { pf: Proforma }) {
         <div className="grow">
           <h2>{t('pb.waitFwd', { pf: pf.id, fwd, date: fmt.fdate(b.ackAt!.slice(0, 10)) })}</h2>
           <small>{t('pb.waitFwdSub', { ready: fmt.fdate(b.readyDate), n: b.containers, fwd })}</small>
+          {shortNoticePending(pf) && <p className="pb-short">{t('fw.shortWait')}</p>}
           <LastRejection pf={pf} />
         </div>
         {!open && (

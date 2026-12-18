@@ -525,6 +525,8 @@ export interface BookingRequest {
   ackBy?: string;
   /** Date à partir de laquelle la marchandise est prête */
   readyDate?: ISODate;
+  /** Marchandise prête à moins de 21 jours (délai transitaire) : JONAS doit valider avant la proposition du transitaire */
+  shortNotice?: { date: ISODate; approvedAt?: string; approvedBy?: string };
   /** Transitaire choisi par JONAS */
   forwarder?: Forwarder;
   ackNote?: string;

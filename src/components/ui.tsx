@@ -1,6 +1,7 @@
 import { useEffect, useState, type ReactNode } from 'react';
 import { CONTAINER_COLOR, PROFORMA_COLOR, PROFORMA_ICON, onToast } from './ui-shared';
 import { Check, Circle, Clock } from 'lucide-react';
+import { useLocation } from 'react-router-dom';
 import type { Brand, ContainerStatus, Product, ProformaStatus, Supplier, ValidationStep } from '../data/types';
 import { VALIDATION_STEPS } from '../data/types';
 import { packLate, packState, purchasePrice, useStore, type PackState } from '../data/store';
@@ -127,11 +128,14 @@ export function ValidationDot({ state }: { state: 'done' | 'pending' | 'todo' })
 export function ValidationCircuit({ product, compact, target }: { product: Product; compact?: boolean; target?: 'pack' | 'display' }) {
   const v = (target === 'display' && product.display ? product.display : product.pack).validations;
   const { t, fmt } = useT();
+  // Côté fournisseur, l'étape de l'avocat s'appelle « Compliance » (jamais son nom)
+  const portal = useLocation().pathname.startsWith('/portail');
+  const lbl = (s: ValidationStep) => (s === 'moinard' && portal ? t('vs.compliance') : t(`vs.${s}`));
   if (compact)
     return (
       <div className="row" style={{ gap: 4 }}>
         {VALIDATION_STEPS.map((s) => (
-          <span key={s} title={t(`vs.${s}`)}>
+          <span key={s} title={lbl(s)}>
             <ValidationDot state={v[s].state} />
           </span>
         ))}
@@ -144,7 +148,7 @@ export function ValidationCircuit({ product, compact, target }: { product: Produ
         return (
           <div key={s} className={`step ${st === 'done' ? 'done' : st === 'pending' ? 'pending' : ''}`}>
             <div className="bullet">{st === 'done' ? <Check size={16} strokeWidth={3} /> : st === 'pending' ? <Clock size={15} /> : null}</div>
-            <div className="lbl">{t(`vs.${s}`)}</div>
+            <div className="lbl">{lbl(s)}</div>
             <div className={st === 'pending' ? 'orange xs' : 'muted xs'}>{st === 'done' ? fmt.fshort(v[s].date) : st === 'pending' ? t('vstate.pending') : t('vstate.todo')}</div>
           </div>
         );

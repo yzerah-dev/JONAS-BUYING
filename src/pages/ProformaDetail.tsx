@@ -85,7 +85,7 @@ import { BookingRequestButton } from '../components/BookingDialog';
 import BookingReview, { LastRejection } from '../components/BookingReview';
 import ProformaVersions, { AskedBanner, AskNewProformaButton, SignDialog } from '../components/ProformaVersions';
 import ShipmentsPanel from '../components/Shipments';
-import { TODAY, addDays, dec, diffDays, fdate, initials, m3, money, num, weekLabel, weekStart } from '../lib/format';
+import { TODAY, addDays, amount, dec, diffDays, fdate, initials, m3, money, num, weekLabel, weekStart } from '../lib/format';
 import { useT, type I18n } from '../i18n/context';
 import type { Key } from '../i18n/dict';
 
@@ -184,7 +184,7 @@ export default function ProformaDetail() {
             <Info icon={<Ship size={18} />} label="ETA" value={weekLabel(pf.eta)} sub={`du ${fdate(pf.eta)}`} />
             <Info icon={<Ctn size={18} />} label="Conteneurs" value={dec(t.eq40)} sub="(40HC)" />
             <Info icon={<Boxes size={18} />} label="CBM total" value={m3(t.cbm)} />
-            {showMoney && <Info icon={<Euro size={18} />} label="Montant total" value={money(t.amountCur, t.currency)} />}
+            {showMoney && <Info icon={<Euro size={18} />} label="Montant total" value={amount(t.amountCur, t.currency)} />}
           </div>
         </div>
       </div>
@@ -243,7 +243,7 @@ export default function ProformaDetail() {
         <Metric l="Qté totale" v={`${num(t.qty)} pcs`} />
         <Metric l="CBM total" v={m3(t.cbm)} />
         <Metric l="Conteneurs" v={`${dec(t.eq40)} (40HC)`} />
-        {showMoney && <Metric l="Montant total" v={money(t.amountCur, t.currency)} />}
+        {showMoney && <Metric l="Montant total" v={amount(t.amountCur, t.currency)} />}
         <Metric l="Packs validés" v={`${t.packsOk}/${t.packsTotal}`} />
         <div className="grow" />
         <Pill color="green">
@@ -645,7 +645,7 @@ function DetailsTab({ pf, state }: { pf: Proforma; state: State }) {
           <dl className="kv">
             <dt>Montant total</dt>
             <dd>
-              {money(t.amountCur, t.currency)}
+              {amount(t.amountCur, t.currency)}
               {t.currency !== 'EUR' && (
                 <div className="small muted">
                   Devise du fournisseur · 1 {t.currency} = {state.settings.fx[t.currency]} €
@@ -694,7 +694,7 @@ function PayLine({ pf, kind, amountCur, currency, paid, due }: { pf: Proforma; k
   const proof = kind === 'deposit' ? pf.depositProof : pf.balanceProof;
   return (
     <div className="pay-line">
-      <b>{money(amountCur, currency)}</b>
+      <b>{amount(amountCur, currency)}</b>
       {paid ? <Pill color="green">Payé</Pill> : <Pill color={kind === 'deposit' ? 'red' : 'orange'}>Échéance {fdate(due)}</Pill>}
       {proof && (
         <button
