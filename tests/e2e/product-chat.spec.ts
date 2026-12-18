@@ -13,13 +13,20 @@ test('JONAS écrit sur un produit, le fournisseur le voit dans son portail, rép
   await box.press('Enter');
   await expect(page.locator('.ch-bubble.mine')).toContainText('coloris doré');
 
-  // Fournisseur (Tide Living) : badge sur « Mes produits », message reçu, réponse avec photo
+  // Fournisseur (Tide Living) : carte « message non lu » sur l'accueil (vers la fiche), badge « Mes produits », message reçu, réponse avec photo
   await loginAs(page, 'Mr. Chen');
-  await expect(page.locator('a[href*="/portail/produits"] .pill.red')).toHaveText('1');
+  const msg = page.locator('.ph-card[data-kind="message"]');
+  await expect(msg.locator('.ph-n')).toHaveText('1');
+  await expect(msg.locator('a.ph-go')).toHaveAttribute('href', /\/portail\/produits\/CP-T001$/);
+  // Le badge « Mes produits » compte les produits à traiter (même liste que l'accueil)
+  await expect(page.locator('a[href*="/portail/produits"] .pill.red')).toHaveText(/^\d+$/);
   await go(page, 'portail/produits/CP-T001');
   const ch = page.locator('.ch');
   await expect(ch.locator('.ch-bubble').first()).toContainText('coloris doré');
-  await expect(page.locator('a[href*="/portail/produits"] .pill.red')).toHaveCount(0);
+  // Message lu : la tâche « message non lu » disparaît de l'accueil
+  await go(page, 'portail');
+  await expect(page.locator('.ph-card[data-kind="message"]')).toHaveCount(0);
+  await go(page, 'portail/produits/CP-T001');
   await ch.locator('textarea').fill('Yes, gold glitter. See photo.');
   await ch.locator('textarea').press('Enter');
   await ch.locator('input[type=file]').setInputFiles({ name: 'gold.png', mimeType: 'image/png', buffer: PNG });

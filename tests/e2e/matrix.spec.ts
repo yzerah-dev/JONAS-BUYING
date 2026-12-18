@@ -57,6 +57,8 @@ test('référencement : suivi par onglet, champs à leur place, calculs auto, pa
   await log.getByLabel(/^CT05 /).fill('40');
   await log.getByLabel(/^CT07 /).fill('12');
   await log.getByLabel(/^PA01 /).selectOption('EUR 80×120');
+  // Volume carton changé de plus de 5 % : confirmation demandée (effet sur les commandes et le plan de chargement)
+  page.once('dialog', (d) => d.accept());
   await log.locator('.mxp-foot').getByRole('button', { name: 'Enregistrer' }).click();
   await expect(log.getByLabel(/^PA02 /)).toHaveValue('4');
   await expect(log.getByLabel(/^PA03 /)).toHaveValue('4');

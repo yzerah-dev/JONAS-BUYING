@@ -40,7 +40,7 @@ test('portail fournisseur : commandes en cours, fiche produit, refus du pack ave
   await resetApp(page);
   await loginAs(page, 'Mr. Chen');
   // Accueil : une grosse carte par action attendue de JONAS
-  await expect(page.locator('.ph-card', { hasText: 'documents manquants' })).toBeVisible();
+  await expect(page.locator('.ph-card[data-kind="docs"]')).toContainText('conteneur(s) avec documents à déposer');
   // Mes produits : recherche puis fiche
   await go(page, 'portail/produits');
   await page.getByRole('button', { name: /^À traiter \(\d+\)$/ }).click();
@@ -169,7 +169,8 @@ test('Mes proformas : état mis en avant, chargement demandé, tri par semaine e
   await page.getByRole('button', { name: /^Confirmées · produits validés/ }).click();
   await expect(page).toHaveURL(/etat=ok/);
   await expect(page.locator('.week-head')).toHaveCount(2);
-  await expect(page.locator('.pfl-stage').first()).toHaveText('Confirmée · produits validés');
+  // Statut tiré des conteneurs : une commande confirmée dont le conteneur est booké s'affiche « Booké »
+  await expect(page.locator('.pfl-stage')).toHaveText(['Booké', 'Confirmée · produits validés']);
   // Plus récentes : une seule liste
   await page.getByRole('button', { name: 'Plus récentes' }).click();
   await expect(page.locator('.pfl-week')).toHaveCount(0);

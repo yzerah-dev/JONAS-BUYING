@@ -2255,7 +2255,8 @@ export const pendingVersion = (pf: Proforma) => pf.versions?.find((v) => v.statu
  */
 export function piDiffs(pf: Proforma): { productId: string; fileQty?: number; filePrice?: number; qty?: number; price?: number }[] {
   const doc = pf.versions?.find((v) => v.status === 'a_signer');
-  if (!doc?.lines?.length) return [];
+  // Modification d'une commande déjà signée : les lignes du fichier remplaceront celles de la commande à la signature
+  if (!doc?.lines?.length || pf.versions?.some((v) => v.status === 'signee')) return [];
   const out: { productId: string; fileQty?: number; filePrice?: number; qty?: number; price?: number }[] = [];
   const file = new Map(doc.lines.map((l) => [l.productId, l]));
   const app = new Map(pf.lines.map((l) => [l.productId, l]));

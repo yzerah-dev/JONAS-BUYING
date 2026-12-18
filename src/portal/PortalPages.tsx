@@ -97,7 +97,7 @@ export function PortalHome() {
             ? (c.number ?? c.id)
             : p
               ? p.ref
-              : (a.pfIds[0] ?? '');
+              : (a.pfIds[0] ?? a.id.replace(/^(rfq|of)-/, ''));
     return `${what}${a.due ? ` · ${a.urgency === 'late' ? tr('home.item.lateSince', { date: fshort(a.due) }) : tr('home.item.due', { date: fshort(a.due) })}` : ''}`;
   };
   const todo = groupActions(actions).map((g) => ({ ...g, icon: ICON[g.kind], text: tr(`home.todo.k.${g.kind}` as Key) }));

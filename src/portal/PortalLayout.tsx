@@ -9,7 +9,6 @@ import UserSwitcher from '../components/UserSwitcher';
 import { I18nProvider, LangToggle, useT } from '../i18n';
 import '../i18n/i18n.css';
 import { usePortal } from './usePortal';
-import { unreadCount } from '../lib/chat';
 
 /**
  * Le portail fournisseur est en français, anglais et chinois : chinois par défaut pour un fournisseur en Chine,
@@ -25,7 +24,7 @@ export default function PortalLayout() {
 }
 
 function PortalShell() {
-  const { user, supplier, products, actions } = usePortal();
+  const { user, supplier, actions } = usePortal();
   const { t, td, lang } = useT();
   const mainRef = useRef<HTMLElement>(null);
   const location = useLocation();
@@ -71,7 +70,8 @@ function PortalShell() {
       to: '/portail/produits',
       label: t('nav.products'),
       icon: Boxes,
-      badge: productTodo + products.reduce((n, p) => n + unreadCount(p, 'fournisseur'), 0),
+      // Messages non lus : déjà dans les tâches produit (type « message »)
+      badge: productTodo,
       also: ['/portail/packs', '/portail/conformite', '/portail/quotations', '/portail/offres'],
     },
     { to: '/portail/finance', label: t('nav.finance'), icon: Euro, badge: 0, also: [] },

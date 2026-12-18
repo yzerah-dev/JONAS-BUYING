@@ -80,7 +80,8 @@ export function matrixErrors(values: Record<string, string>, current: Record<str
   const out: string[] = [];
   for (const [c, v] of Object.entries(values)) {
     const n = numOf(v);
-    if (n === undefined) continue;
+    // Seuls les champs numériques sont contrôlés (les autres sont du texte : matière, cible, mentions…)
+    if (n === undefined || !(POSITIVE.has(c) || c === 'CO01')) continue;
     if (!Number.isFinite(n)) out.push(`${c} : nombre attendu`);
     else if (POSITIVE.has(c) && n <= 0) out.push(`${c} : doit être supérieur à 0`);
     else if (c === 'CO01' && n < 0) out.push(`${c} : prix négatif`);

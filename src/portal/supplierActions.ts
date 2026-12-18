@@ -167,8 +167,9 @@ export function supplierActions(s: State, supplierId: string, today: ISODate = T
     const hit = products.filter(test);
     if (!hit.length) return;
     const left = new Set(hit.map((p) => p.id));
-    for (const pf of open) {
-      const ids = hit.filter((p) => pf.lines.some((l) => l.productId === p.id)).map((p) => p.id);
+    // Chaque produit n'est compté qu'une fois : dans la première commande pas encore expédiée qui le contient
+    for (const pf of notShipped) {
+      const ids = hit.filter((p) => left.has(p.id) && pf.lines.some((l) => l.productId === p.id)).map((p) => p.id);
       if (!ids.length) continue;
       ids.forEach((id) => left.delete(id));
       const dues = ids.map((id) => due(products.find((p) => p.id === id)!)).filter(Boolean) as ISODate[];
@@ -216,7 +217,8 @@ export function groupActions(list: SupplierAction[]) {
   return [...by.entries()].map(([kind, items]) => ({
     kind,
     items,
-    n: kind === 'fields' ? new Set(items.flatMap((i) => i.productIds)).size : kind === 'docs' ? items.length : items.length,
+    // Tâches produit : nombre de produits distincts ; autres : nombre de tâches
+    n: items.some((i) => i.productIds.length) ? new Set(items.flatMap((i) => i.productIds)).size : items.length,
     urgency: items.reduce<Urgency>((u, i) => (ORDER[i.urgency] < ORDER[u] ? i.urgency : u), 'soon'),
     to: items.length === 1 ? items[0].to : items[0].to.split('?')[0],
   }));

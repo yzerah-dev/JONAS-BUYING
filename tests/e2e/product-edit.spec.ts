@@ -309,6 +309,12 @@ test('Achat & conditionnement : dimensions carton L × l × H, CBM recalculé, p
   await resetApp(page);
   await loginAs(page, 'David');
   await go(page, 'produits/CP-T001');
+  // Volume qui change de plus de 5 % : confirmation demandée (effet sur les commandes et le plan de chargement)
+  const asked: string[] = [];
+  page.on('dialog', (d) => {
+    asked.push(d.message());
+    void d.accept();
+  });
   await page.locator('#pi-cartonL').fill('60');
   await page.locator('#pi-cartonL').press('Enter');
   await page.locator('#pi-cartonW').fill('40');
@@ -316,21 +322,28 @@ test('Achat & conditionnement : dimensions carton L × l × H, CBM recalculé, p
   await page.locator('#pi-cartonH').fill('50');
   await page.locator('#pi-cartonH').press('Enter');
   await expect(toast(page)).toContainText('Hauteur carton');
+  expect(asked.at(-1)).toMatch(/^Le CBM carton passe de .* à 0,120 m³/);
   await expect(page.locator('#pi-cbm')).toHaveValue('0.12');
   await expect(page.getByRole('region', { name: 'Achat & conditionnement' })).toContainText('= 0,120 m³');
+  // Poids brut inférieur au poids net carton (0,98 kg × PCB 24 = 23,52 kg) : refusé
   await page.locator('#pi-cartonKg').fill('12,5');
   await page.locator('#pi-cartonKg').press('Enter');
+  await expect(toast(page)).toContainText('poids net du carton (23.52 kg) supérieur au poids brut (12.5 kg)');
+  await expect(page.locator('#pi-cartonKg')).toHaveValue('');
   // Poids net carton ↔ poids net produit (PCB du produit)
   const pcb = Number(await page.locator('#pi-pcb').inputValue());
   await page.locator('#pi-netCarton').fill(String(pcb * 0.25));
   await page.locator('#pi-netCarton').press('Enter');
   await expect(toast(page)).toContainText('Poids net carton');
   await expect(page.locator('#pi-weight')).toHaveValue('0.25');
-  await page.locator('#pi-cartonKg').fill('1');
-  await page.locator('#pi-cartonKg').press('Enter');
-  await expect(page.getByRole('region', { name: 'Achat & conditionnement' })).toContainText('poids brut (1,00 kg) est inférieur');
   await page.locator('#pi-cartonKg').fill('12,5');
   await page.locator('#pi-cartonKg').press('Enter');
+  await expect(toast(page)).toContainText('Poids brut carton enregistré');
+  // Brut < net : refusé, la valeur enregistrée reste
+  await page.locator('#pi-cartonKg').fill('1');
+  await page.locator('#pi-cartonKg').press('Enter');
+  await expect(toast(page)).toContainText('supérieur au poids brut (1 kg)');
+  await expect(page.locator('#pi-cartonKg')).toHaveValue('12.5');
   await page.reload();
   await expect(page.locator('#pi-cartonL')).toHaveValue('60');
   await expect(page.locator('#pi-cartonKg')).toHaveValue('12.5');

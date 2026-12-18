@@ -85,7 +85,7 @@ test('Conformité : remplir par IA, RDUE, DUE-C signée, FDS, demande au fournis
   const supplier = s.users.find((u) => u.role === 'fournisseur' && u.supplierId === p.supplierId)!;
   await page.evaluate(([k, l]) => localStorage.setItem(k, l), [LANG_STORAGE_KEY!, 'fr']);
   await loginAs(page, supplier.name);
-  await expect(page.locator('.ph-card[href*="/portail/conformite"] .ph-n')).toHaveText(/\d/);
+  await expect(page.locator('.ph-card[data-kind="compliance"] .ph-n')).toHaveText(/\d/);
   await go(page, 'portail/conformite');
   const item = page.getByLabel('Composants d’emballage', { exact: true });
   await expect(page.locator('.scf-note')).toContainText('Merci avant le départ');

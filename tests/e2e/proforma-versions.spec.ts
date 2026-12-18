@@ -107,7 +107,8 @@ test.describe('Proforma déposée par le fournisseur', () => {
   test('le fournisseur demande une modification avec motif, la Direction peut la refuser', async ({ page }) => {
     await loginAs(page, 'Tide');
     await go(page, 'portail/proformas?pf=PF-2026-0141');
-    await page.getByRole('button', { name: 'Demander une modification' }).click();
+    // Nouvelle version du fichier (en-tête) ; les boutons du même nom sur chaque ligne demandent une modification de prix / quantité
+    await page.getByRole('button', { name: 'Demander une modification' }).first().click();
     // Motif obligatoire
     await page.getByLabel('Demander une modification').setInputFiles({ name: 'rev.pdf', mimeType: 'application/pdf', buffer: await supplierPdf('REV') });
     await expect(toast(page)).toContainText('Indiquez le motif');

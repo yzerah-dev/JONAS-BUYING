@@ -129,7 +129,8 @@ test.describe('Proforma déposée : lignes lues, produits reconnus ou créés', 
     const before = (await state(page)).proformas.find((p) => p.id === 'PF-2026-0141')!.lines;
     await loginAs(page, 'Tide');
     await go(page, 'portail/proformas?pf=PF-2026-0141');
-    await page.getByRole('button', { name: 'Demander une modification' }).click();
+    // Nouvelle version du fichier (en-tête) ; les boutons du même nom sur chaque ligne demandent une modification de prix / quantité
+    await page.getByRole('button', { name: 'Demander une modification' }).first().click();
     await page.locator('#pv-reason-PF-2026-0141').fill('Quantité de claquettes augmentée');
     await page.getByLabel('Demander une modification').setInputFiles({
       name: 'PI-TIDE-rev2.pdf',

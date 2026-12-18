@@ -64,7 +64,9 @@ test.describe('Expéditions partielles', () => {
     await expect(page.locator('.sp-request')).toContainText('En attente du fournisseur');
 
     await loginAs(page, 'Wang Lei');
-    await expect(page.locator('main')).toContainText('expédition partielle à accepter');
+    const split = page.locator('.ph-card[data-kind="split"]');
+    await expect(split).toContainText('expédition(s) partielle(s) à accepter');
+    await expect(split.locator('.ph-items')).toContainText('PF-2026-0148');
     await go(page, 'portail/proformas?pf=PF-2026-0148');
     await page.locator('.sp-card').getByRole('button', { name: 'Accepter' }).click();
     await expect(toast(page)).toContainText('PF-2026-0148-2');
