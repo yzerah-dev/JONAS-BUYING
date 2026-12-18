@@ -23,4 +23,6 @@ test('commande reprise sans PI : JONAS dépose la PI du fournisseur depuis l’e
     .click();
   await expect(toast(page)).toContainText(`${id} signée et tamponnée`);
   await expect(page.getByRole('button', { name: 'Proforma signée' })).toBeVisible();
+  // L'original du fournisseur reste consultable à côté de la version signée
+  await expect(page.getByRole('button', { name: 'Proforma fournisseur' })).toBeVisible();
 });

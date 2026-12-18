@@ -63,7 +63,7 @@ export default function OrderDocsButtons({ pf }: { pf: Proforma }) {
   const sup = state.suppliers.find((x) => x.id === pf.supplierId);
   if (!sup) return null;
   const ctx = { supplier: sup, products: state.products, company: state.settings.company, fx: state.settings.fx };
-  const signed = !!signedVersion(pf);
+  const signed = signedVersion(pf);
   const hasPi = !!pf.versions?.length;
   const run = (k: string, f: () => Promise<unknown>) => async () => {
     setBusy(k);
@@ -99,6 +99,20 @@ export default function OrderDocsButtons({ pf }: { pf: Proforma }) {
           })}
         >
           <FileSignature size={16} /> {signed ? 'Proforma signée' : 'Proforma fournisseur'}
+        </button>
+      )}
+      {signed && signed.fileId && (
+        <button
+          className="btn"
+          disabled={busy === 'orig'}
+          title="Fichier d’origine envoyé par le fournisseur (sans signature)"
+          onClick={run('orig', async () => {
+            const b = await getBlob(signed.fileId);
+            if (!b) throw new Error('absent');
+            setView({ blob: b, name: signed.name, title: `Proforma fournisseur ${pf.id} (original)` });
+          })}
+        >
+          <FileSignature size={16} /> Proforma fournisseur
         </button>
       )}
       {!hasPi && <UploadPiButton pf={pf} />}
