@@ -1,6 +1,8 @@
 import { useState } from 'react';
 import SupplierProfileCard from '../components/SupplierProfileCard';
-import { Link, useSearchParams } from 'react-router-dom';
+import { Link, useNavigate, useSearchParams } from 'react-router-dom';
+import { PriceCell, QtyCell } from '../components/OrderLineEdit';
+import { matrixView } from '../lib/matrix';
 import { AlertTriangle, Calendar, Check, Container as Ctn, Download, Euro, FileText, LayoutGrid, List, Package, Pencil, Scissors, Send, Ship, Truck, Upload } from 'lucide-react';
 import {
   allocatedQty,
@@ -20,8 +22,7 @@ import {
   proformaTotals,
   brandOf,
   hasDeposit,
-  balanceDaysOf,
-  realDeparture,
+  useAuth,
 } from '../data/store';
 import SupplierPackRounds from './SupplierPackRounds';
 import { BrandLogo, ContainerStatusPill, Kpi, PackPill, Pill, ProductPic, ProductThumb, Seg, SupplierLogo, ValidationCircuit } from '../components/ui';
@@ -139,71 +140,6 @@ export function PortalHome() {
   );
 }
 
-/** Paiements de JONAS sur la proforma (vue fournisseur) : acompte et solde, échéance, état, copie du virement */
-function PortalPayments({ pf }: { pf: Proforma }) {
-  const { state } = usePortal();
-  const { t, fmt } = useT();
-  const tot = proformaTotals(state, pf);
-  const cur = (eur: number) => (tot.amount ? (eur / tot.amount) * tot.amountCur : 0);
-  const real = realDeparture(state, pf);
-  type Row = { kind: 'deposit' | 'balance'; label: string; amount: number; due: string; paid: boolean; proof?: Proforma['depositProof']; hint?: string };
-  const all: Row[] = [
-    { kind: 'deposit', label: t('pay.deposit', { pct: pf.depositPct }), amount: cur(tot.deposit), due: addDays(pf.date, 7), paid: pf.depositPaid, proof: pf.depositProof },
-    {
-      kind: 'balance',
-      label: t('pay.balance'),
-      amount: cur(tot.balance),
-      due: pf.balanceDue,
-      paid: pf.balancePaid,
-      proof: pf.balanceProof,
-      hint: t('pay.balanceRule', { kind: real ? t('pay.real') : t('pay.planned'), date: fmt.fdate(real ?? pf.etd), n: balanceDaysOf(state, pf) }),
-    },
-  ];
-  const rows = all.filter((r) => r.kind !== 'deposit' || hasDeposit(pf));
-  return (
-    <section className="card pad mb pay-card" aria-label={t('pay.title')}>
-      <div className="card-title">
-        <Euro size={18} className="green" /> {t('pay.title')}
-      </div>
-      {!hasDeposit(pf) && <div className="pay-row xs muted">{t('pay.noDeposit')}</div>}
-      {rows.map((r) => (
-        <div key={r.kind} className={`pay-row ${r.paid ? 'paid' : ''}`}>
-          <b className="pay-label">
-            {r.label}
-            {r.hint && (
-              <div className="xs muted" style={{ fontWeight: 400 }}>
-                {r.hint}
-              </div>
-            )}
-          </b>
-          <span className="pay-amount">{money(r.amount, tot.currency)}</span>
-          {r.paid ? (
-            <Pill color="green" icon={<Check size={12} />}>
-              {t('finance.paid')}
-            </Pill>
-          ) : (
-            <Pill color="orange">{t('pay.due', { date: fmt.fdate(r.due) })}</Pill>
-          )}
-          <span className="grow" />
-          {r.proof ? (
-            <button
-              type="button"
-              className="btn sm"
-              onClick={async () => {
-                if (!(await downloadPaymentProof(pf, r.kind))) toast(t('pay.notFound'));
-              }}
-            >
-              <Download size={13} /> {t('pay.proof')} · {r.proof.name}
-            </button>
-          ) : (
-            <span className="xs muted">{t('pay.noProof')}</span>
-          )}
-        </div>
-      ))}
-    </section>
-  );
-}
-
 type PfFilter = 'all' | 'wait' | 'dev' | 'ok' | 'shipped';
 /** Où en est la proforma, vu du fournisseur */
 const filterOf = (pf: Proforma): Exclude<PfFilter, 'all'> =>
@@ -235,7 +171,9 @@ function StageBadge({ pf }: { pf: Proforma }) {
 
 // ---------------------------------------------------------------------------
 export function PortalProformas() {
-  const { state, proformas } = usePortal();
+  const { state, proformas, supplier } = usePortal();
+  const auth = useAuth();
+  const navigate = useNavigate();
   const [params, setParams] = useSearchParams();
   const openId = params.get('pf');
   const { t: tr, fmt } = useT();
@@ -380,10 +318,12 @@ export function PortalProformas() {
                 </div>
                 {open && (
                   <div style={{ padding: 16 }}>
-                    <div className="mb">
-                      <ProformaVersions pf={pf} />
-                    </div>
-                    <PortalPayments pf={pf} />
+                    {/* Proforma : cadre de dépôt seulement quand JONAS l'attend ; PI déjà déposée → ses versions (et « Demander une modification ») ; reprise sans PI → rien. Paiements : « Factures & paiements » */}
+                    {(pf.status === 'a_signer' || !!pf.newProformaAsked || !!pf.versions?.length) && (
+                      <div className="mb">
+                        <ProformaVersions pf={pf} />
+                      </div>
+                    )}
                     <div className="mb">
                       <ShipmentsPanel pf={pf} />
                     </div>
@@ -463,6 +403,7 @@ export function PortalProformas() {
                               <th className="num">{tr('col.loaded')}</th>
                               <th>{tr('col.artworkDeadline')}</th>
                               <th>{tr('col.packState')}</th>
+                              <th>{tr('pp.toFill')}</th>
                             </tr>
                           </thead>
                           <tbody>
@@ -482,10 +423,19 @@ export function PortalProformas() {
                                     <td className="num">{num(allocatedQty(state, pf.id, l.productId))}</td>
                                     <td />
                                     <td />
+                                    <td />
                                   </tr>
                                 );
+                              const editable = auth.allowed({ type: 'setProformaLine', id: pf.id, productId: p.id, qty: l.qty });
+                              const missing = matrixView(p, supplier).missingBy.f;
                               return (
-                                <tr key={p.id}>
+                                <tr
+                                  key={p.id}
+                                  className="clickable"
+                                  onClick={(e) => {
+                                    if (!(e.target as HTMLElement).closest('input, button, a, label')) navigate(`/portail/produits/${p.id}`);
+                                  }}
+                                >
                                   <td>
                                     <div className="row">
                                       <ProductThumb product={p} size={34} />
@@ -500,14 +450,23 @@ export function PortalProformas() {
                                       </div>
                                     </div>
                                   </td>
-                                  <td className="num">{money(l.price, t.currency)}</td>
-                                  <td className="num">{num(l.qty)}</td>
+                                  <td className="num">
+                                    <PriceCell pf={pf} p={p} price={l.price} editable={editable} />
+                                  </td>
+                                  <td className="num">
+                                    <QtyCell pf={pf} p={p} qty={l.qty} editable={editable} />
+                                  </td>
                                   <td className="num">{dec(lineCbm(p, l.qty), 2)}</td>
                                   <td className="num">{money(l.qty * l.price, t.currency)}</td>
                                   <td className="num">{num(allocatedQty(state, pf.id, p.id))}</td>
                                   <td>{fdate(p.pack.artworkDeadline)}</td>
                                   <td>
                                     <PackPill product={p} />
+                                  </td>
+                                  <td>
+                                    <Link to={`/portail/produits/${p.id}`} className={`pill ${missing ? 'orange' : 'green'}`}>
+                                      {missing ? tr('pp.missing', { n: missing }) : tr('pp.complete')} ›
+                                    </Link>
                                   </td>
                                 </tr>
                               );

@@ -210,13 +210,14 @@ test('acompte : JONAS dépose la copie du virement, le fournisseur la voit et la
   await expect(page.locator('main')).toContainText('swift-acompte.pdf');
   // Fournisseur : vue sur l'acompte, copie téléchargeable
   await loginAs(page, 'Mr. Chen');
+  // Les paiements ne sont plus dans la commande (vue simplifiée) : « Factures & paiements »
   await go(page, 'portail/proformas?pf=PF-2026-0152');
-  const pay = page.getByRole('region', { name: 'Paiements de JONAS' });
-  await expect(pay).toContainText('Acompte');
-  await expect(pay).toContainText('Payé');
-  const [dl] = await Promise.all([page.waitForEvent('download'), pay.getByRole('button', { name: /swift-acompte\.pdf/ }).click()]);
+  await expect(page.getByRole('region', { name: 'Paiements de JONAS' })).toHaveCount(0);
+  await go(page, 'portail/finance');
+  const row = page.locator('main tbody tr', { hasText: 'PF-2026-0152' }).filter({ hasText: 'Acompte' });
+  await expect(row).toContainText('Payé');
+  const [dl] = await Promise.all([page.waitForEvent('download'), row.getByRole('button', { name: /swift-acompte\.pdf/ }).click()]);
   expect(dl.suggestedFilename()).toBe('swift-acompte.pdf');
-  await expect(page.locator('.week-head', { hasText: 'PF-2026-0152' })).toContainText('Acompte');
 });
 
 test('acompte à 0 % : pas d’échéance d’acompte (JONAS et portail), seul le solde reste', async ({ page }) => {
@@ -231,12 +232,6 @@ test('acompte à 0 % : pas d’échéance d’acompte (JONAS et portail), seul l
   });
   await page.reload();
   await loginAs(page, 'Mr. Chen');
-  await go(page, 'portail/proformas?pf=PF-2026-0152');
-  const pay = page.getByRole('region', { name: 'Paiements de JONAS' });
-  await expect(pay).toContainText('Pas d’acompte');
-  await expect(pay).not.toContainText('Acompte 0');
-  await expect(pay).toContainText('Échéance : départ prévu');
-  await expect(page.locator('.week-head', { hasText: 'PF-2026-0152' })).not.toContainText('Acompte');
   await go(page, 'portail/finance');
   await expect(page.locator('main tbody')).not.toContainText(/PF-2026-0152\s*Acompte/);
   await loginAs(page, 'Rudy Zerah');

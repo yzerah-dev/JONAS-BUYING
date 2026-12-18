@@ -8,7 +8,18 @@ import { curSumLabel, sumCur } from '../lib/curr';
 import { unreadCount } from '../lib/chat';
 
 /** Actions d'un fournisseur qui modifient des données (prix, informations, conditions, photos, lots, conformité) */
-export const SUPPLIER_EDIT_TYPES = ['setMatrix', 'setSupplierProfile', 'setProductPhotos', 'addLot', 'removeLot', 'answerCompliance', 'setSupplierLogo', 'submitOffer', 'answerQuote'];
+export const SUPPLIER_EDIT_TYPES = [
+  'setProformaLine',
+  'setMatrix',
+  'setSupplierProfile',
+  'setProductPhotos',
+  'addLot',
+  'removeLot',
+  'answerCompliance',
+  'setSupplierLogo',
+  'submitOffer',
+  'answerQuote',
+];
 
 export interface Notice {
   /** Identifiant stable (sert à marquer comme lu) */

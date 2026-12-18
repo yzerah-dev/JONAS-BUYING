@@ -988,6 +988,8 @@ export function isAllowed(s: State, a: Action): boolean {
       if (a.qty === undefined && a.price === undefined) return false;
       if (a.qty !== undefined && !(Number.isFinite(a.qty) && a.qty > 0)) return false;
       if (a.price !== undefined && !(Number.isFinite(a.price) && a.price >= 0)) return false;
+      // Le fournisseur corrige prix et quantités de sa commande tant qu'elle n'est pas partie (JONAS est prévenu)
+      if (isSupplier(u)) return !!pf && pf.supplierId === u.supplierId && !pf.cancelled && !shipped(pf) && !pf.split && pf.lines.some((l) => l.productId === a.productId);
       return !!pf && canEditLines(u, pf) && pf.lines.some((l) => l.productId === a.productId);
     }
     case 'addProformaLines': {
@@ -3905,8 +3907,13 @@ function describe(s: State, a: Action): { target?: string; text: string } | null
       return { target: a.id, text: `Produit ${ref(a.productId)} annulé sur la proforma${a.reason?.trim() ? ` : ${a.reason.trim()}` : ''}` };
     case 'restoreLine':
       return { target: a.id, text: `Produit ${ref(a.productId)} rétabli sur la proforma` };
-    case 'setProformaLine':
-      return { target: a.id, text: `Produit ${ref(a.productId)} modifié sur la commande${a.qty !== undefined ? ` · qté ${a.qty}` : ''}${a.price !== undefined ? ` · PA ${a.price}` : ''}` };
+    case 'setProformaLine': {
+      const l0 = s.proformas.find((x) => x.id === a.id)?.lines.find((l) => l.productId === a.productId);
+      return {
+        target: a.id,
+        text: `Produit ${ref(a.productId)} modifié sur la commande${a.qty !== undefined ? ` · qté ${l0?.qty ?? '—'} → ${a.qty}` : ''}${a.price !== undefined ? ` · PA ${l0?.price ?? '—'} → ${a.price}` : ''}`,
+      };
+    }
     case 'deleteProforma':
       return { target: a.id, text: 'Proforma supprimée définitivement' };
     case 'cancelOrder':
