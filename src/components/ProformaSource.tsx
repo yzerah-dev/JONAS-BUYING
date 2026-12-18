@@ -25,7 +25,11 @@ export default function ProformaSource({ pf }: { pf: Proforma }) {
   const attach = async (blob: Blob, name: string, type: string) => {
     const fileId = newFileId(supplierScope(pf.supplierId), `${pf.id}-source`, files.length);
     await putBlob(fileId, blob);
-    dispatch({ type: 'attachProformaSource', id: pf.id, file: { fileId, name, size: blob.size, type: type || blob.type || 'application/octet-stream' } });
+    const mime = type || blob.type || 'application/octet-stream';
+    // Pas encore de PI : le fichier devient la proforma à signer (puis à envoyer) ; sinon il est gardé comme fichier source
+    const asPi = { type: 'uploadProforma' as const, id: pf.id, fileId, name, size: blob.size, mime };
+    if (!pf.versions?.length && auth.allowed(asPi)) dispatch(asPi);
+    else dispatch({ type: 'attachProformaSource', id: pf.id, file: { fileId, name, size: blob.size, type: mime } });
   };
   const open = async (f: (typeof files)[number], dl = false) => {
     const b = await getBlob(f.fileId);

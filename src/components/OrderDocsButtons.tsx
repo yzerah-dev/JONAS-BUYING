@@ -1,6 +1,6 @@
 // En-tête de la proforma : bon de commande JONAS (PDF), proforma fournisseur signée et tamponnée, envoi des deux au fournisseur
-import { useState } from 'react';
-import { Eye, FileSignature, Send } from 'lucide-react';
+import { useRef, useState } from 'react';
+import { Eye, FileSignature, Send, Upload } from 'lucide-react';
 import PdfViewer from './PdfViewer';
 import { signedVersion, useAuth, useStore } from '../data/store';
 import { remoteEnabled } from '../data/remote';
@@ -8,7 +8,52 @@ import type { Proforma } from '../data/types';
 import { mailRecipients, sendMailNow } from '../lib/mail/outbox';
 import { proformaBestPdf, purchaseOrderPdf } from '../lib/proformaPdf';
 import { toast } from './ui-shared';
-import { getBlob } from '../lib/files';
+import { getBlob, newFileId, putBlob, supplierScope } from '../lib/files';
+import { isSheet, sheetMime, SHEET_ACCEPT } from '../lib/excelImport';
+
+const PROFORMA_ACCEPT = `.pdf,.png,.jpg,.jpeg,${SHEET_ACCEPT},application/pdf,image/png,image/jpeg`;
+
+/**
+ * Pas encore de PI du fournisseur sur la commande (reprise du suivi, reçue par e-mail / WeChat) : JONAS la dépose ici.
+ * Elle devient la proforma à signer : « Proforma fournisseur » pour la voir, « Signer », puis « Envoyer la commande ».
+ */
+function UploadPiButton({ pf }: { pf: Proforma }) {
+  const { dispatch } = useStore();
+  const auth = useAuth();
+  const input = useRef<HTMLInputElement>(null);
+  const [busy, setBusy] = useState(false);
+  if (!auth.allowed({ type: 'uploadProforma', id: pf.id, fileId: 'x', name: 'x', size: 1, mime: 'application/pdf' })) return null;
+  return (
+    <>
+      <input
+        ref={input}
+        type="file"
+        hidden
+        accept={PROFORMA_ACCEPT}
+        aria-label={`Déposer la PI du fournisseur (${pf.id})`}
+        onChange={async (e) => {
+          const f = e.target.files?.[0];
+          e.target.value = '';
+          if (!f) return;
+          setBusy(true);
+          try {
+            const fileId = newFileId(supplierScope(pf.supplierId), pf.id, 0);
+            await putBlob(fileId, f);
+            dispatch({ type: 'uploadProforma', id: pf.id, fileId, name: f.name, size: f.size, mime: isSheet(f) ? sheetMime(f) : f.type || 'application/pdf' });
+            toast(`PI du fournisseur déposée sur ${pf.id} : « Proforma fournisseur » pour la voir, puis « Signer »`);
+          } catch {
+            toast('Envoi du fichier impossible, réessayez.');
+          } finally {
+            setBusy(false);
+          }
+        }}
+      />
+      <button className="btn primary" disabled={busy} onClick={() => input.current?.click()} title="PDF, Excel ou photo de la proforma reçue du fournisseur">
+        <Upload size={16} /> {busy ? 'Envoi…' : 'Déposer la PI fournisseur'}
+      </button>
+    </>
+  );
+}
 
 export default function OrderDocsButtons({ pf }: { pf: Proforma }) {
   const { state, dispatch } = useStore();
@@ -56,6 +101,7 @@ export default function OrderDocsButtons({ pf }: { pf: Proforma }) {
           <FileSignature size={16} /> {signed ? 'Proforma signée' : 'Proforma fournisseur'}
         </button>
       )}
+      {!hasPi && <UploadPiButton pf={pf} />}
       {!hasPi && !!pf.sourceFiles?.length && (
         <button
           className="btn"
