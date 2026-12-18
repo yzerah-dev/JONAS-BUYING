@@ -1,7 +1,7 @@
 import { lazy, Suspense, useState } from 'react';
 import AssortmentCard from '../components/AssortmentCard';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
-import { laterFields, type SupplierAction } from './supplierActions';
+import { laterFields, missingFields, type SupplierAction } from './supplierActions';
 import type { Key } from '../i18n/dict';
 import { ArrowLeft, FileText, Package, Search } from 'lucide-react';
 import { brandOf } from '../data/store';
@@ -150,6 +150,24 @@ export function PortalProductDetail() {
     [t('pp.material'), p.material && !/pr[ée]ciser/i.test(p.material) ? td(p.material) : t('pp.missingValue')],
     ...(productSize(p) ? ([[t('pp.size'), productSize(p)!.text]] as [string, React.ReactNode][]) : []),
   ];
+  const left = missingFields(state, p);
+  const packSection = (
+    <section className={`card pad ${awaitsSupplier(p) ? 'pp-await' : ''}`} aria-label={t('pp.pack')}>
+      <div className="card-title">
+        <Package size={18} className="green" /> {t('pp.pack')}
+      </div>
+      <div className="xs muted mb">{t('pp.deadline', { date: fmt.fdate(p.pack.artworkDeadline) })}</div>
+      <SupplierPackRounds product={p} />
+      <div className="sr-valid">
+        <ValidationCircuit product={p} />
+        <LastPackRejection product={p} />
+        <div className="row" style={{ justifyContent: 'flex-end' }}>
+          <PackDecision product={p} />
+        </div>
+      </div>
+    </section>
+  );
+  // Fiche produit (lot 6) : le travail à faire en haut (pack à valider, champs en 5 étapes), les informations sur le côté
   return (
     <>
       <Link to="/portail/produits" className="small muted row" style={{ gap: 4, marginBottom: 8 }}>
@@ -160,17 +178,31 @@ export function PortalProductDetail() {
           <h1>
             {p.ref} · {p.name}
           </h1>
-          <div className="page-sub">{!p.developed ? <Pill color="violet">{t('pp.inDev')}</Pill> : <PackPill product={p} prefix />}</div>
+          <div className="page-sub row wrap" style={{ gap: 8 }}>
+            <span>{left ? t('pp.fieldsLeft', { n: left }) : t('pp.fieldsDone')}</span>
+            {!p.developed ? <Pill color="violet">{t('pp.inDev')}</Pill> : <PackPill product={p} prefix />}
+          </div>
         </div>
       </div>
-      <div className="pp-detail">
+      <div className="pp-detail pp-work">
         <div className="col" style={{ gap: 16 }}>
+          {awaitsSupplier(p) && packSection}
+          <Suspense fallback={null}>
+            <MatrixPanel key={`mx-${p.id}`} p={p} mode="supplier" steps />
+          </Suspense>
+          {!awaitsSupplier(p) && packSection}
+          {p.display && (
+            <section className="card pad">
+              <SupplierDisplay product={p} />
+            </section>
+          )}
+          <SupplierCompliance product={p} />
+          <ProductLots p={p} />
+        </div>
+        <aside className="col" style={{ gap: 16 }}>
           <div className="card pad">
             <ProductGallery product={p} />
           </div>
-          <ProductChat p={p} />
-        </div>
-        <div className="col" style={{ gap: 16 }}>
           <section className="card pad" aria-label={t('pp.info')}>
             <div className="card-title">{t('pp.info')}</div>
             <dl className="pp-info">
@@ -184,35 +216,8 @@ export function PortalProductDetail() {
             <div className="bold small mt">{t('pp.description')}</div>
             <p className="small pp-desc">{p.description?.en || p.description?.fr || <span className="muted">{t('pp.noDesc')}</span>}</p>
           </section>
-          <section className={`card pad ${awaitsSupplier(p) ? 'pp-await' : ''}`} aria-label={t('pp.pack')}>
-            <div className="card-title">
-              <Package size={18} className="green" /> {t('pp.pack')}
-            </div>
-            <div className="xs muted mb">{t('pp.deadline', { date: fmt.fdate(p.pack.artworkDeadline) })}</div>
-            <SupplierPackRounds product={p} />
-            <div className="sr-valid">
-              <ValidationCircuit product={p} />
-              <LastPackRejection product={p} />
-              <div className="row" style={{ justifyContent: 'flex-end' }}>
-                <PackDecision product={p} />
-              </div>
-            </div>
-          </section>
-          {p.display && (
-            <section className="card pad">
-              <SupplierDisplay product={p} />
-            </section>
-          )}
-        </div>
-      </div>
-      <div className="mt">
-        <Suspense fallback={null}>
-          <MatrixPanel key={`mx-${p.id}`} p={p} mode="supplier" />
-        </Suspense>
-        <ProductLots p={p} />
-      </div>
-      <div className="mt">
-        <SupplierCompliance product={p} />
+          <ProductChat p={p} />
+        </aside>
       </div>
       <AssortmentCard key={p.id} p={p} readOnly />
       <section className="card pad mt" aria-label={t('pp.orders')}>

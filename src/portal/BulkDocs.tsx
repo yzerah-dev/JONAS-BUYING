@@ -1,6 +1,6 @@
 // Portail, Conteneurs & documents : dépôt groupé. Chaque fichier est rattaché à son conteneur d'après le n° de conteneur
 // (ou de booking) écrit dans son nom, et typé (BL, Invoice, Packing List, Telex release) ; écran de contrôle avant l'envoi.
-import { useState } from 'react';
+import { useEffect, useState, type RefObject } from 'react';
 import { Upload } from 'lucide-react';
 import { useStore } from '../data/store';
 import type { Container } from '../data/types';
@@ -24,15 +24,32 @@ export function containerOfName(name: string, list: Container[]): Container | un
   return list.find((c) => c.number && k.includes(key(c.number))) ?? list.find((c) => c.bookingNo && key(c.bookingNo).length >= 6 && k.includes(key(c.bookingNo)));
 }
 
-export default function BulkDocs() {
+/** Fichiers choisis depuis le bouton d'une ligne conteneur : rattachés à ce conteneur, typés d'après le nom ou les documents manquants */
+export type AddFiles = (files: File[], containerId?: string, missing?: string[]) => void;
+
+export default function BulkDocs({ addRef }: { addRef?: RefObject<AddFiles | null> }) {
   const { containers } = usePortal();
   const { dispatch } = useStore();
   const { t } = useT();
   const open = containers.filter((c) => ['booke', 'en_transit', 'arrive'].includes(c.status));
   const [rows, setRows] = useState<Row[]>([]);
   const [busy, setBusy] = useState(false);
+  const take: AddFiles = (fs, containerId, missing = []) =>
+    setRows((prev) => {
+      const out = [...prev];
+      for (const file of fs) {
+        const cid = containerId ?? containerOfName(file.name, open)?.id ?? '';
+        let doc: string = guessDoc(file.name);
+        // Bouton d'une ligne : type deviné, sinon le premier document manquant pas encore pris
+        if (containerId && (!doc || !missing.includes(doc))) doc = missing.find((d) => !out.some((r) => r.containerId === cid && r.doc === d)) ?? doc;
+        out.push({ file, containerId: cid, doc });
+      }
+      return out;
+    });
+  useEffect(() => {
+    if (addRef) addRef.current = take;
+  });
   if (!open.length) return null;
-  const take = (fs: File[]) => setRows([...rows, ...fs.map((file) => ({ file, containerId: containerOfName(file.name, open)?.id ?? '', doc: guessDoc(file.name) }))]);
   const ready = rows.filter((r) => r.containerId && r.doc);
   const send = async () => {
     setBusy(true);
@@ -53,12 +70,9 @@ export default function BulkDocs() {
     toast(t('bulk.sent', { n }));
   };
   return (
-    <section className="card pad mb bulk-docs" aria-label={t('bulk.title')}>
-      <div className="card-title">
-        <Upload size={18} className="green" /> {t('bulk.title')}
-      </div>
-      <p className="small muted">{t('bulk.hint')}</p>
-      <FileDrop multiple onFiles={take} ariaLabel={t('bulk.drop')} accept=".pdf,.xlsx,.xls,.png,.jpg,.jpeg,application/pdf,image/png,image/jpeg" />
+    <section className="mb bulk-docs" aria-label={t('bulk.title')}>
+      {/* Une seule zone compacte : glisser tous les fichiers, contrôle avant l'envoi */}
+      <FileDrop multiple onFiles={take} ariaLabel={t('bulk.drop')} label={t('bulk.title')} hint={t('bulk.hint')} accept=".pdf,.xlsx,.xls,.png,.jpg,.jpeg,application/pdf,image/png,image/jpeg" />
       {rows.length > 0 && (
         <>
           <table className="tbl mt" aria-label={t('bulk.check')}>

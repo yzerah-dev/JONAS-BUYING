@@ -34,7 +34,23 @@ const REGIMES = MATRIX_LISTS.REGIME ?? [];
 
 type Mode = 'jonas' | 'supplier';
 
-export default function MatrixPanel({ p, place, mode = 'jonas' }: { p: Product; place?: MatrixPlace; mode?: Mode }) {
+/** Portail fournisseur : les champs en 5 petites étapes (lot 6) */
+export type MatrixStep = 'product' | 'pack' | 'pallet' | 'compliance' | 'terms';
+export const MATRIX_STEPS: MatrixStep[] = ['product', 'pack', 'pallet', 'compliance', 'terms'];
+export const stepOf = (f: MatrixField): MatrixStep =>
+  REGIME_CODES.includes(f.code)
+    ? 'compliance'
+    : [4, 5, 6, 7, 8].includes(f.bloc)
+      ? 'pack'
+      : f.bloc === 9
+        ? 'pallet'
+        : f.bloc === 2 || f.bloc === 26
+          ? 'terms'
+          : f.bloc >= 10 && f.bloc <= 20
+            ? 'compliance'
+            : 'product';
+
+export default function MatrixPanel({ p, place, mode = 'jonas', steps = false }: { p: Product; place?: MatrixPlace; mode?: Mode; steps?: boolean }) {
   const { state, dispatch } = useStore();
   const { t, lang } = useT();
   const u = currentUser(state);
@@ -43,6 +59,7 @@ export default function MatrixPanel({ p, place, mode = 'jonas' }: { p: Product; 
   const [draft, setDraft] = useState<Record<string, string>>({});
   const [adding, setAdding] = useState(false);
   const [editRegimes, setEditRegimes] = useState(false);
+  const [step, setStep] = useState<MatrixStep | null>(null);
   // Bloc repliable (« Masquer » / « Afficher »), mémorisé par onglet sur cet appareil
   const hideKey = `jb-mx-hidden-${mode}-${place ?? 'all'}`;
   const [hidden, setHidden] = useState(() => {
@@ -78,6 +95,10 @@ export default function MatrixPanel({ p, place, mode = 'jonas' }: { p: Product; 
   // Champs affichés : ceux de l'onglet (JONAS) ; côté fournisseur, seulement les siens, tous onglets confondus
   const fields = mv.fields.filter((f) => (place ? f.place === place : true) && (mode === 'supplier' ? f.who === 'f' || f.who === 'v' : !REGIME_CODES.includes(f.code)));
   const showRegimes = mode === 'jonas' && place === 'conformite';
+  // Étapes : nombre de champs obligatoires encore vides par étape ; on ouvre la première étape qui en a
+  const leftIn = (st: MatrixStep) => fields.filter((f) => stepOf(f) === st && editable(f) && f.req && !fieldFilled(f, { ...mv.values, ...draft })).length;
+  const stepList = MATRIX_STEPS.filter((st) => fields.some((f) => stepOf(f) === st));
+  const active: MatrixStep | undefined = steps ? (step ?? stepList.find((st) => leftIn(st) > 0) ?? stepList[0]) : undefined;
   const dirty = Object.keys(draft).length;
   const set = (code: string, v: string) => setDraft((d) => ({ ...d, [code]: v }));
   const val = (f: MatrixField) => draft[f.code] ?? mv.values[f.code] ?? '';
@@ -85,11 +106,14 @@ export default function MatrixPanel({ p, place, mode = 'jonas' }: { p: Product; 
 
   if (!fields.length && !showRegimes) return null;
 
-  function save() {
+  function save(): boolean {
     const values = Object.fromEntries(Object.entries(draft).filter(([c, v]) => (mv.source[c] === 'fiche' ? true : (p.matrix?.values[c] ?? '') !== v.trim())));
     if (Object.keys(values).length) {
       const errs = matrixErrors(values, mv.values);
-      if (errs.length) return toast(`${t('mx.invalid')} ${errs.join(' · ')}`);
+      if (errs.length) {
+        toast(`${t('mx.invalid')} ${errs.join(' · ')}`);
+        return false;
+      }
       // Dimensions du carton : un volume qui change de plus de 5 % touche la commande et le plan de chargement
       if (['CT03', 'CT04', 'CT05'].some((c) => c in values) && p.cbmCarton > 0) {
         const dim = (c: string) => Number((values[c] ?? mv.values[c] ?? '').replace(',', '.'));
@@ -99,7 +123,7 @@ export default function MatrixPanel({ p, place, mode = 'jonas' }: { p: Product; 
         if (L > 0 && W > 0 && H > 0) {
           const cbm = (L * W * H) / 1e6;
           const delta = (cbm - p.cbmCarton) / p.cbmCarton;
-          if (Math.abs(delta) > 0.05 && !window.confirm(t('mx.cbmConfirm', { from: p.cbmCarton.toFixed(3), to: cbm.toFixed(3), pct: Math.round(delta * 100) }))) return;
+          if (Math.abs(delta) > 0.05 && !window.confirm(t('mx.cbmConfirm', { from: p.cbmCarton.toFixed(3), to: cbm.toFixed(3), pct: Math.round(delta * 100) }))) return false;
         }
       }
       dispatch({ type: 'setMatrix', productId: p.id, values });
@@ -107,6 +131,7 @@ export default function MatrixPanel({ p, place, mode = 'jonas' }: { p: Product; 
     }
     setDraft({});
     setAdding(false);
+    return true;
   }
 
   function toggleRegime(r: string) {
@@ -279,10 +304,11 @@ export default function MatrixPanel({ p, place, mode = 'jonas' }: { p: Product; 
   }
 
   // Regroupés par thème : onglet (portail fournisseur) puis bloc de la matrice
-  const groups = (place ? [place] : PLACES)
+  const shownFields = active ? fields.filter((f) => stepOf(f) === active) : fields;
+  const groups = (active ? [undefined] : place ? [place] : PLACES)
     .map((pl) => ({
-      pl,
-      blocks: [...new Set(fields.filter((f) => f.place === pl).map((f) => f.bloc))].map((b) => ({ b, fs: fields.filter((f) => f.place === pl && f.bloc === b) })),
+      pl: pl ?? 'info',
+      blocks: [...new Set(shownFields.filter((f) => !pl || f.place === pl).map((f) => f.bloc))].map((b) => ({ b, fs: shownFields.filter((f) => (!pl || f.place === pl) && f.bloc === b) })),
     }))
     .filter((g) => g.blocks.length || (showRegimes && g.pl === 'conformite'));
   const todo = fields.filter((f) => editable(f) && f.req && !fieldFilled(f, mv.values)).length;
@@ -295,11 +321,28 @@ export default function MatrixPanel({ p, place, mode = 'jonas' }: { p: Product; 
         </div>
         <span className={`mx-chip ${todo ? 'warn' : 'ok'}`}>{todo ? t('mx.myTodo', { n: todo }) : t('mx.myDone')}</span>
         <span className="grow" />
-        <button type="button" className="btn xs ghost" aria-expanded={!hidden} onClick={toggleHidden}>
-          {hidden ? t('mx.show') : t('mx.hide')}
-        </button>
+        {!steps && (
+          <button type="button" className="btn xs ghost" aria-expanded={!hidden} onClick={toggleHidden}>
+            {hidden ? t('mx.show') : t('mx.hide')}
+          </button>
+        )}
       </div>
-      {!hidden && (
+      {steps && (
+        <div className="mxs-steps" role="group" aria-label={t('mx.steps')}>
+          {stepList.map((st, i) => {
+            const n = leftIn(st);
+            return (
+              <button key={st} type="button" className={`${st === active ? 'on' : ''} ${n ? 'todo' : 'ok'}`} aria-pressed={st === active} onClick={() => setStep(st)}>
+                <b>
+                  {i + 1}. {t(`mx.step.${st}`)}
+                </b>
+                <small>{n ? t('mx.stepLeft', { n }) : t('mx.stepDone')}</small>
+              </button>
+            );
+          })}
+        </div>
+      )}
+      {(steps || !hidden) && (
         <>
           <p className="small muted mx-intro">
             {mode === 'supplier' ? t('mx.toCompleteSub') : t('mx.legend')}{' '}
@@ -354,7 +397,7 @@ export default function MatrixPanel({ p, place, mode = 'jonas' }: { p: Product; 
 
           {groups.map((g) => (
             <div key={g.pl} className="mxp-group">
-              {!place && <h3 className="mxp-place">{t(`mx.place.${g.pl}`)}</h3>}
+              {!place && !active && <h3 className="mxp-place">{t(`mx.place.${g.pl}`)}</h3>}
               {g.blocks.map(({ b, fs }) => (
                 <div key={b} className="mxp-block">
                   <h4>{blockTitle(mv.blocks.find((x) => x.index === b)?.name ?? '')}</h4>
@@ -373,9 +416,23 @@ export default function MatrixPanel({ p, place, mode = 'jonas' }: { p: Product; 
             <div className="mx-form-f mxp-foot">
               {dirty > 0 && <span className="xs muted">{t('mx.pending', { n: dirty })}</span>}
               <span className="grow" />
-              <button type="button" className="btn sm primary" disabled={!dirty} onClick={save}>
-                <Save size={14} /> {t('mx.save')}
-              </button>
+              {active ? (
+                <button
+                  type="button"
+                  className="btn primary"
+                  onClick={() => {
+                    if (dirty && !save()) return;
+                    const next = stepList[stepList.indexOf(active) + 1];
+                    if (next) setStep(next);
+                  }}
+                >
+                  <Save size={14} /> {stepList.indexOf(active) < stepList.length - 1 ? t('mx.saveNext') : t('mx.save')}
+                </button>
+              ) : (
+                <button type="button" className="btn sm primary" disabled={!dirty} onClick={save}>
+                  <Save size={14} /> {t('mx.save')}
+                </button>
+              )}
             </div>
           )}
         </>

@@ -1,14 +1,13 @@
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import SupplierProfileCard from '../components/SupplierProfileCard';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { PriceCell, QtyCell } from '../components/OrderLineEdit';
 import { matrixView } from '../lib/matrix';
-import { AlertTriangle, Calendar, Check, Container as Ctn, Download, Euro, FileText, LayoutGrid, List, Package, Pencil, Scissors, Send, Ship, Truck, Upload } from 'lucide-react';
+import { AlertTriangle, Calendar, Check, Download, Euro, FileText, LayoutGrid, List, Package, Pencil, Send, Ship, Truck, Upload } from 'lucide-react';
 import {
   allocatedQty,
   byId,
   containerCbm,
-  containerEtd,
   containerProformas,
   containerQty,
   lineCbm,
@@ -24,6 +23,7 @@ import {
   hasDeposit,
   useAuth,
   balanceSchedule,
+  bookingStage,
 } from '../data/store';
 import SupplierPackRounds from './SupplierPackRounds';
 import { BrandLogo, ContainerStatusPill, Kpi, PackPill, Pill, ProductPic, ProductThumb, Seg, SupplierLogo, ValidationCircuit } from '../components/ui';
@@ -40,13 +40,13 @@ import { TODAY, addDays, weekStart } from '../lib/format';
 import { useT } from '../i18n';
 import { usePortal } from './usePortal';
 import { LateBox, RequestChange } from './OrderChanges';
-import { ctnShipped, docsDue, pfStage } from './supplierActions';
-import BulkDocs from './BulkDocs';
-import { groupActions, type ActionKind, type SupplierAction } from './supplierActions';
+import { ctnEtd, ctnShipped, docsDue, pfStage } from './supplierActions';
+import BulkDocs, { type AddFiles } from './BulkDocs';
+import { type ActionKind, type SupplierAction } from './supplierActions';
 import type { Key } from '../i18n/dict';
 import { productSize } from '../lib/productSize';
 import { downloadPaymentProof } from '../lib/paymentProof';
-import { ContainerDocLink, ContainerDocUpload } from '../components/ContainerDoc';
+import { ContainerDocLink } from '../components/ContainerDoc';
 import { proformaDocPdf } from '../lib/proformaPdf';
 import { saveBlob } from '../lib/files';
 export { PortalProducts, PortalProductDetail } from './PortalProduct';
@@ -63,76 +63,106 @@ function sumByCurrency(items: { cur: string; v: number }[]) {
   return [...by].map(([c, v]) => money(Math.round(v), c).replace(/,00(?=\s|$)/, '')).join(' + ');
 }
 
+/** Tâches regroupées sur une seule ligne par section (« Déposer les documents de 4 conteneurs ») ; les autres : une ligne chacune */
+const GROUPED: ActionKind[] = ['late', 'pfUpload', 'split', 'docs', 'pack', 'dieCut', 'compliance', 'message', 'rfq', 'offer'];
+type HomeSection = 'late' | 'before' | 'next';
+/** Section de l'accueil : en retard, avant le départ (échéance dans les 21 jours, délai du transitaire), ensuite */
+export const homeSection = (a: SupplierAction, today = TODAY): HomeSection => (a.urgency === 'late' ? 'late' : a.due && a.due <= addDays(today, 21) ? 'before' : 'next');
+
 export function PortalHome() {
   const { state, supplier, user, actions } = usePortal();
   const { t: tr, fmt } = useT();
   const { fdate, fshort, weekLabel } = fmt;
-  // Accueil : les actions de la fonction unique supplierActions, regroupées par type, les plus urgentes d'abord
-  const ICON: Record<ActionKind, React.ReactNode> = {
-    late: <AlertTriangle size={26} />,
-    pfUpload: <FileText size={26} />,
-    split: <Truck size={26} />,
-    booking: <Calendar size={26} />,
-    bookingProposal: <Calendar size={26} />,
-    loadingDate: <Calendar size={26} />,
-    plan: <Truck size={26} />,
-    docs: <Ctn size={26} />,
-    pack: <Package size={26} />,
-    dieCut: <Scissors size={26} />,
-    fields: <Pencil size={26} />,
-    compliance: <AlertTriangle size={26} />,
-    rfq: <FileText size={26} />,
-    offer: <Euro size={26} />,
-    message: <FileText size={26} />,
-  };
-  const label = (a: SupplierAction) => {
+  // Accueil : UNE liste, la plus urgente en haut. Une ligne = une tâche (ou un groupe de tâches du même type), un seul bouton.
+  const itemLabel = (a: SupplierAction) => {
     const c = a.containerId ? state.containers.find((x) => x.id === a.containerId) : undefined;
     const p = a.productIds.length === 1 ? state.products.find((x) => x.id === a.productIds[0]) : undefined;
-    const what =
-      a.kind === 'fields'
-        ? `${a.pfIds[0]} · ${tr('home.item.products', { n: a.n })}`
-        : a.kind === 'docs'
-          ? `${c?.number ?? c?.id} · ${(a.docs ?? []).map((d) => d.split('.')[0]).join(', ')}`
-          : c
-            ? (c.number ?? c.id)
-            : p
-              ? p.ref
-              : (a.pfIds[0] ?? a.id.replace(/^(rfq|of)-/, ''));
-    return `${what}${a.due ? ` · ${a.urgency === 'late' ? tr('home.item.lateSince', { date: fshort(a.due) }) : tr('home.item.due', { date: fshort(a.due) })}` : ''}`;
+    if (a.kind === 'fields') return `${a.pfIds[0]} · ${tr('home.item.fields', { n: a.n, f: a.fields ?? 0 })}`;
+    if (a.kind === 'docs') return `${c?.number ?? c?.id} · ${(a.docs ?? []).map((d) => d.split('.')[0]).join(', ')}`;
+    if (c) return `${c.number ?? c.id}${a.pfIds[0] ? ` · ${a.pfIds[0]}` : ''}`;
+    if (p) return p.ref;
+    if (a.productIds.length > 1) return `${a.pfIds[0] ?? tr('home.item.noOrder')} · ${tr('home.item.products', { n: a.productIds.length })}`;
+    return a.pfIds[0] ?? a.id.replace(/^(rfq|of)-/, '');
   };
-  const todo = groupActions(actions).map((g) => ({ ...g, icon: ICON[g.kind], text: tr(`home.todo.k.${g.kind}` as Key) }));
+  type Row = { key: string; kind: ActionKind; items: SupplierAction[]; n: number; due?: string; to: string };
+  const rowsOf = (list: SupplierAction[]): Row[] => {
+    const out: Row[] = [];
+    for (const a of list) {
+      const g = GROUPED.includes(a.kind) ? out.find((r) => r.kind === a.kind) : undefined;
+      if (g) {
+        g.items.push(a);
+        if (a.due && (!g.due || a.due < g.due)) g.due = a.due;
+      } else out.push({ key: a.id, kind: a.kind, items: [a], n: 0, due: a.due, to: a.to });
+    }
+    for (const r of out) {
+      r.n = r.items.some((i) => i.productIds.length) && r.kind !== 'fields' ? new Set(r.items.flatMap((i) => i.productIds)).size : r.kind === 'fields' ? r.items[0].n : r.items.length;
+      if (r.items.length > 1) r.to = r.items[0].to.split('?')[0];
+    }
+    return out.sort((x, y) => (x.due ?? '9999').localeCompare(y.due ?? '9999'));
+  };
+  const SECTIONS: HomeSection[] = ['late', 'before', 'next'];
+  const bySection = SECTIONS.map((sec) => ({ sec, rows: rowsOf(actions.filter((a) => homeSection(a) === sec)) })).filter((x) => x.rows.length);
+  const lateN = bySection.find((x) => x.sec === 'late')?.rows.length ?? 0;
+  const total = bySection.reduce((n, x) => n + x.rows.length, 0);
+  const chip = (r: Row, sec: HomeSection) => {
+    if (sec === 'late') {
+      const days = r.due ? Math.round((Date.parse(TODAY) - Date.parse(r.due)) / 864e5) : 0;
+      return days > 0 ? tr('home.chip.daysLate', { n: days }) : tr('home.chip.late');
+    }
+    return r.due ? fshort(r.due) : tr(`home.chip.${r.kind}` as Key);
+  };
 
   return (
     <>
       <div className="page-head">
-        <SupplierLogo supplier={supplier!} size={56} />
+        <SupplierLogo supplier={supplier!} size={48} />
         <div>
           <h1>{tr('home.welcome', { name: user.name })}</h1>
           <div className="page-sub">{tr('home.sub', { supplier: supplier!.name, date: fdate(TODAY), week: weekLabel(TODAY) })}</div>
         </div>
       </div>
-      <h2 className="ph-title">{tr('home.todo.title')}</h2>
-      {todo.length ? (
-        <div className="ph-todo">
-          {todo.map((x) => (
-            <div key={x.kind} className={`ph-card ${x.urgency}`} data-kind={x.kind}>
-              <span className="ph-ic">{x.icon}</span>
-              <span className="ph-n">{x.n}</span>
-              <span className="ph-txt">{x.text}</span>
-              <ul className="ph-items">
-                {x.items.slice(0, 4).map((a) => (
-                  <li key={a.id} className={a.urgency}>
-                    <Link to={a.to}>{label(a)} ›</Link>
-                  </li>
-                ))}
-                {x.items.length > 4 && <li className="muted">+ {x.items.length - 4}</li>}
-              </ul>
-              <Link to={x.to} className="btn primary ph-go">
-                {tr('home.open')} ›
-              </Link>
+      <div className="ph-head">
+        <h2 className="ph-title">{total ? (lateN ? tr('home.count.late', { n: total, late: lateN }) : tr('home.count', { n: total })) : tr('home.todo.title')}</h2>
+        {total > 0 && <span className="muted">{tr('home.sorted')}</span>}
+      </div>
+      {actions.some((a) => a.kind === 'docs') && <BulkDocs />}
+      {total ? (
+        bySection.map(({ sec, rows }) => (
+          <section key={sec} className={`ph-sec ${sec}`} aria-label={tr(`home.sec.${sec}` as Key)}>
+            <h3 className="ph-sec-title">
+              {tr(`home.sec.${sec}` as Key)} <span className="muted">· {tr('home.secCount', { n: rows.length })}</span>
+            </h3>
+            <div className="ph-list">
+              {rows.map((r) => (
+                <div key={r.key} className={`ph-card ph-row ${sec}`} data-kind={r.kind}>
+                  <span className={`ph-chip ${sec}`}>{chip(r, sec)}</span>
+                  <div className="ph-body">
+                    <div className="ph-line">
+                      {r.kind === 'fields' ? (
+                        <span className="ph-txt">{tr('home.row.fields', { n: r.n })}</span>
+                      ) : (
+                        <>
+                          <span className="ph-n">{r.n}</span> <span className="ph-txt">{tr(`home.todo.k.${r.kind}` as Key)}</span>
+                        </>
+                      )}
+                    </div>
+                    <ul className="ph-items">
+                      {r.items.slice(0, 6).map((a) => (
+                        <li key={a.id}>
+                          <Link to={a.to}>{itemLabel(a)}</Link>
+                        </li>
+                      ))}
+                      {r.items.length > 6 && <li className="muted">+ {r.items.length - 6}</li>}
+                    </ul>
+                  </div>
+                  <Link to={r.to} className={`btn ph-go${sec === 'late' ? ' primary' : ''}`}>
+                    {tr(`home.btn.${r.kind}` as Key)}
+                  </Link>
+                </div>
+              ))}
             </div>
-          ))}
-        </div>
+          </section>
+        ))
       ) : (
         <div className="card pad ph-done">{tr('home.allDone')}</div>
       )}
@@ -617,139 +647,345 @@ export function PortalPacks() {
 }
 
 // ---------------------------------------------------------------------------
+/**
+ * Plan de chargement et booking sur UNE page (lot 6) : choisir la commande, vérifier le plan, puis confirmer la date.
+ * L'éditeur détaillé des conteneurs (glisser-déposer) s'ouvre avec « Modifier les conteneurs ».
+ */
 export function PortalLoading() {
-  const { proformas, bookingsToDo } = usePortal();
-  const open = proformas.filter((p) => !['en_transit', 'arrive'].includes(p.status));
+  const { state, proformas, actions } = usePortal();
+  const { t, fmt } = useT();
+  const { fshort, num } = fmt;
+  const open = proformas.filter((p) => !p.cancelled && !['en_transit', 'arrive'].includes(p.status) && p.status !== 'a_signer');
   const [params, setParams] = useSearchParams();
-  // Proforma affichée par défaut figée à l'ouverture
-  const [initialPf] = useState(bookingsToDo[0]?.id ?? open[0]?.id);
+  const ctnParam = params.get('c');
+  // Commandes avec une action de chargement / booking en premier
+  const LOAD: ActionKind[] = ['booking', 'bookingProposal', 'loadingDate', 'plan'];
+  const todo = [...new Set(actions.filter((a) => LOAD.includes(a.kind)).flatMap((a) => a.pfIds))].filter((id) => open.some((p) => p.id === id));
+  const ctnPf = ctnParam ? state.containers.find((c) => c.id === ctnParam)?.allocations[0]?.proformaId : undefined;
+  // Puis les bookings en cours (chez le transitaire, en validation)
+  const inProgress = open.filter((p) => ['transitaire', 'validation'].includes(bookingStage(p) ?? '')).map((p) => p.id);
+  const [initialPf] = useState(ctnPf ?? todo[0] ?? inProgress[0] ?? open[0]?.id);
   const pfId = params.get('pf') ?? initialPf;
   const pf = open.find((p) => p.id === pfId);
-  const { t } = useT();
+  const stage = pf ? bookingStage(pf) : undefined;
+  const [editFor, setEditFor] = useState<string | null>(null);
+  // L'éditeur est ouvert d'office sauf quand une demande de booking attend le fournisseur (on vérifie d'abord le plan)
+  const editing = !!pf && (editFor === pf.id || !!ctnParam || !['fournisseur', 'validation'].includes(stage ?? ''));
+  const done = proformas.filter((p) => p.booking?.answeredAt).sort((x, y) => y.booking!.answeredAt!.localeCompare(x.booking!.answeredAt!));
+  const choose = (id: string) => {
+    setParams({ pf: id });
+    setEditFor(null);
+  };
   return (
     <>
       <div className="page-head">
-        <h1>{t('loading.title')}</h1>
-        <span className="page-sub">{t('loading.sub')}</span>
+        <div>
+          <h1>{t('ld.title')}</h1>
+          <span className="page-sub">{t('ld.sub')}</span>
+        </div>
       </div>
-      {bookingsToDo.length > 0 && (
-        <Link to="/portail/booking" className="card pad mb row wrap" style={{ borderColor: 'var(--orange)' }}>
-          <AlertTriangle className="orange" />
-          <b>{t('loading.bookingAlert')}</b>
-          {bookingsToDo.map((p) => (
-            <Pill key={p.id} color="orange">
-              {p.id} · {p.booking!.containers} × 40HC
-            </Pill>
+      <div className="ld-pick mb">
+        <label className="small muted" htmlFor="ld-pf">
+          {t('loading.proforma')}
+        </label>
+        <select id="ld-pf" className="input" value={pfId ?? ''} onChange={(e) => choose(e.target.value)}>
+          {open.map((p) => (
+            <option key={p.id} value={p.id}>
+              {p.id}
+              {p.piNumber ? ` · ${p.piNumber}` : ''} · {p.title}
+              {todo.includes(p.id) ? ` · ${t('ld.yourTurn')}` : ''}
+            </option>
           ))}
-        </Link>
-      )}
-      <div className="row wrap mb">
-        <span className="small muted">{t('loading.proforma')}</span>
-        <Seg value={pfId ?? ''} onChange={(v) => setParams({ pf: v })} options={open.map((p) => ({ id: p.id, label: p.id }))} />
+        </select>
+        {todo
+          .filter((id) => id !== pfId)
+          .map((id) => (
+            <button key={id} type="button" className="pill orange ld-chip" onClick={() => choose(id)}>
+              {id} · {t('ld.yourTurn')}
+            </button>
+          ))}
       </div>
-      {pf ? <LogisticsTab pf={pf} portal /> : <div className="card empty">{t('loading.none')}</div>}
+      {!pf ? (
+        <div className="card empty">{t('loading.none')}</div>
+      ) : (
+        <>
+          <div className="ld-head card pad mb">
+            <div>
+              <h2>
+                {pf.id}
+                {pf.booking ? ` · ${pf.booking.containers} × 40HC` : ''}
+              </h2>
+              <div className="muted">
+                {pf.title} · {num(pf.lines.reduce((n, l) => n + l.qty, 0))} pcs
+              </div>
+            </div>
+            <ol className="ld-steps" aria-label={t('ld.steps')}>
+              {[
+                { k: 'asked', done: !!pf.booking, date: pf.booking?.requestedAt.slice(0, 10) },
+                { k: 'confirm', done: !!pf.booking?.ackAt, now: stage === 'fournisseur', date: pf.booking?.ackAt?.slice(0, 10) },
+                // « À vous » seulement si la proposition attend encore l'accord du fournisseur ; sinon : qui doit agir
+                { k: 'offer', done: !!pf.booking?.answeredAt, now: stage === 'validation' && !pf.booking?.proposal?.supplierOk, who: pf.booking?.forwarder },
+                { k: 'loading', done: false, date: pf.booking?.loadingDate ?? pf.booking?.readyDate ?? pf.booking?.dateWanted },
+                { k: 'departure', done: false, date: pf.booking?.etd ?? pf.etd },
+              ].map((x) => (
+                <li key={x.k} className={x.done ? 'done' : x.now ? 'now' : ''}>
+                  <b>{t(`ld.step.${x.k}` as Key)}</b>
+                  <span>{x.now ? t('ld.yourTurnShort') : x.who ? x.who : x.date ? fshort(x.date) : '—'}</span>
+                </li>
+              ))}
+            </ol>
+          </div>
+          {stage === 'fournisseur' && <BookingAck pf={pf} onEdit={() => setEditFor(pf.id)} />}
+          {stage === 'validation' && (
+            <div className="card pad mb pb-answer pb-val">
+              <div className="pb-answer-head">
+                <span className="pb-alert green">
+                  <Ship size={22} />
+                </span>
+                <div className="grow">
+                  <h2>
+                    {pf.id} · {t('pb.toValidate')}
+                  </h2>
+                  <small>
+                    {t('be.ready', { date: fmt.fdate(pf.booking!.readyDate) })} · {pf.booking!.containers} × 40HC
+                  </small>
+                </div>
+              </div>
+              <BookingReview pf={pf} />
+            </div>
+          )}
+          {stage === 'transitaire' && <AtForwarder pf={pf} />}
+          {editing ? (
+            <section aria-label={t('ld.editor')}>
+              <LogisticsTab pf={pf} portal />
+            </section>
+          ) : (
+            <button type="button" className="btn mb" onClick={() => setEditFor(pf.id)}>
+              {t('ld.edit')}
+            </button>
+          )}
+        </>
+      )}
+      {done.length > 0 && (
+        <details className="card pad mt">
+          <summary className="card-title">
+            <Check size={18} className="green" /> {t('pb.history')} ({done.length})
+          </summary>
+          <div className="tbl-wrap">
+            <table className="tbl">
+              <thead>
+                <tr>
+                  <th>{t('pb.proforma')}</th>
+                  <th className="num">40HC</th>
+                  <th>{t('pb.fwdCol')}</th>
+                  <th>{t('pb.loading')}</th>
+                  <th>{t('pb.etd')}</th>
+                  <th>{t('pb.bookingNo')}</th>
+                </tr>
+              </thead>
+              <tbody>
+                {done.map((p) => (
+                  <tr key={p.id}>
+                    <td className="bold">{p.id}</td>
+                    <td className="num">{p.booking!.containers}</td>
+                    <td>{p.booking!.forwarder ?? '—'}</td>
+                    <td>{fshort(p.booking!.loadingDate)}</td>
+                    <td>{fshort(p.booking!.etd)}</td>
+                    <td>{p.booking!.bookingNo ?? '—'}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </details>
+      )}
     </>
   );
 }
 
-// ---------------------------------------------------------------------------
+type CtnGroup = 'late' | 'soon' | 'sea' | 'planned' | 'arrived';
 export function PortalContainers() {
   const { containers, REQUIRED_DOCS } = usePortal();
   const { t, fmt } = useT();
-  const { fshort, weekLabel } = fmt;
+  const { fshort } = fmt;
   // Ouvert depuis « Mes commandes » ou l'accueil : seulement les conteneurs de cette commande / ce conteneur
   const [params, setParams] = useSearchParams();
   const pfId = params.get('pf');
   const ctnId = params.get('c');
-  const shown = containers.filter((c) => (!pfId || c.allocations.some((a) => a.proformaId === pfId)) && (!ctnId || c.id === ctnId));
-  // Documents demandés : Invoice et Packing List avant le départ, BL seulement après l'ETD ; tri : en retard, cette semaine, à venir
-  const week = addDays(TODAY, 7);
-  const groupOf = (c: (typeof containers)[number]) => {
+  const [q, setQ] = useState('');
+  const [open, setOpen] = useState<string | null>(null);
+  const [allArrived, setAllArrived] = useState(false);
+  const addRef = useRef<AddFiles | null>(null);
+  const pickRef = useRef<HTMLInputElement>(null);
+  const target = useRef<{ id: string; docs: string[] } | null>(null);
+  const k = q.trim().toUpperCase();
+  const shown = containers.filter(
+    (c) =>
+      (!pfId || c.allocations.some((a) => a.proformaId === pfId)) &&
+      (!ctnId || c.id === ctnId) &&
+      (!k || [c.id, c.number, c.bookingNo, ...containerProformas(c)].some((x) => x?.toUpperCase().includes(k))),
+  );
+  // Retards d'abord, puis les départs proches (Invoice et Packing List avant le départ, BL après), puis en mer, à booker, arrivés
+  const groupOf = (c: (typeof containers)[number]): CtnGroup => {
     const d = docsDue(c);
-    return !d ? 'ok' : d.due < TODAY ? 'late' : d.due <= week ? 'week' : 'soon';
+    if (d) return d.due < TODAY ? 'late' : 'soon';
+    if (c.status === 'arrive') return 'arrived';
+    if (ctnShipped(c)) return 'sea';
+    return 'planned';
   };
-  const GROUPS = ['late', 'week', 'soon', 'ok'] as const;
+  const GROUPS: CtnGroup[] = ['late', 'soon', 'sea', 'planned', 'arrived'];
+  const lateN = shown.filter((c) => groupOf(c) === 'late').length;
+  const soonN = shown.filter((c) => groupOf(c) === 'soon').length;
+  const has = (c: (typeof containers)[number], d: string) => !!c.docFiles?.[d] || c.documents.includes(d);
+  const upload = (c: (typeof containers)[number], docs: string[]) => {
+    target.current = { id: c.id, docs };
+    pickRef.current?.click();
+  };
   return (
     <>
       <div className="page-head">
-        <h1>{t('containers.title')}</h1>
-        <span className="page-sub">{t('containers.sub')}</span>
-      </div>
-      {(pfId || ctnId) && (
-        <div className="row mb" style={{ gap: 10 }}>
-          <Pill color="green">{pfId ?? shown[0]?.number ?? ctnId}</Pill>
-          <button type="button" className="btn sm" onClick={() => setParams({})}>
-            {t('containers.all')}
-          </button>
+        <div>
+          <h1>{lateN ? t('ctn.h.late', { n: lateN }) : soonN ? t('ctn.h.soon', { n: soonN }) : t('containers.title')}</h1>
+          <span className="page-sub">{t('ctn.sub')}</span>
         </div>
-      )}
-      <BulkDocs />
+      </div>
+      <div className="row wrap mb ctn-tools">
+        <input className="input" type="search" placeholder={t('ctn.search')} aria-label={t('ctn.search')} value={q} onChange={(e) => setQ(e.target.value)} />
+        {(pfId || ctnId) && (
+          <>
+            <Pill color="green">{pfId ?? shown[0]?.number ?? ctnId}</Pill>
+            <button type="button" className="btn sm" onClick={() => setParams({})}>
+              {t('containers.all')}
+            </button>
+          </>
+        )}
+      </div>
+      <input
+        ref={pickRef}
+        type="file"
+        multiple
+        hidden
+        aria-label={t('ctn.pick')}
+        onChange={(e) => {
+          const fs = [...(e.target.files ?? [])];
+          if (fs.length && target.current) {
+            addRef.current?.(fs, target.current.id, target.current.docs);
+            document.querySelector('.bulk-docs')?.scrollIntoView({ block: 'start', behavior: 'smooth' });
+          }
+          e.target.value = '';
+        }}
+      />
+      <BulkDocs addRef={addRef} />
       {GROUPS.map((g) => {
-        const list = shown.filter((c) => groupOf(c) === g).sort((a, b) => (docsDue(a)?.due ?? containerEtd(b)).localeCompare(docsDue(b)?.due ?? containerEtd(a)));
+        let list = shown.filter((c) => groupOf(c) === g).sort((a, b) => (docsDue(a)?.due ?? ctnEtd(a)).localeCompare(docsDue(b)?.due ?? ctnEtd(b)));
+        if (g === 'arrived') list = list.reverse();
         if (!list.length) return null;
+        const more = g === 'arrived' && !allArrived && list.length > 10 ? list.length - 10 : 0;
+        if (more) list = list.slice(0, 10);
         return (
-          <section key={g} className={`card tbl-wrap mb ctn-group ${g}`} aria-label={t(`containers.g.${g}` as Key)}>
+          <section key={g} className={`card tbl-wrap mb ctn-group ${g}`} aria-label={t(`ctn.g.${g}` as Key)}>
             <div className="card-title pad">
-              {t(`containers.g.${g}` as Key)} ({list.length})
+              {t(`ctn.g.${g}` as Key)} <span className="muted">· {list.length + more}</span>
             </div>
-            <table className="tbl">
+            <table className="tbl ctn-tbl">
               <thead>
                 <tr>
                   <th>{t('col.container')}</th>
-                  <th>{t('col.proformas')}</th>
-                  <th>{t('col.etd')}</th>
+                  <th>{t('ctn.col.order')}</th>
+                  <th>{t('ctn.col.departure')}</th>
                   <th>{t('col.status')}</th>
                   <th>{t('col.documents')}</th>
+                  <th className="right">{t('ctn.col.action')}</th>
                 </tr>
               </thead>
               <tbody>
-                {list.map((c) => {
+                {list.flatMap((c) => {
                   const due = docsDue(c);
-                  const etdPassed = containerEtd(c) <= TODAY;
-                  return (
-                    <tr key={c.id} data-ctn={c.id}>
-                      <td className="bold">{c.number ?? c.id}</td>
-                      <td className="small">{containerProformas(c).join(', ')}</td>
-                      <td className="small">
-                        {weekLabel(containerEtd(c))} – {fshort(containerEtd(c))}
-                        {due && <div className={`xs ${g === 'late' ? 'red bold' : 'muted'}`}>{t('containers.dueBy', { date: fshort(due.due) })}</div>}
+                  const etd = ctnEtd(c);
+                  const days = due && due.due < TODAY ? Math.round((Date.parse(TODAY) - Date.parse(due.due)) / 864e5) : 0;
+                  const pfs = containerProformas(c);
+                  const files = REQUIRED_DOCS.filter((d) => c.docFiles?.[d]);
+                  const row = (
+                    <tr key={c.id} data-ctn={c.id} className={g === 'late' ? 'late' : ''}>
+                      <th scope="row" className="bold">
+                        {c.number ?? c.id}
+                        {c.number && c.bookingNo && <div className="xs muted">{c.bookingNo}</div>}
+                      </th>
+                      <td className="small">{pfs.length ? pfs.join(', ') : <span className="muted">{t('ctn.noOrder')}</span>}</td>
+                      <td className="small nowrap">{fshort(etd)}</td>
+                      <td>
+                        {days > 0 ? (
+                          <Pill color="red">{t('home.chip.daysLate', { n: days })}</Pill>
+                        ) : (
+                          /* Jamais « en transit » avant le départ */
+                          <ContainerStatusPill status={c.status === 'en_transit' && !ctnShipped(c) ? 'booke' : c.status} />
+                        )}
                       </td>
                       <td>
-                        {/* Jamais « en transit » avant le départ */}
-                        <ContainerStatusPill status={c.status === 'en_transit' && !ctnShipped(c) ? 'booke' : c.status} />
-                      </td>
-                      <td>
-                        <div className="row wrap" style={{ gap: 4 }}>
-                          {REQUIRED_DOCS.map((d) =>
-                            c.docFiles?.[d] ? (
-                              <span key={d} className="row" style={{ gap: 2 }}>
-                                <Pill color="green" icon={<Check size={11} />}>
-                                  {d.split('.')[0]}
+                        <div className="ctn-docs">
+                          {REQUIRED_DOCS.map((d) => {
+                            const name = t(`ctn.doc.${d.split('.')[0].replace(' ', '')}` as Key);
+                            if (has(c, d))
+                              return (
+                                <Pill key={d} color="green" icon={<Check size={11} />}>
+                                  {name}
                                 </Pill>
-                                <ContainerDocLink c={c} doc={d} />
-                              </span>
-                            ) : c.documents.includes(d) ? (
-                              <Pill key={d} color="green" icon={<Check size={11} />}>
-                                {d.split('.')[0]}
-                              </Pill>
-                            ) : due?.docs.includes(d) ? (
-                              <ContainerDocUpload key={d} c={c} doc={d} className="btn sm primary" done={t('containers.uploaded', { doc: d })}>
-                                <Upload size={12} /> {d.split('.')[0]}
-                              </ContainerDocUpload>
-                            ) : d === 'BL.pdf' && ['booke', 'en_transit'].includes(c.status) && !etdPassed ? (
-                              <span key={d} className="xs muted">
-                                {t('containers.blAfter')}
-                              </span>
-                            ) : null,
-                          )}
+                              );
+                            if (due?.docs.includes(d))
+                              return (
+                                <Pill key={d} color={g === 'late' ? 'red' : 'orange'}>
+                                  {t('ctn.missing', { doc: name })}
+                                </Pill>
+                              );
+                            if (d === 'BL.pdf' && ['booke', 'en_transit'].includes(c.status) && etd > TODAY)
+                              return (
+                                <span key={d} className="xs muted">
+                                  {t('containers.blAfter')}
+                                </span>
+                              );
+                            return null;
+                          })}
                           {!['booke', 'en_transit', 'arrive'].includes(c.status) && <span className="xs muted">{t('containers.afterBooking')}</span>}
                         </div>
                       </td>
+                      <td className="right">
+                        {due ? (
+                          <button type="button" className={`btn${g === 'late' ? ' primary' : ''}`} onClick={() => upload(c, due.docs)}>
+                            <Upload size={15} /> {t('ctn.upload', { n: due.docs.length })}
+                          </button>
+                        ) : files.length ? (
+                          <button type="button" className="btn" aria-expanded={open === c.id} onClick={() => setOpen(open === c.id ? null : c.id)}>
+                            {t('ctn.viewFiles')}
+                          </button>
+                        ) : null}
+                      </td>
                     </tr>
                   );
+                  if (open !== c.id || !files.length) return [row];
+                  return [
+                    row,
+                    <tr key={`${c.id}-files`} className="ctn-files">
+                      <td colSpan={6}>
+                        <div className="row wrap" style={{ gap: 12 }}>
+                          {files.map((d) => (
+                            <span key={d} className="row" style={{ gap: 4 }}>
+                              <ContainerDocLink c={c} doc={d} /> {c.docFiles![d].name}
+                            </span>
+                          ))}
+                        </div>
+                      </td>
+                    </tr>,
+                  ];
                 })}
               </tbody>
             </table>
+            {more > 0 && (
+              <div className="pad">
+                <button type="button" className="btn sm" onClick={() => setAllArrived(true)}>
+                  {t('ctn.showAll', { n: more })}
+                </button>
+              </div>
+            )}
           </section>
         );
       })}
@@ -891,99 +1127,9 @@ export function PortalFinance() {
 }
 
 // ---------------------------------------------------------------------------
-/**
- * Demandes de booking : le fournisseur prend en compte (plan, marchandise prête, boîtes demandées au transitaire),
- * puis le transitaire fait le booking. S'il ne passe pas par l'application, le fournisseur le saisit pour lui.
- */
+/** Ancienne page Bookings : même page que le plan de chargement (lot 6) */
 export function PortalBooking() {
-  const { proformas, bookingsToDo, bookingsAtForwarder, bookingsInValidation } = usePortal();
-  const { t, fmt } = useT();
-  const { fshort } = fmt;
-  const done = proformas.filter((p) => p.booking?.answeredAt).sort((a, b) => b.booking!.answeredAt!.localeCompare(a.booking!.answeredAt!));
-  return (
-    <>
-      <div className="page-head">
-        <h1>{t('pb.title')}</h1>
-        <span className="page-sub">{t('pb.sub')}</span>
-      </div>
-      <h3 className="pb-group">
-        {t('pb.toAck')} <span className="pill orange">{bookingsToDo.length}</span>
-      </h3>
-      {bookingsToDo.length ? bookingsToDo.map((pf) => <BookingAck key={pf.id} pf={pf} />) : <div className="card empty mb">{t('pb.none')}</div>}
-      {bookingsInValidation.length > 0 && (
-        <>
-          <h3 className="pb-group">
-            {t('pb.toValidate')} <span className="pill green">{bookingsInValidation.length}</span>
-          </h3>
-          {bookingsInValidation.map((pf) => (
-            <div key={pf.id} className="card pad mb pb-answer pb-val">
-              <div className="pb-answer-head">
-                <span className="pb-alert green">
-                  <Ship size={22} />
-                </span>
-                <div className="grow">
-                  <h2>
-                    {pf.id} · {pf.title}
-                  </h2>
-                  <small>
-                    {t('be.ready', { date: fmt.fdate(pf.booking!.readyDate) })} · {pf.booking!.containers} × 40HC
-                  </small>
-                </div>
-              </div>
-              <BookingReview pf={pf} />
-            </div>
-          ))}
-        </>
-      )}
-      {bookingsAtForwarder.length > 0 && (
-        <>
-          <h3 className="pb-group">
-            {t('pb.atFwd')} <span className="pill violet">{bookingsAtForwarder.length}</span>
-          </h3>
-          {bookingsAtForwarder.map((pf) => (
-            <AtForwarder key={pf.id} pf={pf} />
-          ))}
-        </>
-      )}
-      {done.length > 0 && (
-        <div className="card pad">
-          <div className="card-title">
-            <Check size={18} className="green" /> {t('pb.history')}
-          </div>
-          <div className="tbl-wrap">
-            <table className="tbl">
-              <thead>
-                <tr>
-                  <th>{t('pb.proforma')}</th>
-                  <th className="num">40HC</th>
-                  <th>{t('pb.fwdCol')}</th>
-                  <th>{t('pb.loading')}</th>
-                  <th>{t('pb.etd')}</th>
-                  <th>{t('pb.eta')}</th>
-                  <th>{t('pb.bookingNo')}</th>
-                  <th>{t('pb.byCol')}</th>
-                </tr>
-              </thead>
-              <tbody>
-                {done.map((p) => (
-                  <tr key={p.id}>
-                    <td className="bold">{p.id}</td>
-                    <td className="num">{p.booking!.containers}</td>
-                    <td>{p.booking!.forwarder ?? '—'}</td>
-                    <td>{fshort(p.booking!.loadingDate)}</td>
-                    <td>{fshort(p.booking!.etd)}</td>
-                    <td>{fshort(p.booking!.eta)}</td>
-                    <td>{p.booking!.bookingNo ?? '—'}</td>
-                    <td>{p.booking!.bookedBy === 'fournisseur' ? t('pb.bySup') : t('pb.byFwd')}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        </div>
-      )}
-    </>
-  );
+  return <PortalLoading />;
 }
 
 /** Boîtes demandées au transitaire : attente de son booking, ou saisie par le fournisseur pour lui */
@@ -1014,7 +1160,7 @@ function AtForwarder({ pf }: { pf: Proforma }) {
   );
 }
 
-function BookingAck({ pf }: { pf: Proforma }) {
+function BookingAck({ pf, onEdit }: { pf: Proforma; onEdit?: () => void }) {
   const { state, dispatch } = usePortal();
   const { t, fmt } = useT();
   const { fdate, num, dec } = fmt;
@@ -1086,9 +1232,15 @@ function BookingAck({ pf }: { pf: Proforma }) {
             <Package size={16} /> {t('pb.autoPlan')}
           </button>
         )}
-        <Link className="btn ghost" to={`/portail/chargement?pf=${pf.id}`}>
-          {t('pb.adjust')}
-        </Link>
+        {onEdit ? (
+          <button type="button" className="btn" onClick={onEdit}>
+            {t('ld.edit')}
+          </button>
+        ) : (
+          <Link className="btn" to={`/portail/chargement?pf=${pf.id}`}>
+            {t('pb.adjust')}
+          </Link>
+        )}
       </div>
 
       <h3 className="pb-sec">{t('pb.readySec')}</h3>
@@ -1108,6 +1260,7 @@ function BookingAck({ pf }: { pf: Proforma }) {
           <input id={`pb-note-${id}`} className="input" value={note} onChange={(e) => setNote(e.target.value)} />
         </label>
       </div>
+      {ready && ready < addDays(TODAY, 21) && <p className="pb-short">{t('ld.short', { n: Math.max(0, Math.round((Date.parse(ready) - Date.parse(TODAY)) / 864e5)) })}</p>}
       <div className="row" style={{ justifyContent: 'flex-end', marginTop: 12 }}>
         <button type="submit" className="btn primary" disabled={!cs.length} title={cs.length ? undefined : t('pb.needPlan')}>
           <Send size={16} /> {t('pb.ackSend')}

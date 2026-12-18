@@ -1,7 +1,7 @@
 import { useEffect, useRef } from 'react';
 import { UploadProgress } from '../components/UploadProgress';
 import { Navigate, NavLink, Outlet, useLocation } from 'react-router-dom';
-import { Bell, Boxes, Euro, FileText, Home } from 'lucide-react';
+import { Bell, Boxes, Container, Euro, FileText, Home, Truck } from 'lucide-react';
 import { isSupplier } from '../data/permissions';
 import { useTableLabels } from '../components/useTableLabels';
 import { Toaster } from '../components/ui';
@@ -52,20 +52,17 @@ function PortalShell() {
     );
   // Badges : la même liste d'actions que l'accueil (fonction unique supplierActions)
   const todo = actions.length;
-  const orderTodo = actions.filter((a) => a.pfIds.length && !a.productIds.length).length;
+  const LOADING_KINDS = ['booking', 'bookingProposal', 'loadingDate', 'plan', 'split'];
+  const orderTodo = actions.filter((a) => a.pfIds.length && !a.productIds.length && a.kind !== 'docs' && !LOADING_KINDS.includes(a.kind)).length;
   const productTodo = new Set(actions.flatMap((a) => a.productIds)).size;
+  const ctnTodo = actions.filter((a) => a.kind === 'docs').length;
+  const loadingTodo = actions.filter((a) => LOADING_KINDS.includes(a.kind)).length;
 
-  // Menu en 4 pages : À faire, Mes commandes, Mes produits, Paiements. Les autres écrans (packs, booking, documents,
-  // devis, conformité…) s'ouvrent depuis une carte « À faire » ou le bouton d'une commande ; le menu reste allumé sur la page mère.
+  // Menu : À faire, Commandes, Produits, Conteneurs, Plan de chargement (booking compris), Paiements. Les autres écrans
+  // (packs, devis, conformité…) s'ouvrent depuis une ligne « À faire » ; le menu reste allumé sur la page mère.
   const NAV = [
     { to: '/portail', label: t('nav.todo'), icon: Home, badge: todo, also: [] as string[] },
-    {
-      to: '/portail/commandes',
-      label: t('nav.orders'),
-      icon: FileText,
-      badge: orderTodo,
-      also: ['/portail/proformas', '/portail/booking', '/portail/chargement', '/portail/conteneurs'],
-    },
+    { to: '/portail/commandes', label: t('nav.orders'), icon: FileText, badge: orderTodo, also: ['/portail/proformas'] },
     {
       to: '/portail/produits',
       label: t('nav.products'),
@@ -74,6 +71,8 @@ function PortalShell() {
       badge: productTodo,
       also: ['/portail/packs', '/portail/conformite', '/portail/quotations', '/portail/offres'],
     },
+    { to: '/portail/conteneurs', label: t('nav.containers'), icon: Container, badge: ctnTodo, also: [] },
+    { to: '/portail/chargement', label: t('nav.loading'), icon: Truck, badge: loadingTodo, also: ['/portail/booking'] },
     { to: '/portail/finance', label: t('nav.finance'), icon: Euro, badge: 0, also: [] },
   ];
   const on = (n: (typeof NAV)[number]) => (n.to === '/portail' ? location.pathname === '/portail' : [n.to, ...n.also].some((x) => location.pathname === x || location.pathname.startsWith(x + '/')));

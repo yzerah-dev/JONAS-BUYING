@@ -13,7 +13,7 @@ test.describe('Portails en français, anglais et chinois', () => {
     await expect(nav).toContainText('My orders');
     await page.getByRole('button', { name: '中文', exact: true }).click();
     await expect(nav).toContainText('我的订单');
-    await expect(page.locator('main')).toContainText('需要您处理的事项');
+    await expect(page.locator('main')).toContainText('按出运日期排序');
     // Le choix est mémorisé
     await go(page, 'portail/booking');
     await expect(page.locator('main h1')).toContainText('订舱');

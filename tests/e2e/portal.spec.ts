@@ -29,6 +29,7 @@ test.describe('Portail fournisseur', () => {
   test('le fournisseur propose un plan de chargement par glisser-déposer', async ({ page }) => {
     await loginAs(page, 'Ms. Park');
     await go(page, 'portail/chargement');
+    await openEditor(page);
     await page.locator('tr[draggable="true"]').first().dragTo(page.locator('.ccard').first());
     await expect(toast(page)).toContainText('→ PLAN-');
     // La demande de booking reste à l'initiative de JONAS
@@ -100,6 +101,7 @@ test('conteneur créé par un fournisseur : numéro à son nom (jamais celui d�
   await resetApp(page);
   await loginAs(page, 'Ms. Park');
   await go(page, 'portail/chargement');
+  await openEditor(page);
   await page.locator('.ccard', { hasText: 'Nouveau conteneur' }).first().click();
   const ids = await page.evaluate(() => {
     const k = Object.keys(localStorage).find((x) => x.startsWith('jonas-buying-state'))!;
@@ -145,6 +147,7 @@ test('plan de chargement : supprimer un conteneur pas encore booké (ses quantit
   await resetApp(page);
   await loginAs(page, 'Ms. Park');
   await go(page, 'portail/chargement');
+  await openEditor(page);
   await page.locator('.ccard', { hasText: 'Nouveau conteneur' }).first().click();
   const count = () =>
     page.evaluate(() => {
@@ -240,3 +243,10 @@ test('acompte à 0 % : pas d’échéance d’acompte (JONAS et portail), seul l
   await page.getByRole('button', { name: /Détails/ }).click();
   await expect(page.locator('main')).toContainText('Pas d’acompte : rien à payer à la commande');
 });
+
+/** Plan de chargement et booking : l'éditeur des conteneurs s'ouvre avec « Modifier les conteneurs » quand un booking attend le fournisseur */
+async function openEditor(page: import('@playwright/test').Page) {
+  await expect(page.locator('.ld-head')).toBeVisible();
+  const b = page.getByRole('button', { name: 'Modifier les conteneurs' });
+  if (await b.count()) await b.first().click();
+}

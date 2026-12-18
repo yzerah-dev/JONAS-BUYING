@@ -72,10 +72,15 @@ test('référencement : suivi par onglet, champs à leur place, calculs auto, pa
   const sup = page.locator('section.mxp');
   await expect(sup.getByLabel(/^PR13 /)).toHaveCount(0);
   await expect(sup.getByLabel(/^GE02 /)).toHaveCount(0);
+  // Champs en 5 étapes : la saisie est gardée d'une étape à l'autre jusqu'à l'enregistrement
+  const step = (name: RegExp) => sup.locator('.mxs-steps').getByRole('button', { name }).click();
+  await step(/^\d\. Conditions/);
   await sup.getByLabel(/^CO05 /).fill('4800');
+  await step(/^\d\. Produit/);
   await sup.getByLabel(/^PR05 /).fill('2');
   await expect(sup.getByRole('table', { name: /^PR24 / }).locator('tbody tr')).toHaveCount(2);
   await sup.getByRole('textbox', { name: 'Pièce 2 Longueur' }).fill('12');
+  await step(/^\d\. Pack et carton/);
   await sup
     .getByRole('radiogroup', { name: /^IN01 / })
     .getByRole('radio')

@@ -71,35 +71,60 @@ export default function PortalOrders() {
         </label>
       </div>
       {!list.length && <div className="card pad empty">{t('flow.none')}</div>}
-      <div className="po-list">
-        {list.map((r) => {
-          const next = r.mine[0];
-          return (
-            <div key={r.pf.id} className={`po-row ${next ? 'you' : ''} ${r.st.stage === 'late' ? 'late' : ''}`} data-pf={r.pf.id}>
-              <Link to={`/portail/proformas?pf=${r.pf.id}`} className="po-id">
-                <b>{r.pf.id}</b>
-                <span className="po-sub">
-                  {r.pf.piNumber ? `PI ${r.pf.piNumber} · ` : ''}
-                  {t('orders.departure')} {fmt.weekLabel(r.pf.etd)} · {fmt.fshort(r.pf.etd)} · {r.pf.lines.length} {t('orders.products')}
-                </span>
-              </Link>
-              <div className="po-state">
-                <span className={`pill ${COLOR[r.st.stage]}`}>{stageText(r)}</span>
-                {r.mine.length > 1 && <span className="xs muted"> · {t('orders.more', { n: r.mine.length - 1 })}</span>}
-              </div>
-              {next ? (
-                <Link to={next.to} className={`btn primary po-go ${next.urgency === 'late' ? 'danger' : ''}`}>
-                  {actText(next)} ›
-                </Link>
-              ) : (
-                <span className="po-ok">
-                  <Check size={18} /> {t('orders.nothing')}
-                </span>
-              )}
-            </div>
-          );
-        })}
-      </div>
+      {/* Tableau compact (lot 6) : n° à gauche, une seule action à droite, une douzaine de commandes par écran */}
+      {list.length > 0 && (
+        <div className="card tbl-wrap">
+          <table className="tbl po-tbl">
+            <thead>
+              <tr>
+                <th>{t('ctn.col.order')}</th>
+                <th>{t('orders.col.title')}</th>
+                <th className="num">{t('orders.col.products')}</th>
+                <th>{t('ctn.col.departure')}</th>
+                <th>{t('col.status')}</th>
+                <th className="right">{t('orders.col.todo')}</th>
+              </tr>
+            </thead>
+            <tbody>
+              {list.map((r) => {
+                const next = r.mine[0];
+                return (
+                  <tr key={r.pf.id} className={`po-tr ${next ? 'you' : ''} ${r.st.stage === 'late' ? 'late' : ''}`} data-pf={r.pf.id}>
+                    <th scope="row">
+                      <Link to={`/portail/proformas?pf=${r.pf.id}`} className="po-id">
+                        <b>{r.pf.id}</b>
+                        {r.pf.piNumber && <span className="po-sub">PI {r.pf.piNumber}</span>}
+                      </Link>
+                    </th>
+                    <td className="po-title">{r.pf.title}</td>
+                    <td className="num">{r.pf.lines.length}</td>
+                    <td className="nowrap">
+                      {fmt.fshort(r.pf.etd)} <span className="xs muted">· {fmt.weekLabel(r.pf.etd)}</span>
+                    </td>
+                    <td>
+                      <span className={`pill ${COLOR[r.st.stage]}`}>{stageText(r)}</span>
+                    </td>
+                    <td className="right">
+                      {next ? (
+                        <>
+                          {r.mine.length > 1 && <span className="xs muted">{t('orders.more', { n: r.mine.length - 1 })} · </span>}
+                          <Link to={next.to} title={actText(next)} className={`btn sm po-go${next.urgency === 'late' ? ' primary' : ''}`}>
+                            {t(`home.btn.${next.kind}` as Key)}
+                          </Link>
+                        </>
+                      ) : (
+                        <span className="po-ok">
+                          <Check size={16} /> {t('orders.nothing')}
+                        </span>
+                      )}
+                    </td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        </div>
+      )}
     </>
   );
 }
