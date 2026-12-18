@@ -5231,14 +5231,15 @@ export function balanceSchedule(s: State, pf: Proforma, today: ISODate = TODAY):
     rows.push({ proformaId: pf.id, containerId: c.id, number: c.number, amountCur: v * share, currency: t.currency, from, real: !!bl, due: addDays(from, days) });
   }
   const rest = t.amountCur - loaded;
-  if (rest > 0.01) rows.push({ proformaId: pf.id, amountCur: rest * share, currency: t.currency, from: pf.etd, real: false, due: addDays(pf.etd, days) });
-  rows.sort((a, b) => a.due.localeCompare(b.due));
+  // Reste pas encore chargé : pas d'échéance tant qu'il n'est pas parti (due vide)
+  if (rest > 0.01) rows.push({ proformaId: pf.id, amountCur: rest * share, currency: t.currency, from: pf.etd, real: false, due: '' });
+  rows.sort((a, b) => (a.due || '9999').localeCompare(b.due || '9999'));
   // Règlements partiels du solde : imputés aux échéances les plus anciennes
   let paidLeft = pf.balancePaid ? Infinity : paymentPaid(pf, 'balance');
   return rows.map((r) => {
     const paid = paidLeft >= r.amountCur - 0.01;
     paidLeft = Math.max(0, paidLeft - r.amountCur);
-    return { ...r, paid, overdue: !paid && r.due < today };
+    return { ...r, paid, overdue: !paid && !!r.due && r.due < today };
   });
 }
 

@@ -810,7 +810,7 @@ export function PortalFinance() {
       <div className="kpis mb">
         <Kpi icon={<Check size={18} />} value={sum(rows.filter((r) => r.paid))} label={t('finance.received')} />
         <Kpi icon={<Euro size={18} />} value={sum(rows.filter((r) => !r.paid && !r.overdue))} label={t('finance.open')} color="orange" />
-        <Kpi icon={<Calendar size={18} />} value={sum(rows.filter((r) => !r.paid && !r.overdue && r.due <= addDays(TODAY, 7)))} label={t('finance.week')} color="orange" />
+        <Kpi icon={<Calendar size={18} />} value={sum(rows.filter((r) => !r.paid && !r.overdue && !!r.due && r.due <= addDays(TODAY, 7)))} label={t('finance.week')} color="orange" />
         <Kpi icon={<AlertTriangle size={18} />} value={sum(rows.filter((r) => r.overdue))} label={t('finance.overdue')} color="red" />
       </div>
       <div className="card tbl-wrap">
@@ -836,15 +836,15 @@ export function PortalFinance() {
                   <td className="small">{r.ctn || '—'}</td>
                   <td className="num">{amount(r.amountCur, r.currency)}</td>
                   <td>
-                    {fdate(r.due)}
-                    {r.kind === 'balance' && <div className="xs muted">{r.real ? t('pay.fromBl') : t('pay.fromPlanned')}</div>}
+                    {r.due ? fdate(r.due) : t('pay.afterShipment')}
+                    {r.kind === 'balance' && r.due && <div className="xs muted">{r.real ? t('pay.fromBl') : t('pay.fromPlanned')}</div>}
                   </td>
                   <td>
                     {r.paid ? (
                       <Pill color="green">{t('finance.paid')}</Pill>
                     ) : r.overdue ? (
                       <Pill color="red">{t('finance.overdueOne')}</Pill>
-                    ) : r.due <= addDays(TODAY, 7) ? (
+                    ) : r.due && r.due <= addDays(TODAY, 7) ? (
                       <Pill color="orange">{t('finance.weekOne')}</Pill>
                     ) : (
                       <Pill color="grey">{t('finance.upcoming')}</Pill>

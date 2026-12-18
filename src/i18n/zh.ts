@@ -685,6 +685,7 @@ export const zh: Record<Key, string> = {
   'pay.depositShort': '定金',
   'pay.balanceShort': '尾款',
   'pay.notLoaded': '尚未装柜',
+  'pay.afterShipment': '尚未出运：提单后起算',
   'pay.fromBl': '提单日期 + 账期',
   'pay.fromPlanned': '计划出运 + 账期',
   'containers.g.late': '单证已逾期',
