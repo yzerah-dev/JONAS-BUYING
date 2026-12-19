@@ -35,6 +35,8 @@ test('proforma lue : réf. fournisseur, dimensions carton, CBM, poids et marque 
   await dlg.getByLabel(/Proforma du fournisseur/).setInputFiles({ name: 'PI.xlsx', mimeType: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', buffer });
   await expect(dlg.locator('.np-line-wrap').first()).toContainText('Reconnu');
   await dlg.getByRole('button', { name: 'Créer la proforma' }).click();
+  // Récapitulatif avant de passer la commande : confirmation
+  await dlg.getByRole('button', { name: 'Confirmer et passer la commande' }).click();
   await expect(toast(page)).toContainText('créée');
   const p = await page.evaluate(
     ([key, r]) => {

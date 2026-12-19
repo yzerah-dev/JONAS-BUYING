@@ -18944,3 +18944,67 @@ a.br-chip:hover {
 .mxs-steps button {
   flex-basis: 120px;
 }
+
+/* Écran de contrôle avant signature (lot 7) */
+.sg-dialog {
+  width: min(980px, 96vw);
+}
+.sg-checks h3,
+.sg-compare h3,
+.sg-dialog h3 {
+  font-size: 16px;
+  margin: 4px 0 8px;
+}
+.sg-checks ul {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 6px;
+}
+.sg-checks li {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  font-size: 14px;
+}
+.sg-compare tr.sg-diff td {
+  background: #fff4f3;
+}
+.sg-compare tr.sg-flag td {
+  background: #fff8ee;
+}
+.sg-compare .pill.sm {
+  margin-left: 6px;
+  font-size: 11px;
+}
+.sg-force textarea {
+  border-color: var(--red);
+}
+/* Nouvelle commande : récapitulatif avant de la passer (lot 7) */
+.np-recap {
+  margin: 0 20px 12px;
+  padding: 12px 16px;
+  border-radius: 10px;
+  border: 2px solid var(--green);
+  background: var(--green-softer);
+  display: grid;
+  gap: 8px;
+}
+.np-recap dl {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(160px, 1fr));
+  gap: 6px 16px;
+  margin: 0;
+}
+.np-recap dt {
+  font-size: 12px;
+  color: var(--muted);
+}
+.np-recap dd {
+  margin: 0;
+  font-weight: 700;
+}
+.np-recap .btn {
+  justify-self: start;
+}

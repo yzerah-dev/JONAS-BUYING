@@ -1,9 +1,9 @@
 // Portail, détail d'une commande : commande en retard (nouvelle date + motif) et demandes de modification d'une commande signée
 import { useState } from 'react';
 import { AlertTriangle, PenLine } from 'lucide-react';
-import { signedVersion, useAuth, useStore } from '../data/store';
+import { pfLocked, useAuth, useStore } from '../data/store';
 import type { Product, Proforma } from '../data/types';
-import { addDays, TODAY } from '../lib/format';
+import { addDays, money, TODAY } from '../lib/format';
 import { useT } from '../i18n';
 import { toast } from '../components/ui-shared';
 import { pfLate } from './supplierActions';
@@ -50,7 +50,7 @@ export function LateBox({ pf }: { pf: Proforma }) {
 const rescheduleOk = (_s: unknown, a: { etd: string; reason: string }) => /^\d{4}-\d{2}-\d{2}$/.test(a.etd) && a.etd >= TODAY && a.reason.trim().length >= 3;
 
 /** Commande signée : prix et quantités en lecture seule ; « Demander une modification » envoie la demande à JONAS */
-export function RequestChange({ pf, p }: { pf: Proforma; p: Product }) {
+export function RequestChange({ pf, p, label }: { pf: Proforma; p: Product; label?: string }) {
   const { dispatch } = useStore();
   const auth = useAuth();
   const { t } = useT();
@@ -59,15 +59,15 @@ export function RequestChange({ pf, p }: { pf: Proforma; p: Product }) {
   const [qty, setQty] = useState(String(line?.qty ?? ''));
   const [price, setPrice] = useState(String(line?.price ?? ''));
   const [reason, setReason] = useState('');
-  if (!line || !signedVersion(pf)) return null;
+  if (!line || !pfLocked(pf)) return null;
   const pending = pf.changeRequests?.find((r) => r.productId === p.id && r.status === 'pending');
-  if (pending) return <span className="pill violet">{t('chg.pending')}</span>;
+  if (pending) return <span className="pill violet">{pending.side === 'jonas' ? t('chg.amendPending') : t('chg.pending')}</span>;
   const can = auth.allowed({ type: 'requestLineChange', id: pf.id, productId: p.id, qty: line.qty, reason: 'xxx' });
   if (!can) return null;
   if (!open)
     return (
       <button type="button" className="btn sm" onClick={() => setOpen(true)}>
-        <PenLine size={13} /> {t('chg.ask')}
+        <PenLine size={13} /> {label ?? t('chg.ask')}
       </button>
     );
   const q = Number(qty.replace(',', '.'));
@@ -92,11 +92,69 @@ export function RequestChange({ pf, p }: { pf: Proforma; p: Product }) {
           if (!auth.allowed(a)) return toast(t('chg.invalid'));
           dispatch(a);
           setOpen(false);
-          toast(t('chg.sent', { ref: p.ref }));
+          toast(label ? t('chg.sentAmend', { ref: p.ref }) : t('chg.sent', { ref: p.ref }));
         }}
       >
         {t('chg.send')}
       </button>
     </div>
+  );
+}
+
+/** Avenants proposés par JONAS sur une commande signée (avant, après, motif) : le fournisseur accepte (appliqué) ou refuse */
+export function AmendmentBanner({ pf }: { pf: Proforma }) {
+  const { state, dispatch } = useStore();
+  const auth = useAuth();
+  const { t, fmt } = useT();
+  const list = (pf.changeRequests ?? []).filter((r) => r.status === 'pending' && r.side === 'jonas');
+  if (!list.length) return null;
+  const cur = pf.currency ?? 'EUR';
+  return (
+    <section className="card pad mb chg-banner" role="region" aria-label={t('amd.title', { n: list.length })}>
+      <div className="card-title">
+        <PenLine size={18} className="orange" /> {t('amd.title', { n: list.length })}
+      </div>
+      {list.map((r) => {
+        const p = state.products.find((x) => x.id === r.productId);
+        const ref = p?.ref ?? r.productId;
+        const ok = auth.allowed({ type: 'decideLineChange', id: pf.id, requestId: r.id, accept: true });
+        return (
+          <div key={r.id} className="alert-line" data-amend={r.id}>
+            <span className="bold">{ref}</span>
+            <span>
+              {r.qty !== undefined && `${t('amd.qty', { from: fmt.num(r.qtyBefore), to: fmt.num(r.qty) })} · `}
+              {r.price !== undefined && `${t('amd.price', { from: money(r.priceBefore, cur), to: money(r.price, cur) })} · `}
+              {t('amd.reason', { reason: r.reason })}
+            </span>
+            <span className="grow" />
+            {ok && (
+              <>
+                <button
+                  type="button"
+                  className="btn sm primary"
+                  onClick={() => {
+                    dispatch({ type: 'decideLineChange', id: pf.id, requestId: r.id, accept: true });
+                    toast(t('amd.accepted', { ref }));
+                  }}
+                >
+                  {t('amd.accept')}
+                </button>
+                <button
+                  type="button"
+                  className="btn sm"
+                  onClick={() => {
+                    const answer = window.prompt(t('amd.refuseWhy')) ?? '';
+                    dispatch({ type: 'decideLineChange', id: pf.id, requestId: r.id, accept: false, answer });
+                    toast(t('amd.refused', { ref }));
+                  }}
+                >
+                  {t('amd.refuse')}
+                </button>
+              </>
+            )}
+          </div>
+        );
+      })}
+    </section>
   );
 }

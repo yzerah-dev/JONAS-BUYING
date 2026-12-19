@@ -64,6 +64,8 @@ test.describe('Commande JONAS en attente de proforma', () => {
     await expect(dlg.getByLabel('Pcs/carton 2')).toHaveValue('48');
     await dlg.getByLabel('m³/carton 2').fill('0.05');
     await dlg.getByRole('button', { name: 'Passer la commande' }).click();
+    // Récapitulatif avant de passer la commande : confirmation
+    await dlg.getByRole('button', { name: 'Confirmer et passer la commande' }).click();
     await expect(toast(page)).toContainText('Commande PF-2026-0154 passée');
     await expect(page.locator('.page-head')).toContainText('À signer');
     const pf = (await state(page)).proformas.find((p) => p.id === 'PF-2026-0154')!;
@@ -100,6 +102,8 @@ test.describe('Commande JONAS en attente de proforma', () => {
     await expect(toast(page)).toContainText('1 article(s) importé(s)');
     await expect(dlg.locator('.np-line-wrap').nth(0)).toContainText('Reconnu (réf.)');
     await dlg.getByRole('button', { name: 'Passer la commande' }).click();
+    // Récapitulatif avant de passer la commande : confirmation
+    await dlg.getByRole('button', { name: 'Confirmer et passer la commande' }).click();
     await expect(toast(page)).toContainText('Commande PF-2026-0154 passée');
     const pa0 = (await state(page)).products.find((p) => p.id === 'CP-T001')!.pa;
 
@@ -133,6 +137,8 @@ test.describe('Commande JONAS en attente de proforma', () => {
     await dlg.getByLabel('Bon de commande TCI (PDF)').setInputFiles({ name: 'BC-TCI-4471.pdf', mimeType: 'application/pdf', buffer: await bcPdf([['JO-R301', 'Boîte de rangement 30 L', 3000, 2.1]]) });
     await expect(toast(page)).toContainText('1 article(s) importé(s)');
     await dlg.getByRole('button', { name: 'Passer la commande' }).click();
+    // Récapitulatif avant de passer la commande : confirmation
+    await dlg.getByRole('button', { name: 'Confirmer et passer la commande' }).click();
     await expect(toast(page)).toContainText('Commande PF-2026-0154 passée');
     const pf = (await state(page)).proformas.find((p) => p.id === 'PF-2026-0154')!;
     expect(pf.order).toMatchObject({ source: 'bc', file: { name: 'BC-TCI-4471.pdf' } });

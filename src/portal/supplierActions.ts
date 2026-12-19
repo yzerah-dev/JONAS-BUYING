@@ -12,6 +12,7 @@ export type ActionKind =
   | 'late' // départ prévu dépassé, rien n'est parti : nouvelle date + motif
   | 'pfUpload' // proforma à déposer
   | 'split' // expédition partielle demandée par JONAS
+  | 'amendment' // avenant proposé par JONAS sur une commande signée, à accepter ou refuser
   | 'booking' // demande de booking à prendre en compte
   | 'bookingProposal' // proposition du transitaire à accepter
   | 'loadingDate' // date de chargement proposée par JONAS à confirmer
@@ -128,6 +129,8 @@ export function supplierActions(s: State, supplierId: string, today: ISODate = T
     if (pf.status === 'a_signer' && !pendingVersion(pf) && !signedVersion(pf))
       add({ id: `pi-${pf.id}`, kind: 'pfUpload', due: addDays(pf.date, 7), pfIds: [pf.id], productIds: [], n: 1, to: `/portail/proformas?pf=${pf.id}` });
     if (pf.splitRequest?.side === 'jonas') add({ id: `split-${pf.id}`, kind: 'split', pfIds: [pf.id], productIds: [], n: 1, to: `/portail/proformas?pf=${pf.id}` });
+    const amend = (pf.changeRequests ?? []).filter((r) => r.status === 'pending' && r.side === 'jonas');
+    if (amend.length) add({ id: `amd-${pf.id}`, kind: 'amendment', due: today, pfIds: [pf.id], productIds: [], n: amend.length, to: `/portail/proformas?pf=${pf.id}` });
     const st = bookingStage(pf);
     if (st === 'fournisseur') add({ id: `bk-${pf.id}`, kind: 'booking', due: pf.booking?.dateWanted, pfIds: [pf.id], productIds: [], n: 1, to: '/portail/booking' });
     if (st === 'validation' && !pf.booking?.proposal?.supplierOk)

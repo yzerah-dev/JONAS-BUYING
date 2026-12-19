@@ -171,9 +171,20 @@ export { expect };
 export async function signAsDirection(page: Page, pfId: string) {
   await loginAs(page, 'Rudy Zerah');
   await go(page, `proformas/${pfId}`);
-  await page.locator('.page-head').getByRole('button', { name: 'Signer' }).click();
-  await page.getByRole('button', { name: 'Signer et tamponner' }).click();
-  await expect(toast(page)).toContainText(`${pfId} signée et tamponnée`);
+  await page
+    .locator('.page-head')
+    .getByRole('button', { name: /^Signer/ })
+    .click();
+  // Écran de contrôle : produits créés sans réf. JONAS ni EAN = contrôle bloquant, la Direction force avec un motif
+  const force = page.locator('#sg-force');
+  if (await force.count()) {
+    await force.fill('Codes JONAS attribués à la signature (test)');
+    await page.getByRole('button', { name: 'Forcer la signature' }).click();
+    await expect(toast(page)).toContainText(`${pfId} signée`);
+  } else {
+    await page.getByRole('button', { name: 'Signer et tamponner' }).click();
+    await expect(toast(page)).toContainText(`${pfId} signée et tamponnée`);
+  }
 }
 
 /** Onglet « Design & Pack » en vue détaillée (un valideur voit d'abord la validation simple du pack) */

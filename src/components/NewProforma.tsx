@@ -4,7 +4,7 @@ import { currentUser, manualCodes, nextProformaId, supplierTerms, UNASSIGNED, us
 import { isSupplier } from '../data/permissions';
 import { takenProformaIds } from '../data/supabaseSync';
 import { newFileId, putBlob, supplierScope } from '../lib/files';
-import { TODAY, addDays } from '../lib/format';
+import { TODAY, addDays, amount, fdate, num } from '../lib/format';
 import { useT } from '../i18n';
 import { toast } from './ui-shared';
 import FileDrop from './FileDrop';
@@ -47,7 +47,10 @@ function NewProformaDialog({ onClose, onCreated }: { onClose: () => void; onCrea
   const supplierSide = isSupplier(me);
   // Numéro affiché ; recalculé à l'enregistrement avec les numéros déjà pris en base
   const shownId = nextProformaId(state);
-  const [supplierId, setSupplierId] = useState(me.supplierId ?? state.suppliers.find((s) => s.active)?.id ?? '');
+  // Fournisseur : jamais présélectionné côté JONAS (risque de commander au mauvais fournisseur), choix obligatoire
+  const [supplierId, setSupplierId] = useState(me.supplierId ?? '');
+  // Récapitulatif affiché avant « Passer la commande » (confirmation)
+  const [recapOn, setRecap] = useState(false);
   const [title, setTitle] = useState('');
   const [etd, setEtd] = useState(addDays(TODAY, 70));
   const [eta, setEta] = useState(addDays(TODAY, 105));
@@ -64,6 +67,9 @@ function NewProformaDialog({ onClose, onCreated }: { onClose: () => void; onCrea
   const [source, setSource] = useState<'saisie' | 'excel' | 'bc'>('saisie');
   const [orderFile, setOrderFile] = useState<File | null>(null);
   const products = state.products.filter((p) => p.supplierId === supplierId);
+  // Chiffres du récapitulatif : toujours ceux des lignes actuelles
+  const recapLines = recapOn ? (toImport(lines, state.products) ?? []) : [];
+  const recap = recapOn ? { n: recapLines.length, qty: recapLines.reduce((q, l) => q + (l.qty || 0), 0), amount: recapLines.reduce((m, l) => m + (l.qty || 0) * (l.price || 0), 0) } : null;
   const terms = supplierTerms(state, supplierId);
   const currency = terms.currency;
   // Proforma jointe : on lit ses lignes et on les rapproche des produits du fournisseur
@@ -115,6 +121,7 @@ function NewProformaDialog({ onClose, onCreated }: { onClose: () => void; onCrea
   const asDraft = useRef(false);
   const submit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (!supplierId) return toast('Choisissez le fournisseur de la commande');
     if (!title.trim()) return toast(t('np.needTitle'));
     const clash = lines.map((l) => jonasRefClash(l, state.products)).find(Boolean);
     if (clash) return toast(`${clash.ref} existe déjà (${clash.name}) : cliquez « Utiliser ce produit » sur la ligne pour le commander à nouveau.`);
@@ -129,6 +136,11 @@ function NewProformaDialog({ onClose, onCreated }: { onClose: () => void; onCrea
     if (typed.some((l, i) => (l.jonasRef?.trim() && !ok[i].ref) || (l.ean?.trim() && !ok[i].ean)))
       return toast('Réf. JONAS déjà utilisée ou gencode TCI invalide : corrigez la ligne signalée en rouge.');
     if (supplierSide && !file) return toast(t('np.needFile'));
+    // Commande JONAS envoyée au fournisseur : récapitulatif à confirmer avant de la passer (pas pour un brouillon)
+    if (!supplierSide && !asDraft.current && !recap) {
+      setRecap(true);
+      return;
+    }
     const id = nextProformaId(state, await takenProformaIds());
     let f: { fileId: string; name: string; size: number; mime: string } | undefined;
     if (file) {
@@ -191,6 +203,7 @@ function NewProformaDialog({ onClose, onCreated }: { onClose: () => void; onCrea
                 onChange={(v) => {
                   setSupplierId(v);
                   setLines([emptyLine()]);
+                  setRecap(false);
                 }}
               />
               <NewSupplierButton
@@ -303,6 +316,38 @@ function NewProformaDialog({ onClose, onCreated }: { onClose: () => void; onCrea
             </div>
           )}
         </div>
+        {recap && (
+          <section className="np-recap" role="region" aria-label="Récapitulatif de la commande">
+            <b>Récapitulatif avant de passer la commande</b>
+            <dl>
+              <div>
+                <dt>Fournisseur</dt>
+                <dd>{state.suppliers.find((s) => s.id === supplierId)?.name ?? '—'}</dd>
+              </div>
+              <div>
+                <dt>Libellé</dt>
+                <dd>{title}</dd>
+              </div>
+              <div>
+                <dt>Produits</dt>
+                <dd>
+                  {recap.n} ligne(s) · {num(recap.qty)} pcs
+                </dd>
+              </div>
+              <div>
+                <dt>Montant</dt>
+                <dd>{amount(recap.amount, currency)}</dd>
+              </div>
+              <div>
+                <dt>Départ souhaité</dt>
+                <dd>{fdate(etd)}</dd>
+              </div>
+            </dl>
+            <button type="button" className="btn sm" onClick={() => setRecap(false)}>
+              Modifier
+            </button>
+          </section>
+        )}
         <footer className="rc-foot">
           <span />
           <button type="button" className="btn" onClick={onClose}>
@@ -314,7 +359,7 @@ function NewProformaDialog({ onClose, onCreated }: { onClose: () => void; onCrea
             </button>
           )}
           <button type="submit" className="btn primary" onClick={() => (asDraft.current = false)}>
-            {supplierSide ? <Send size={16} /> : <Plus size={16} />} {supplierSide ? t('np.send') : file ? t('np.create') : t('po.create')}
+            {supplierSide ? <Send size={16} /> : <Plus size={16} />} {supplierSide ? t('np.send') : recap ? 'Confirmer et passer la commande' : file ? t('np.create') : t('po.create')}
           </button>
         </footer>
       </form>

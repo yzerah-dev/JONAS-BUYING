@@ -39,7 +39,7 @@ import { LogisticsTab } from '../pages/ProformaDetail';
 import { TODAY, addDays, weekStart } from '../lib/format';
 import { useT } from '../i18n';
 import { usePortal } from './usePortal';
-import { LateBox, RequestChange } from './OrderChanges';
+import { AmendmentBanner, LateBox, RequestChange } from './OrderChanges';
 import { ctnEtd, ctnShipped, docsDue, pfStage } from './supplierActions';
 import BulkDocs, { type AddFiles } from './BulkDocs';
 import { type ActionKind, type SupplierAction } from './supplierActions';
@@ -64,7 +64,7 @@ function sumByCurrency(items: { cur: string; v: number }[]) {
 }
 
 /** Tâches regroupées sur une seule ligne par section (« Déposer les documents de 4 conteneurs ») ; les autres : une ligne chacune */
-const GROUPED: ActionKind[] = ['late', 'pfUpload', 'split', 'docs', 'pack', 'dieCut', 'compliance', 'message', 'rfq', 'offer'];
+const GROUPED: ActionKind[] = ['late', 'pfUpload', 'split', 'amendment', 'docs', 'pack', 'dieCut', 'compliance', 'message', 'rfq', 'offer'];
 type HomeSection = 'late' | 'before' | 'next';
 /** Section de l'accueil : en retard, avant le départ (échéance dans les 21 jours, délai du transitaire), ensuite */
 export const homeSection = (a: SupplierAction, today = TODAY): HomeSection => (a.urgency === 'late' ? 'late' : a.due && a.due <= addDays(today, 21) ? 'before' : 'next');
@@ -339,6 +339,7 @@ export function PortalProformas() {
                 {open && (
                   <div style={{ padding: 16 }}>
                     <LateBox pf={pf} />
+                    <AmendmentBanner pf={pf} />
                     {/* Proforma : cadre de dépôt seulement quand JONAS l'attend ; PI déjà déposée → ses versions (et « Demander une modification ») ; reprise sans PI → rien. Paiements : « Factures & paiements » */}
                     {(pf.status === 'a_signer' || !!pf.newProformaAsked || !!pf.versions?.length) && (
                       <div className="mb">

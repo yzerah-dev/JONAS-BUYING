@@ -76,6 +76,8 @@ test.describe('Nouvelle proforma', () => {
     await dlg.getByLabel('Quantité 1').fill('5000');
     await dlg.getByLabel('Prix unitaire 1').fill('2');
     await dlg.getByRole('button', { name: 'Passer la commande' }).click();
+    // Récapitulatif avant de passer la commande : confirmation
+    await dlg.getByRole('button', { name: 'Confirmer et passer la commande' }).click();
     await expect(toast(page)).toContainText('Commande PF-2026-0154 passée');
     await expect(page).toHaveURL(/proformas\/PF-2026-0154$/);
     await expect(page.locator('.page-head')).toContainText('À signer');
@@ -106,6 +108,8 @@ test('produit créé par une proforma : pack « À faire », puis « En cours »
   await dlg.getByLabel('Quantité 1').fill('7200');
   await dlg.getByLabel('Prix unitaire 1').fill('0.5');
   await dlg.getByRole('button', { name: 'Passer la commande' }).click();
+  // Récapitulatif avant de passer la commande : confirmation
+  await dlg.getByRole('button', { name: 'Confirmer et passer la commande' }).click();
   await expect(page).toHaveURL(/proformas\/PF-2026-0154$/);
   const created = () =>
     page.evaluate(() => {
@@ -176,6 +180,8 @@ test('nouvelle commande : marque et designer du pack choisis pour les nouveaux p
   await page.locator('#np-brand').selectOption({ label: 'CAMILLE PARIS' });
   await page.locator('#np-designer').selectOption('ROLAND');
   await dlg.getByRole('button', { name: 'Passer la commande' }).click();
+  // Récapitulatif avant de passer la commande : confirmation
+  await dlg.getByRole('button', { name: 'Confirmer et passer la commande' }).click();
   await expect(page).toHaveURL(/proformas\/PF-2026-0154$/);
   const p = await page.evaluate(() => {
     const k = Object.keys(localStorage).find((x) => x.startsWith('jonas-buying-state'))!;
@@ -212,6 +218,8 @@ test('nouvelle commande : marque choisie ligne par ligne, sinon la marque par d�
   await expect(dlg.getByLabel('Marque 1')).toContainText('Par défaut (CAMILLE)');
   await dlg.getByLabel('Marque 2').selectOption({ label: 'ALESSANDRO BELLAMI PARIS' });
   await dlg.getByRole('button', { name: 'Passer la commande' }).click();
+  // Récapitulatif avant de passer la commande : confirmation
+  await dlg.getByRole('button', { name: 'Confirmer et passer la commande' }).click();
   await expect(page).toHaveURL(/proformas\/PF-2026-0154$/);
   const brands = await page.evaluate(() => {
     const k = Object.keys(localStorage).find((x) => x.startsWith('jonas-buying-state'))!;
@@ -252,6 +260,8 @@ test('nouvelle commande : ancienne réf., réf. JONAS et gencode TCI saisis à l
   await dlg.getByRole('button', { name: 'Ajouter une ligne' }).click();
   await line(1, 'Collant 40D black');
   await dlg.getByRole('button', { name: 'Passer la commande' }).click();
+  // Récapitulatif avant de passer la commande : confirmation
+  await dlg.getByRole('button', { name: 'Confirmer et passer la commande' }).click();
   await expect(page).toHaveURL(/proformas\/PF-2026-0154$/);
   await expect
     .poll(() =>
@@ -299,6 +309,8 @@ test('nouvelle commande d’un produit déjà commandé : réf. JONAS ou gencode
   await expect(page.locator('.toast').last()).toContainText('Utiliser ce produit');
   await dlg.getByRole('button', { name: 'Utiliser ce produit' }).click();
   await dlg.getByRole('button', { name: 'Passer la commande' }).click();
+  // Récapitulatif avant de passer la commande : confirmation
+  await dlg.getByRole('button', { name: 'Confirmer et passer la commande' }).click();
   await expect(page).toHaveURL(/proformas\/PF-2026-\d+$/);
   const after = await page.evaluate(() => {
     const k = Object.keys(localStorage).find((x) => x.startsWith('jonas-buying-state'))!;

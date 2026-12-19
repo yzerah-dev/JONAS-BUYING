@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { canEditProduct, currentUser, useStore } from '../data/store';
+import { COLORWAY_MAX_TRIES, canEditProduct, currentUser, useStore } from '../data/store';
 import type { Product } from '../data/types';
 import { createColorwayImages } from '../lib/colorways';
 
@@ -8,7 +8,12 @@ const tried = new Set<string>();
 let off = false;
 const STALE_MS = 10 * 60 * 1000;
 
-const due = (p: Product) => !!p.photo && !!p.marketing && (p.marketing.images === 'pending' || (p.marketing.images === 'running' && Date.now() - Date.parse(p.marketing.imagesAt ?? '') > STALE_MS));
+// 3 essais au plus (compteur partagé par tous les postes), puis arrêt
+const due = (p: Product) =>
+  !!p.photo &&
+  !!p.marketing &&
+  (p.marketing.imagesTries ?? 0) < COLORWAY_MAX_TRIES &&
+  (p.marketing.images === 'pending' || (p.marketing.images === 'running' && Date.now() - Date.parse(p.marketing.imagesAt ?? '') > STALE_MS));
 
 /**
  * Automatisation : après chaque conseil du directeur marketing, l'image du produit dans chaque coloris conseillé

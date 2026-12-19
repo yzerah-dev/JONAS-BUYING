@@ -39,6 +39,8 @@ test('produit créé par une commande : désignation et description françaises 
   await dlg.getByLabel('Quantité 1').fill('7200');
   await dlg.getByLabel('Prix unitaire 1').fill('0.52');
   await dlg.getByRole('button', { name: 'Passer la commande' }).click();
+  // Récapitulatif avant de passer la commande : confirmation
+  await dlg.getByRole('button', { name: 'Confirmer et passer la commande' }).click();
   await expect(page).toHaveURL(/proformas\/PF-2026-0154$/);
   const product = () =>
     page.evaluate(() => {

@@ -1,12 +1,12 @@
 import { useState } from 'react';
 import { Ban, Download, Eye, FilePen, FileText, Loader2, PenLine, RefreshCw, Stamp, Upload, X } from 'lucide-react';
-import { byId, currentUser, pendingVersion, signedVersion, useAuth, useStore } from '../data/store';
+import { byId, canForceSign, currentUser, pendingVersion, signChecks, signedVersion, useAuth, useStore, validEan } from '../data/store';
 import { ROLE_DEFS } from '../data/permissions';
 import type { Company, ImportLine, Proforma, ProformaDoc } from '../data/types';
 import PdfViewer from './PdfViewer';
 import { getBlob, newFileId, openIfDrive, putBlob, saveBlob, fsize, supplierScope } from '../lib/files';
 import { purchaseOrderPdf, versionFileName, versionPdf } from '../lib/proformaPdf';
-import { addDays, diffDays, fdate, weekLabel, TODAY } from '../lib/format';
+import { addDays, amount, diffDays, fdate, money, num, weekLabel, TODAY } from '../lib/format';
 import { useT } from '../i18n';
 import { toast } from './ui-shared';
 import { Dialog } from './QuoteDialogs';
@@ -295,29 +295,52 @@ function UploadBox({ pf, revision, hasPending, open, setOpen }: { pf: Proforma; 
   );
 }
 
-/** Signature JONAS : signature + tampon + date du jour + date d'expédition demandée (annule la version signée précédente) */
+/**
+ * Écran de contrôle avant signature (lot 7) : comparaison ligne par ligne fichier / commande, contrôles bloquants et à vérifier,
+ * puis signature + tampon + date d'expédition demandée. « Signer » est désactivé tant qu'un contrôle est bloquant ;
+ * seule la Direction peut forcer, avec un motif noté au journal.
+ */
 export function SignDialog({ pf, doc, onClose }: { pf: Proforma; doc: ProformaDoc; onClose: () => void }) {
   const { state, dispatch } = useStore();
+  const auth = useAuth();
   const me = currentUser(state);
   const sup = byId(state.suppliers, pf.supplierId);
   const prev = signedVersion(pf);
   const download = useDownload();
   const [etd, setEtd] = useState(pf.etd);
+  const [force, setForce] = useState('');
+  const checks = signChecks(state, pf);
+  const blocking = checks.filter((c) => c.block);
+  const warnings = checks.filter((c) => !c.block);
+  const mayForce = blocking.length > 0 && canForceSign(me);
+  const cur = pf.currency ?? 'EUR';
+  // Comparaison ligne par ligne : fichier de la PI (lignes lues) / commande
+  const file = new Map((doc.lines ?? []).map((l) => [l.productId, l]));
+  const order = new Map(pf.lines.map((l) => [l.productId, l]));
+  const ids = [...new Set([...order.keys(), ...file.keys()])];
+  const flagged = new Set(checks.flatMap((c) => c.productIds ?? []));
+  const total = (m: Map<string, { qty: number; price: number }>) => [...m.values()].reduce((t, l) => t + l.qty * l.price, 0);
+  const fileTotal = total(file);
+  const orderTotal = total(order);
   const submit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!etd) return toast('Indiquez la date d’expédition demandée');
-    dispatch({ type: 'signProforma', id: pf.id, etdWanted: etd });
-    toast(prev ? `${pf.id} v${doc.version} signée : annule et remplace la v${prev.version}` : `${pf.id} signée et tamponnée`);
+    const forced = blocking.length ? force.trim() : '';
+    const a = { type: 'signProforma' as const, id: pf.id, etdWanted: etd, ...(forced ? { force: forced } : {}) };
+    if (!auth.allowed(a))
+      return toast(blocking.length ? 'Signature impossible : contrôle(s) bloquant(s). Seule la Direction peut forcer, avec un motif (5 caractères minimum).' : 'Signature impossible');
+    dispatch(a);
+    toast(forced ? `${pf.id} signée (signature forcée, motif noté au journal)` : prev ? `${pf.id} v${doc.version} signée : annule et remplace la v${prev.version}` : `${pf.id} signée et tamponnée`);
     onClose();
   };
   return (
     <div className="palette-back" onMouseDown={onClose}>
-      <form className="card rc-dialog bk-dialog" role="dialog" aria-label={`Signer ${pf.id}`} onMouseDown={(e) => e.stopPropagation()} onSubmit={submit}>
+      <form className="card rc-dialog bk-dialog sg-dialog" role="dialog" aria-label={`Signer ${pf.id}`} onMouseDown={(e) => e.stopPropagation()} onSubmit={submit}>
         <header className="rc-head">
           <div>
             <h2>{prev ? `Signer la modification v${doc.version}` : `Signer la proforma ${pf.id}`}</h2>
             <span className="muted small">
-              {pf.id} · {sup.shortName} · {doc.name}
+              {pf.id} · {sup.shortName} · {pf.title || 'sans titre'} · PI fournisseur : <b>{pf.piNumber || '—'}</b> · {doc.name}
             </span>
           </div>
           <button type="button" className="icon-btn" onClick={onClose} aria-label="Fermer">
@@ -325,6 +348,77 @@ export function SignDialog({ pf, doc, onClose }: { pf: Proforma; doc: ProformaDo
           </button>
         </header>
         <div className="bk-form">
+          <section className="bk-wide sg-checks" aria-label="Contrôles avant signature">
+            <h3>1. Contrôles avant signature</h3>
+            {!checks.length && <p className="green bold">Tous les contrôles sont passés.</p>}
+            <ul>
+              {blocking.map((c) => (
+                <li key={c.code} className="block">
+                  <span className="pill red">Bloquant</span> {c.text}
+                </li>
+              ))}
+              {warnings.map((c) => (
+                <li key={c.code} className="warn">
+                  <span className="pill orange">À vérifier</span> {c.text}
+                </li>
+              ))}
+            </ul>
+          </section>
+          <section className="bk-wide sg-compare" aria-label="Comparaison fichier et commande">
+            <h3>2. Fichier de la PI et commande, ligne par ligne</h3>
+            <div className="tbl-wrap">
+              <table className="tbl">
+                <thead>
+                  <tr>
+                    <th>Produit</th>
+                    <th className="num">Fichier : qté</th>
+                    <th className="num">Fichier : prix</th>
+                    <th className="num">Commande : qté</th>
+                    <th className="num">Commande : prix</th>
+                    <th className="num">Écart</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {ids.map((id) => {
+                    const p = state.products.find((x) => x.id === id);
+                    const f = file.get(id);
+                    const o = order.get(id);
+                    const gap = (o ? o.qty * o.price : 0) - (f ? f.qty * f.price : 0);
+                    const diff = !!doc.lines?.length && (!f || !o || f.qty !== o.qty || Math.abs(f.price - o.price) > 0.00001);
+                    return (
+                      <tr key={id} className={diff ? 'sg-diff' : flagged.has(id) ? 'sg-flag' : ''}>
+                        <td>
+                          <b>{p?.ref ?? id}</b> <span className="small muted">{p?.name}</span>
+                          {p && !p.brandId && <span className="pill orange sm">sans marque</span>}
+                          {p && !validEan(p.ean ?? '') && <span className="pill orange sm">sans EAN</span>}
+                        </td>
+                        <td className="num">{f ? num(f.qty) : '—'}</td>
+                        <td className="num">{f ? money(f.price, cur) : '—'}</td>
+                        <td className={`num ${diff && f?.qty !== o?.qty ? 'red bold' : ''}`}>{o ? num(o.qty) : '—'}</td>
+                        <td className={`num ${diff && f?.price !== o?.price ? 'red bold' : ''}`}>{o ? money(o.price, cur) : '—'}</td>
+                        <td className={`num ${Math.abs(gap) > 0.005 ? 'red bold' : 'muted'}`}>{doc.lines?.length ? amount(gap, cur) : '—'}</td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+                <tfoot>
+                  <tr>
+                    <th>Total</th>
+                    <th />
+                    <th className="num">{doc.lines?.length ? amount(fileTotal, cur) : 'non lu'}</th>
+                    <th />
+                    <th className="num">{amount(orderTotal, cur)}</th>
+                    <th className={`num ${doc.lines?.length && Math.abs(orderTotal - fileTotal) > 0.005 ? 'red' : ''}`}>{doc.lines?.length ? amount(orderTotal - fileTotal, cur) : '—'}</th>
+                  </tr>
+                </tfoot>
+              </table>
+            </div>
+            {!doc.lines?.length && <p className="small orange">Lignes du fichier non lues (PDF scanné ?) : comparez à l’œil avec le document.</p>}
+            <button type="button" className="linkish small" onClick={() => download(pf, doc)}>
+              Ouvrir le fichier déposé
+            </button>
+          </section>
+          <h3 className="bk-wide">3. Signature</h3>
           <label htmlFor="sg-etd">
             Date d’expédition demandée
             <input id="sg-etd" className="input" type="date" required value={etd} onChange={(e) => setEtd(e.target.value)} />
@@ -361,15 +455,39 @@ export function SignDialog({ pf, doc, onClose }: { pf: Proforma; doc: ProformaDo
               </button>
             </p>
           )}
+          {blocking.length > 0 &&
+            (mayForce ? (
+              <label htmlFor="sg-force" className="bk-wide sg-force">
+                Forcer la signature malgré {blocking.length} contrôle(s) bloquant(s) : motif obligatoire (Direction, noté au journal)
+                <textarea
+                  id="sg-force"
+                  className="input"
+                  rows={2}
+                  value={force}
+                  onChange={(e) => setForce(e.target.value)}
+                  placeholder="Ex. écart accepté par téléphone avec l’usine, v2 du fichier à venir"
+                />
+              </label>
+            ) : (
+              <p className="bk-wide small red bold">Signature impossible tant qu’un contrôle est bloquant. Seule la Direction peut forcer la signature, avec un motif.</p>
+            ))}
         </div>
         <footer className="rc-foot">
           <span />
           <button type="button" className="btn" onClick={onClose}>
             Annuler
           </button>
-          <button type="submit" className="btn primary">
-            <Stamp size={16} /> Signer et tamponner
-          </button>
+          {blocking.length > 0 ? (
+            mayForce && (
+              <button type="submit" className="btn danger" disabled={force.trim().length < 5}>
+                <Stamp size={16} /> Forcer la signature
+              </button>
+            )
+          ) : (
+            <button type="submit" className="btn primary">
+              <Stamp size={16} /> Signer et tamponner
+            </button>
+          )}
         </footer>
       </form>
     </div>

@@ -508,6 +508,8 @@ export interface LineChangeRequest {
   at: string;
   by: string;
   status: 'pending' | 'accepted' | 'refused';
+  /** Qui demande : le fournisseur (par défaut) ou JONAS (avenant, à accepter par le fournisseur) */
+  side?: 'jonas';
   decidedAt?: string;
   decidedBy?: string;
   answer?: string;
@@ -692,6 +694,8 @@ export interface MarketingAdvice {
   colorways: { name: string; hex: string; share: number; perCarton: number; why: string; /** Image du produit dans ce coloris (créée automatiquement) */ image?: ProductPhoto }[];
   /** Images de chaque coloris : en cours de création, créées (démo : aperçu dessiné) ou échec */
   images?: 'pending' | 'running' | 'done' | 'failed';
+  /** Nombre d'essais de création des images (arrêt après 3) */
+  imagesTries?: number;
   /** Prise en charge de la création des images (un seul poste à la fois) */
   imagesAt?: string;
   imagesDemo?: boolean;
@@ -773,6 +777,8 @@ export interface ProformaSignature {
   etdWanted: ISODate;
   /** Version signée précédente que celle-ci annule et remplace */
   replaces?: number;
+  /** Signature forcée par la Direction malgré des contrôles bloquants : motif et contrôles passés outre (journal) */
+  forced?: { reason: string; checks: string[] };
 }
 
 export interface BookingProposal {

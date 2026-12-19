@@ -276,12 +276,14 @@ export function notificationsFor(s: State): Notice[] {
 
   // Demandes de modification d'une commande signée : à accepter ou refuser
   if (can(u, 'proforma.edit') || can(u, 'proforma.sign')) {
-    const asks = s.proformas.filter((p) => p.changeRequests?.some((r) => r.status === 'pending'));
+    // Avenants proposés par JONAS : à traiter par le fournisseur, pas ici
+    const open = (p: (typeof s.proformas)[number]) => (p.changeRequests ?? []).filter((r) => r.status === 'pending' && r.side !== 'jonas');
+    const asks = s.proformas.filter((p) => open(p).length);
     if (asks.length)
       add({
-        id: `chg-${asks.map((p) => `${p.id}:${p.changeRequests!.filter((r) => r.status === 'pending').length}`).join(',')}`,
+        id: `chg-${asks.map((p) => `${p.id}:${open(p).length}`).join(',')}`,
         level: 'orange',
-        title: `${asks.reduce((n, p) => n + p.changeRequests!.filter((r) => r.status === 'pending').length, 0)} demande(s) de modification fournisseur à traiter`,
+        title: `${asks.reduce((n, p) => n + open(p).length, 0)} demande(s) de modification fournisseur à traiter`,
         detail: asks.map((p) => p.id).join(', '),
         to: `/proformas/${asks[0].id}`,
       });

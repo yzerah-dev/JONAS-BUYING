@@ -1,4 +1,6 @@
-# JONAS BUYING – modifications du portail fournisseur
+# JONAS BUYING – modifications à faire
+
+**Partie 1 : portail fournisseur (lots 1 à 6). Partie 2 : côté Jonas (lots 7 à 12).** Les règles de travail valent pour les deux.
 
 Pour : le Claude qui développe l'application.
 Source : test complet du 18/12/2026 avec le compte PEARL (Ningbo Home Sourcing), sur https://jonas-buying.vercel.app.
@@ -257,7 +259,7 @@ Garder l'identité actuelle : vert, police et logo. C'est l'organisation des éc
 
 - Signature par Jonas et tout ce qui suit sur la PI de test.
 - Envoi réel au transitaire, mails et notifications.
-- Écrans côté Jonas.
+- Écrans côté Jonas : voir la partie 2.
 - Sécurité du serveur et cloisonnement entre fournisseurs : à tester dans le code.
 
 ## Recette finale
@@ -275,4 +277,132 @@ Garder l'identité actuelle : vert, police et logo. C'est l'organisation des éc
 - [ ] Le plan de chargement ne déborde plus, sur ordinateur et sur mobile.
 - [ ] Aucun texte français en mode EN ou ZH, hors désignations des produits.
 
-Commence par le LOT 1. À la fin de chaque lot, donne-moi : ce qui a changé, l'aperçu, les tests passés et ce qui reste.
+Suis l'ordre conseillé à la fin de la partie 2. À la fin de chaque lot, donne-moi : ce qui a changé, l'aperçu, les tests passés et ce qui reste.
+
+---
+---
+
+# PARTIE 2 – CÔTÉ JONAS (compte Direction)
+
+Test du 18/12/2026 au soir avec le compte Rudy Zerah, rôle Direction. Lecture seule : rien n'a été signé, envoyé, modifié ni supprimé.
+Maquettes (page privée, à ouvrir avec le compte de Rudy) : https://claude.ai/artifact/Tsg8JD3fU5WU7zfnfnqymE
+
+**Ce qui marche : ne pas casser.** Vue par semaine, recherche, filtres, fiche produit avec prix de revient et grille tarifaire, journal d'activité, matrice des droits, tampon, plan de chargement, conditions de paiement par fournisseur.
+
+## LOT 7 – Contrôles avant d'engager Jonas
+
+### 7.1 Signature
+- **Constat :** sur la PI de test, aucun écran consulté n'affiche l'écart entre le fichier (480 USD) et la commande (504 USD). Le bouton « Signer » est actif. Je ne l'ai pas cliqué.
+- **Constat :** les 2 produits n'ont ni marque ni EAN. Le titre « TEST CLAUDE - NE PAS TRAITER » et le n° de PI du fournisseur ne s'affichent pas.
+- **À faire :** écran de contrôle avant signature (maquette 2) : comparaison ligne par ligne, puis contrôles bloquants.
+- **À faire :** « Signer » désactivé tant qu'un contrôle est bloquant. Forçage réservé à la Direction, avec motif enregistré au journal.
+
+### 7.2 Nouvelle commande
+- **Constat :** le formulaire s'ouvre avec le fournisseur AJ UNION déjà choisi. Risque de commander au mauvais fournisseur.
+- **À faire :** champ vide et obligatoire. Récapitulatif avant « Passer la commande ».
+
+### 7.3 Modifier ou supprimer une commande engagée
+- **Constat :** sur 1000051530, déjà bookée, les prix et quantités sont des champs de saisie et « Supprimer » reste proposé.
+- **À faire :** verrouiller après signature. Passer par un avenant : avant, après, motif, accord du fournisseur.
+- **À faire :** interdire la suppression d'une commande signée, bookée ou payée. Proposer « Annuler » avec motif.
+
+### 7.4 Journal
+- **Constat :** la quantité est notée « 240 → 250 », mais la valeur enregistrée est 264 après arrondi au colis.
+- **Constat :** « Images des coloris : création impossible » (JO-N064) se répète et apparaît au nom de Rudy, sans action de sa part.
+- **À faire :** noter la valeur réellement enregistrée. Attribuer les tâches automatiques à « Système » et arrêter les essais après 3 échecs.
+
+## LOT 8 – Chiffres qui se contredisent
+
+| Sujet | Un écran dit | Un autre dit |
+| --- | --- | --- |
+| Retards de départ | Performance : « Retard 0 », « À l'heure 100 % », « Mer calme » | Booking : 35 commandes sans booking dont le départ est dépassé |
+| À booker sous 3 semaines | Performance : 8 conteneurs | Booking : 42 proformas, dont 35 déjà dépassées |
+| Port d'arrivée | Performance : tous vers Le Havre | Conteneurs : 110 vers Dunkerque, 77 vers Le Havre |
+| Booking JINHUA du 1er au 3 décembre | Booking : « À demander » | Performance : « Booking demandé » |
+| 1000051633 | Booking : « À demander » | Conteneurs : booking SHAS00300475 |
+| Fiche CUI371 | Jonas : 91 %, 1 champ à compléter | Fournisseur : 28 champs à remplir |
+| Solde NHS échu | Finance Jonas : « En retard » | Portail fournisseur : « Upcoming » |
+| Droit de changer le statut | Matrice : pas pour la Direction | Commande : « Forcer le statut (Direction, Pilote) » |
+
+- **À faire :** une seule fonction de calcul par indicateur, utilisée par tous les écrans et les deux portails.
+- **À faire :** un départ passé n'est jamais « sous 3 semaines ». Créer la catégorie « Départ dépassé ».
+- **À faire :** cliquer sur un chiffre ouvre exactement la liste qui le compose.
+- **À vérifier :** 1000051434. La fiche commande annonce une échéance « recalculée au départ réel », mais celle-ci reste calculée sur la date prévue.
+
+## LOT 9 – Conteneurs et booking
+
+- **Constat :** 59 des 85 conteneurs « En transit » ont un départ encore marqué « prévu ».
+- **Constat :** 17 conteneurs dépassent 100 % : PLAN-073 affiche 652,4 m³ (946 %), EGSU9275936 et EITU8053187 chacun 182 %.
+- **Constat :** 32 conteneurs affichent 0 m³.
+- **Constat :** 6 ont une arrivée dépassée, dont PLAN-110 (+70 jours), EITU9714511 et EGSU0079249 (+31 jours).
+- **Constat :** « dunkerke » et « Dunkerque » sont deux valeurs. TCLU1500605 a un n° de booking mais reste « À booker ».
+- **Constat :** les notifications « Arrivée sous 7 jours » citent des arrivées du 17 novembre.
+- **À faire :** « En transit » exige un n° de conteneur et une date de départ réelle.
+- **À faire :** alerte au-dessus de 100 %, blocage au-dessus de 110 %, sauf accord motivé.
+- **À faire :** ports choisis dans une liste. Fusionner les doublons après accord de Rudy.
+- **À faire :** écran Booking en trois groupes (maquette 3) : départ dépassé, sous 21 jours, plus tard.
+- **À faire :** « Demande de booking » ouvre toujours un aperçu du message avant envoi. Je n'ai pas cliqué pour vérifier si c'est déjà le cas.
+- **À faire :** avant de redemander un booking, vérifier si la commande est déjà dans un conteneur parti (cas de 1000051558).
+- **À trancher par Rudy :** l'acheteur n'a pas le droit « Bookings, départ, réception, ETA », alors que le booking doit se faire à la commande.
+
+## LOT 10 – Utilisateurs, fournisseurs et accès
+
+- **Constat :** 6 utilisateurs ont une adresse fictive en @jonas.example : Rudy, Yoni, Finance, ABIR, Eric Jallon et Moinard. Les mails envoyés à ces adresses n'arriveront pas.
+- **Constat :** 39 fournisseurs sur 43 n'ont aucun accès au portail. PASSION est indiqué sans accès, alors que Michelle y est active.
+- **Constat :** 11 adresses mail seulement sont visibles sur les 43 fiches fournisseurs.
+- **Constat :** un compte fournisseur de top union win home utilise une adresse @jonas-france.com.
+- **Constat :** l'accès « Pilote » temporaire d'Appro se termine le 31/12/2026.
+- **Constat :** les Paramètres indiquent « Aucune CGA déposée », mais le fournisseur voit « Conditions d'achat.pdf ».
+- **À faire :** refuser les adresses fictives. Bandeau « e-mail manquant » et test d'envoi par utilisateur.
+- **À faire :** tableau d'avancement par fournisseur : contact, e-mail, accès créé, première connexion.
+- **À faire :** validation légale « sans Moinard » réservée à un cas d'urgence, avec motif et signalement visible sur le produit.
+
+## LOT 11 – Produits et finance
+
+- **Constat :** 67 des 826 produits ont un prix d'achat à 0, tous avec une quantité commandée. 58 affichent un volume nul.
+- **Constat :** le stock est à 0 sur les 826 produits. La donnée n'est sans doute pas reliée à l'ERP.
+- **Constat :** le panier contient 50 000 cartons pour 0,0 m³.
+- **Constat :** la liste des matières contient des dizaines de phrases libres (« Acier inoxydable probable »). Les rayons ont des doublons : « BAGAGERIE & VOYAGE », « BAGAGERIE », « Bagagerie ».
+- **Constat :** 140 packs sur 293 n'ont pas de designer, et 69 sont en retard.
+- **Constat :** 129 échéances en retard : 2 099 845 USD et 301 015 €. 28 sont antérieures au 1er octobre.
+- **Constat :** le dollar est saisi à la main à 0,93 €. Il est juste aujourd'hui, mais rien n'assure sa mise à jour.
+- **À faire :** prix ou volume à 0 = « Manquant », jamais un prix de revient calculé. Blocage à la commande.
+- **À faire :** stock non relié = « Non connecté », pas 0.
+- **À faire :** matières et rayons en listes fermées. Le texte de l'IA va dans un champ « Remarque ».
+- **À faire :** cours du jour automatique, avec date affichée et cours figé à la signature de chaque commande.
+- **À faire :** finance par ancienneté (moins de 30 jours, 30 à 90, plus de 90), par fournisseur, avec le total en euros.
+- **À faire :** si une échéance est payée mais non saisie, la solder en lot après contrôle de la Finance.
+
+## LOT 12 – Disposition et ergonomie côté Jonas
+
+- **Accueil (maquette 1) :** « À traiter » devient la première page. Trois blocs : à décider par moi, retards de l'équipe, données à corriger. Chaque ligne a un responsable.
+- **Performance :** remplacer le globe, qui occupe la moitié de l'écran, par les retards et les arrivées. Garder le globe en option.
+- **Commande :** 8 boutons en haut de page. Garder l'action suivante et mettre le reste dans « Plus ». « Supprimer » ne doit pas être à côté d'« Annuler ».
+- **Développement :** quatre rangées de filtres avant la liste. Les regrouper en une, plus « Filtrer ».
+- **Fiche produit :** 13 onglets. En garder 5 : Produit, Pack, Conformité, Commandes et logistique, Prix et ventes.
+- **Produits :** « + 1 carton » est le bouton le plus visible de chaque carte. Le rendre secondaire.
+- **Notifications :** regrouper (« 12 arrivées cette semaine »), trier par urgence, retirer ce qui est dépassé. Badge exact au lieu de « 9+ ».
+- **Bouton Assistant :** il recouvre le dernier bouton des listes. Laisser une marge en bas de page.
+- **Vitesse :** la première ouverture a pris entre 9 et 17 secondes. Viser moins de 3 secondes : charger d'abord la page affichée, puis le reste.
+
+## Recette côté Jonas
+
+- [ ] La PI de test ne peut pas être signée tant que l'écart de 24 USD existe.
+- [ ] Le nombre de départs dépassés est le même dans Performance, Booking et les notifications.
+- [ ] Le formulaire de commande s'ouvre sans fournisseur choisi.
+- [ ] 1000051530 ne peut être ni supprimée ni modifiée sans avenant.
+- [ ] Aucun conteneur « En transit » sans date de départ réelle.
+- [ ] Aucun utilisateur actif avec une adresse @jonas.example.
+- [ ] Un produit à 0 USD affiche « Manquant ».
+- [ ] CUI371 affiche le même nombre de champs manquants chez Jonas et chez le fournisseur.
+
+## Ordre conseillé
+
+1. Lots 1 et 7 : règles qui engagent de l'argent.
+2. Lots 8 et 10 : chiffres justes et mails qui arrivent.
+3. Lots 2, 3, 4 et 9 : PI, packs, booking et conteneurs.
+4. Lots 5, 6, 11 et 12 : confort, données et design.
+
+## Non testé côté Jonas
+
+Signature, envoi de commande, demande de booking, paiements, validation de pack, assistant, offres de prix en détail, rôles autres que Direction et Fournisseur.

@@ -176,6 +176,8 @@ test.describe('Proforma déposée : lignes lues, produits reconnus ou créés', 
     await line.getByRole('button', { name: 'Utiliser ce produit' }).click();
     await expect(line).toContainText('Reconnu (réf.) · autre fournisseur');
     await dlg.getByRole('button', { name: 'Créer la proforma' }).click();
+    // Récapitulatif avant de passer la commande : confirmation
+    await dlg.getByRole('button', { name: 'Confirmer et passer la commande' }).click();
     await expect(toast(page)).toContainText('PF-2026-0154 créée');
     const s = await state(page);
     expect(s.products.length).toBe(n0);

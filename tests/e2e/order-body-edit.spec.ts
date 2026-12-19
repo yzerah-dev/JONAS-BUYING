@@ -1,5 +1,5 @@
 // Corps de la commande (onglet Produits, liste) : prix, quantité (arrondie au colis), marque et designer modifiables
-import { expect, go, resetApp, test, toast } from './fixtures';
+import { expect, go, loginAs, resetApp, test, toast } from './fixtures';
 
 test('commande : prix, quantité, marque et designer modifiables dans le tableau des produits', async ({ page }) => {
   await resetApp(page);
@@ -43,15 +43,36 @@ test('commande : prix, quantité, marque et designer modifiables dans le tableau
   await page.getByRole('button', { name: /Historique/ }).click();
   await expect(page.getByText(/Produit CP-B110 modifié : qté \d+ → 1008 pcs/)).toBeVisible();
 
-  // Commande signée, pas encore partie : quantité toujours modifiable, avec avertissement
+  // Commande signée, pas encore partie : prix et quantités verrouillés, changement par avenant accepté par le fournisseur
   await go(page, 'proformas/PF-2026-0148');
   await page.getByRole('button', { name: /^Produits/ }).click();
   await page.getByRole('button', { name: 'Liste' }).click();
-  await expect(page.getByText(/Commande signée : toute modification/)).toBeVisible();
-  const q2 = page.getByLabel('Quantité JO-J201');
-  await q2.fill('2000');
-  await q2.press('Enter');
-  await expect(toast(page)).toContainText('prévenez le fournisseur');
+  await expect(page.getByText(/Commande signée : prix et quantités verrouillés/)).toBeVisible();
+  await expect(page.getByLabel('Quantité JO-J201')).toHaveCount(0);
+  const r2 = page.locator('tr', { hasText: 'JO-J201' });
+  await r2.getByRole('button', { name: 'Proposer un avenant' }).click();
+  const amend = page.getByRole('group', { name: 'Demander une modification JO-J201' });
+  await amend.getByLabel('Qté JO-J201').fill('2000');
+  await amend.getByLabel('Motif JO-J201').fill('Client : quantité augmentée');
+  await amend.getByRole('button', { name: 'Envoyer' }).click();
+  await expect(toast(page)).toContainText('Avenant envoyé au fournisseur (JO-J201)');
+  await expect(r2).toContainText('Avenant en attente du fournisseur');
+  await expect(page.getByRole('region', { name: 'Avenants en attente du fournisseur' })).toContainText('Client : quantité augmentée');
+  // Le fournisseur accepte l'avenant dans son portail : la quantité est appliquée (arrondie au colis)
+  await loginAs(page, 'Wang Lei');
+  await go(page, 'portail/proformas?pf=PF-2026-0148');
+  const banner = page.getByRole('region', { name: /avenant\(s\) proposé\(s\) par JONAS/ });
+  await expect(banner).toContainText('JO-J201');
+  await banner.getByRole('button', { name: 'Accepter' }).click();
+  await expect(toast(page)).toContainText('Avenant accepté : JO-J201');
+  const q2 = await page.evaluate(() => {
+    const k = Object.keys(localStorage).find((x) => x.startsWith('jonas-buying-state'))!;
+    return JSON.parse(localStorage.getItem(k)!)
+      .proformas.find((p: { id: string }) => p.id === 'PF-2026-0148')
+      .lines.find((l: { productId: string }) => l.productId === 'JO-J201').qty as number;
+  });
+  expect(q2).toBeGreaterThanOrEqual(2000);
+  await loginAs(page, 'David');
 
   // Proforma partie : prix et quantités figés
   await go(page, 'proformas/PF-2026-0139');

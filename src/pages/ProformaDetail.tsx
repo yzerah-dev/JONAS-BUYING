@@ -64,10 +64,12 @@ import {
   canCancelLines,
   canEditProduct,
   currentUser,
-  signedVersion,
   canEditLines,
+  canProposeAmendment,
   pfNumbers,
   piDiffs,
+  pfLocked,
+  signChecks,
 } from '../data/store';
 import type { Container, Product, Proforma, ProformaStatus } from '../data/types';
 import { ProductPic, ContainerStatusPill, PackPill, Pill, ProductThumb, ProformaStatusPill, Progress, Ring, Seg, SupplierLogo, Tabs } from '../components/ui';
@@ -77,6 +79,7 @@ import PaymentsList from '../components/PaymentsList';
 import PriceReview from '../components/PriceReview';
 import OrderDocsButtons from '../components/OrderDocsButtons';
 import { BrandCell, DesignerCell, PackExistingToggle, PriceCell, QtyCell } from '../components/OrderLineEdit';
+import { RequestChange } from '../portal/OrderChanges';
 import AddProformaLines from '../components/AddProformaLines';
 import ContainerLogistics from '../components/ContainerLogistics';
 import { LineDuplicateButton } from '../components/DuplicateProduct';
@@ -409,8 +412,12 @@ function ProductsTab({ pf, state, mode }: { pf: Proforma; state: State; mode: 'g
   // Prix et quantités : modifiables jusqu'au départ de la marchandise
   const editable = canEditLines(currentUser(state), pf);
   const frozen = !editable && !pf.cancelled && (canAssign || canDup) && <div className="small muted mb">Marchandise partie ou expédition partielle en cours : prix et quantités figés.</div>;
-  const afterSign = editable && !!signedVersion(pf) && (
-    <div className="small muted mb">Commande signée : toute modification de prix ou de quantité est notée dans l’historique, à confirmer avec le fournisseur (nouvelle proforma).</div>
+  // Commande signée : prix et quantités verrouillés ; un changement passe par un avenant (avant, après, motif) accepté par le fournisseur
+  const amend = canProposeAmendment(currentUser(state), pf);
+  const afterSign = pfLocked(pf) && !['en_transit', 'arrive'].includes(pf.status) && !pf.cancelled && (
+    <div className="small muted mb">
+      <Lock size={13} /> Commande signée : prix et quantités verrouillés. Pour les changer, proposez un avenant (colonne « Avenant ») : le fournisseur doit l’accepter.
+    </div>
   );
   if (mode === 'liste')
     return (
@@ -436,6 +443,7 @@ function ProductsTab({ pf, state, mode }: { pf: Proforma; state: State; mode: 'g
                 <th>Designer</th>
                 <th>Die cut</th>
                 <th>État pack</th>
+                {amend && <th>Avenant</th>}
                 {(cancellable || canDup) && <th />}
               </tr>
             </thead>
@@ -493,6 +501,11 @@ function ProductsTab({ pf, state, mode }: { pf: Proforma; state: State; mode: 'g
                         <PackExistingToggle p={p} compact />
                       </div>
                     </td>
+                    {amend && (
+                      <td onClick={(e) => e.stopPropagation()}>
+                        <RequestChange pf={pf} p={p} label="Proposer un avenant" />
+                      </td>
+                    )}
                     {(cancellable || canDup) && (
                       <td>
                         <div className="row" style={{ gap: 6, flexWrap: 'nowrap' }}>
@@ -764,54 +777,75 @@ function PiDiffBanner({ pf }: { pf: Proforma }) {
 function ChangeRequestsBanner({ pf }: { pf: Proforma }) {
   const { state, dispatch } = useStore();
   const auth = useAuth();
-  const pending = (pf.changeRequests ?? []).filter((r) => r.status === 'pending');
-  if (!pending.length) return null;
+  const pending = (pf.changeRequests ?? []).filter((r) => r.status === 'pending' && r.side !== 'jonas');
+  const amendments = (pf.changeRequests ?? []).filter((r) => r.status === 'pending' && r.side === 'jonas');
   const cur = pf.currency ?? 'EUR';
-  return (
-    <section className="card pad mb chg-banner" role="region" aria-label="Demandes de modification du fournisseur">
+  // Avenants proposés par JONAS : en attente de l'accord du fournisseur
+  const waiting = amendments.length > 0 && (
+    <section className="card pad mb chg-banner" role="region" aria-label="Avenants en attente du fournisseur">
       <div className="card-title">
-        <PenLine size={18} className="orange" /> {pending.length} demande(s) de modification du fournisseur
+        <PenLine size={18} className="blue" /> {amendments.length} avenant(s) en attente de l’accord du fournisseur
       </div>
-      {pending.map((r) => {
-        const p = state.products.find((x) => x.id === r.productId);
-        const can = auth.allowed({ type: 'decideLineChange', id: pf.id, requestId: r.id, accept: true });
-        return (
-          <div key={r.id} className="alert-line">
-            <span className="bold">{p?.ref ?? r.productId}</span>
-            <span>
-              {r.qty !== undefined && `Qté ${num(r.qtyBefore)} → ${num(r.qty)} · `}
-              {r.price !== undefined && `Prix ${money(r.priceBefore, cur)} → ${money(r.price, cur)} · `}« {r.reason} » · {r.by}
-            </span>
-            <span className="grow" />
-            {can && (
-              <>
-                <button
-                  type="button"
-                  className="btn sm primary"
-                  onClick={() => {
-                    dispatch({ type: 'decideLineChange', id: pf.id, requestId: r.id, accept: true });
-                    toast(`Modification acceptée : ${p?.ref ?? r.productId}`);
-                  }}
-                >
-                  Accepter
-                </button>
-                <button
-                  type="button"
-                  className="btn sm"
-                  onClick={() => {
-                    const answer = window.prompt('Motif du refus (envoyé au fournisseur)') ?? '';
-                    dispatch({ type: 'decideLineChange', id: pf.id, requestId: r.id, accept: false, answer });
-                    toast(`Modification refusée : ${p?.ref ?? r.productId}`);
-                  }}
-                >
-                  Refuser
-                </button>
-              </>
-            )}
-          </div>
-        );
-      })}
+      {amendments.map((r) => (
+        <div key={r.id} className="alert-line">
+          <span className="bold">{state.products.find((x) => x.id === r.productId)?.ref ?? r.productId}</span>
+          <span>
+            {r.qty !== undefined && `Qté ${num(r.qtyBefore)} → ${num(r.qty)} · `}
+            {r.price !== undefined && `Prix ${money(r.priceBefore, cur)} → ${money(r.price, cur)} · `}« {r.reason} » · {r.by}
+          </span>
+        </div>
+      ))}
     </section>
+  );
+  if (!pending.length) return waiting || null;
+  return (
+    <>
+      {waiting}
+      <section className="card pad mb chg-banner" role="region" aria-label="Demandes de modification du fournisseur">
+        <div className="card-title">
+          <PenLine size={18} className="orange" /> {pending.length} demande(s) de modification du fournisseur
+        </div>
+        {pending.map((r) => {
+          const p = state.products.find((x) => x.id === r.productId);
+          const can = auth.allowed({ type: 'decideLineChange', id: pf.id, requestId: r.id, accept: true });
+          return (
+            <div key={r.id} className="alert-line">
+              <span className="bold">{p?.ref ?? r.productId}</span>
+              <span>
+                {r.qty !== undefined && `Qté ${num(r.qtyBefore)} → ${num(r.qty)} · `}
+                {r.price !== undefined && `Prix ${money(r.priceBefore, cur)} → ${money(r.price, cur)} · `}« {r.reason} » · {r.by}
+              </span>
+              <span className="grow" />
+              {can && (
+                <>
+                  <button
+                    type="button"
+                    className="btn sm primary"
+                    onClick={() => {
+                      dispatch({ type: 'decideLineChange', id: pf.id, requestId: r.id, accept: true });
+                      toast(`Modification acceptée : ${p?.ref ?? r.productId}`);
+                    }}
+                  >
+                    Accepter
+                  </button>
+                  <button
+                    type="button"
+                    className="btn sm"
+                    onClick={() => {
+                      const answer = window.prompt('Motif du refus (envoyé au fournisseur)') ?? '';
+                      dispatch({ type: 'decideLineChange', id: pf.id, requestId: r.id, accept: false, answer });
+                      toast(`Modification refusée : ${p?.ref ?? r.productId}`);
+                    }}
+                  >
+                    Refuser
+                  </button>
+                </>
+              )}
+            </div>
+          );
+        })}
+      </section>
+    </>
   );
 }
 
@@ -846,6 +880,7 @@ function DraftBanner({ pf }: { pf: Proforma }) {
 /** Signer : la version déposée par le fournisseur (ou la demande de modification), sinon attente du fournisseur */
 function SignButton({ pf }: { pf: Proforma }) {
   const auth = useAuth();
+  const { state } = useStore();
   const [open, setOpen] = useState(false);
   if (!auth.can('proforma.sign')) return null;
   const pending = pendingVersion(pf);
@@ -864,16 +899,14 @@ function SignButton({ pf }: { pf: Proforma }) {
         <Lock size={16} /> Signer
       </button>
     );
-  if (piDiffs(pf).length)
-    return (
-      <button className="btn locked" onClick={() => toast(`Les lignes diffèrent du fichier de la PI (${piDiffs(pf).length} écart(s)) : demandez une v2 au fournisseur`)}>
-        <Lock size={16} /> Signer
-      </button>
-    );
+  // Contrôle bloquant (écarts avec le fichier, prix 0, produit sans réf. ni EAN…) : l'écran de contrôle s'ouvre quand même
+  // (comparaison ligne par ligne) ; seule la Direction peut y forcer la signature, avec un motif
+  const blocked = signChecks(state, pf).filter((c) => c.block);
   return (
     <>
-      <button className="btn primary" onClick={() => setOpen(true)}>
-        <PenLine size={16} /> {revision ? `Signer la modification v${revision.version}` : 'Signer'}
+      <button className={`btn ${blocked.length ? 'locked' : 'primary'}`} onClick={() => setOpen(true)} title={blocked.map((c) => c.text).join(' · ') || undefined}>
+        {blocked.length ? <Lock size={16} /> : <PenLine size={16} />} {revision ? `Signer la modification v${revision.version}` : 'Signer'}
+        {blocked.length ? ` · ${blocked.length} contrôle(s) bloquant(s)` : ''}
       </button>
       {open && <SignDialog pf={pf} doc={pending} onClose={() => setOpen(false)} />}
     </>
