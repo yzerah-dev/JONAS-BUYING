@@ -29,6 +29,7 @@ import {
   Tag,
   Truck,
   Warehouse,
+  X,
 } from 'lucide-react';
 import {
   byId,
@@ -56,6 +57,7 @@ import ProductEdit from '../components/ProductEdit';
 import ProductInfoView from '../components/ProductInfoView';
 import { PackExistingToggle } from '../components/OrderLineEdit';
 import { AiResearchButton, AiResearchCard } from '../components/AiResearch';
+import { ContainerDocLink } from '../components/ContainerDoc';
 import { ContainerStatusPill, PackPill, Pill, ProformaStatusPill, Progress, Tabs, ValidationCircuit, PA } from '../components/ui';
 import { PriceGridCard } from '../components/PriceGrid';
 import { gridOf } from '../lib/priceGridOf';
@@ -92,6 +94,7 @@ export default function ProductDetail() {
   const [packDetail, setPackDetail] = useState(false);
   const [rfq, setRfq] = useState(false);
   const [dup, setDup] = useState(false);
+  const [arrivals, setArrivals] = useState(false);
   // Par identifiant, ou par réf. JONAS (produit créé depuis le portail : identifiant provisoire, réf. attribuée à la signature)
   const byIdIdx = state.products.findIndex((p) => p.id === id);
   const idx = byIdIdx >= 0 ? byIdIdx : state.products.findIndex((p) => p.ref === id);
@@ -187,10 +190,13 @@ export default function ProductDetail() {
               </Pill>
             )}
             {q.nextArrival && (
-              <Pill color="grey" icon={<span className="pd-emo">🚢</span>}>
-                Prochain arrivage : {weekLabel(q.nextArrival)}
-              </Pill>
+              <button type="button" className="pd-arrival-btn" onClick={() => setArrivals(true)} aria-label="Voir les arrivages : conteneurs, factures, dates et quantités">
+                <Pill color="grey" icon={<span className="pd-emo">🚢</span>}>
+                  Prochain arrivage : {weekLabel(q.nextArrival)} ›
+                </Pill>
+              </button>
             )}
+            {arrivals && <ArrivalsDialog p={p} state={state} onClose={() => setArrivals(false)} />}
             <PackPill product={p} prefix />
             <PackExistingToggle p={p} />
             <AiResearchButton p={p} />
@@ -632,6 +638,138 @@ function LogisticsCard({ p, state }: { p: Product; state: State }) {
         </div>
       )}
     </Card>
+  );
+}
+
+/** N° de facture lu dans le nom du fichier déposé (« invoice no--THP0115-1.pdf » → THP0115-1) */
+const invoiceNo = (name?: string) =>
+  name
+    ? name
+        .replace(/\.[^.]+$/, '')
+        .replace(/^(commercial[\s_-]*)?invoice[\s_-]*(no\.?)?[\s_.:-]*/i, '')
+        .trim() || name
+    : undefined;
+
+/** Arrivages d'un produit : conteneur, facture, date d'arrivée exacte et quantité, du plus proche au plus lointain */
+function ArrivalsDialog({ p, state, onClose }: { p: Product; state: State; onClose: () => void }) {
+  const rows = state.containers
+    .filter((c) => c.status !== 'arrive')
+    .flatMap((c) => c.allocations.filter((a) => a.productId === p.id).map((a) => ({ c, a })))
+    .sort((x, y) => containerEta(x.c).localeCompare(containerEta(y.c)));
+  // Commandes pas encore (entièrement) mises en conteneur : quantité restante, arrivée prévue de la commande
+  const planned = state.proformas
+    .filter((pf) => !pf.cancelled && !['en_transit', 'arrive'].includes(pf.status))
+    .map((pf) => {
+      const qty = pf.lines.filter((l) => l.productId === p.id).reduce((n, l) => n + l.qty, 0);
+      const loaded = state.containers.reduce((n, c) => n + c.allocations.filter((a) => a.proformaId === pf.id && a.productId === p.id).reduce((m, a) => m + a.qty, 0), 0);
+      return { pf, rest: qty - loaded };
+    })
+    .filter((x) => x.rest > 0)
+    .sort((x, y) => x.pf.eta.localeCompare(y.pf.eta));
+  const etaKind = (c: (typeof rows)[number]['c']) => (c.etaReal ? 'réelle' : c.etaRevised ? 'révisée' : 'prévue');
+  const total = rows.reduce((n, r) => n + r.a.qty, 0) + planned.reduce((n, x) => n + x.rest, 0);
+  return (
+    <div className="palette-back" onMouseDown={onClose}>
+      <div className="card rc-dialog arr-dialog" role="dialog" aria-label={`Arrivages ${p.ref}`} onMouseDown={(e) => e.stopPropagation()}>
+        <header className="rc-head">
+          <div>
+            <h2>Arrivages · {p.ref}</h2>
+            <span className="muted small">
+              {p.name} · {num(total)} pcs à venir
+            </span>
+          </div>
+          <button type="button" className="icon-btn" onClick={onClose} aria-label="Fermer">
+            <X size={20} />
+          </button>
+        </header>
+        <div className="tbl-wrap">
+          <table className="tbl">
+            <thead>
+              <tr>
+                <th>Conteneur</th>
+                <th>Facture</th>
+                <th>Commande</th>
+                <th>Arrivée</th>
+                <th className="num">Quantité</th>
+                <th>Statut</th>
+              </tr>
+            </thead>
+            <tbody>
+              {rows.map(({ c, a }) => {
+                const pf = state.proformas.find((x) => x.id === a.proformaId);
+                const inv = c.docFiles?.['Invoice.pdf'];
+                return (
+                  <tr key={c.id + a.proformaId}>
+                    <td>
+                      <Link className="bold green" to={`/conteneurs?c=${c.id}`} onClick={onClose}>
+                        {c.number ?? c.id}
+                      </Link>
+                      <div className="xs muted">
+                        {c.type}
+                        {c.bookingNo ? ` · ${c.bookingNo}` : ''}
+                      </div>
+                    </td>
+                    <td>
+                      {inv ? (
+                        <span className="row" style={{ gap: 4 }}>
+                          <b>{invoiceNo(inv.name)}</b>
+                          <ContainerDocLink c={c} doc="Invoice.pdf" />
+                        </span>
+                      ) : (
+                        <span className="muted">Manquante</span>
+                      )}
+                    </td>
+                    <td>
+                      <Link to={`/proformas/${a.proformaId}`} onClick={onClose}>
+                        {a.proformaId}
+                      </Link>
+                      {pf?.piNumber && <div className="xs muted">PI {pf.piNumber}</div>}
+                    </td>
+                    <td>
+                      <b>{fdate(containerEta(c))}</b>
+                      <div className="xs muted">
+                        {weekLabel(containerEta(c))} · {etaKind(c)}
+                      </div>
+                    </td>
+                    <td className="num bold">{num(a.qty)}</td>
+                    <td>
+                      <ContainerStatusPill status={c.status} />
+                    </td>
+                  </tr>
+                );
+              })}
+              {planned.map(({ pf, rest }) => (
+                <tr key={pf.id}>
+                  <td className="muted">Pas encore en conteneur</td>
+                  <td className="muted">—</td>
+                  <td>
+                    <Link to={`/proformas/${pf.id}`} onClick={onClose}>
+                      {pf.id}
+                    </Link>
+                    {pf.piNumber && <div className="xs muted">PI {pf.piNumber}</div>}
+                  </td>
+                  <td>
+                    <b>{fdate(pf.eta)}</b>
+                    <div className="xs muted">{weekLabel(pf.eta)} · prévue (commande)</div>
+                  </td>
+                  <td className="num bold">{num(rest)}</td>
+                  <td>
+                    <ProformaStatusPill status={pf.status} />
+                  </td>
+                </tr>
+              ))}
+              {rows.length + planned.length === 0 && (
+                <tr>
+                  <td colSpan={6} className="empty">
+                    Aucun arrivage prévu.
+                  </td>
+                </tr>
+              )}
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </div>
   );
 }
 

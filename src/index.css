@@ -19022,3 +19022,17 @@ a.br-chip:hover {
 .tbl .chg-form .btn {
   grid-column: 1 / -1;
 }
+/* Fiche produit : « Prochain arrivage » cliquable → liste des arrivages */
+.pd-arrival-btn {
+  border: 0;
+  padding: 0;
+  background: none;
+  cursor: pointer;
+  font: inherit;
+}
+.pd-arrival-btn:hover .pill {
+  outline: 2px solid var(--green);
+}
+.arr-dialog {
+  width: min(980px, 96vw);
+}
