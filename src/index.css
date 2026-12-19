@@ -19008,3 +19008,17 @@ a.br-chip:hover {
 .np-recap .btn {
   justify-self: start;
 }
+/* Avenant dans le tableau des produits (côté JONAS) : formulaire empilé, sans déborder de la colonne */
+.tbl .chg-form {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 4px;
+  min-width: 200px;
+}
+.tbl .chg-form .input {
+  min-width: 0;
+}
+.tbl .chg-form .input:nth-child(3),
+.tbl .chg-form .btn {
+  grid-column: 1 / -1;
+}

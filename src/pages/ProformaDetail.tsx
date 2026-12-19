@@ -411,7 +411,11 @@ function ProductsTab({ pf, state, mode }: { pf: Proforma; state: State; mode: 'g
     );
   // Prix et quantités : modifiables jusqu'au départ de la marchandise
   const editable = canEditLines(currentUser(state), pf);
-  const frozen = !editable && !pf.cancelled && (canAssign || canDup) && <div className="small muted mb">Marchandise partie ou expédition partielle en cours : prix et quantités figés.</div>;
+  // Marchandise partie ou expédition partielle : prix et quantités figés (une commande seulement signée passe par un avenant)
+  const frozen =
+    !editable && !pf.cancelled && (['en_transit', 'arrive'].includes(pf.status) || !!pf.split) && (canAssign || canDup) && (
+      <div className="small muted mb">Marchandise partie ou expédition partielle en cours : prix et quantités figés.</div>
+    );
   // Commande signée : prix et quantités verrouillés ; un changement passe par un avenant (avant, après, motif) accepté par le fournisseur
   const amend = canProposeAmendment(currentUser(state), pf);
   const afterSign = pfLocked(pf) && !['en_transit', 'arrive'].includes(pf.status) && !pf.cancelled && (
