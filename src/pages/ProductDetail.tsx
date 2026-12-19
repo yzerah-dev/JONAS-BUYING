@@ -197,7 +197,17 @@ export default function ProductDetail() {
               </button>
             )}
             {arrivals && <ArrivalsDialog p={p} state={state} onClose={() => setArrivals(false)} />}
-            <PackPill product={p} prefix />
+            <button
+              type="button"
+              className="pd-arrival-btn"
+              aria-label="Voir le pack : onglet Design & Pack"
+              onClick={() => {
+                setTab('design');
+                setTimeout(() => document.querySelector('main .tabs')?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 50);
+              }}
+            >
+              <PackPill product={p} prefix />
+            </button>
             <PackExistingToggle p={p} />
             <AiResearchButton p={p} />
           </div>

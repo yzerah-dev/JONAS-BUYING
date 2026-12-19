@@ -13,3 +13,10 @@ test('prochain arrivage : conteneurs avec facture, date d’arrivée exacte et q
   await dlg.getByRole('button', { name: 'Fermer' }).click();
   await expect(dlg).toHaveCount(0);
 });
+
+test('état du pack cliquable : ouvre l’onglet Design & Pack', async ({ page }) => {
+  await resetApp(page);
+  await go(page, 'produits/JO-J201');
+  await page.getByRole('button', { name: 'Voir le pack : onglet Design & Pack' }).click();
+  await expect(page.locator('main .tabs button.active')).toContainText('Design & Pack');
+});
