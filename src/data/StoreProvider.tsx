@@ -4,6 +4,33 @@ import { processMailEvents } from '../lib/mail/outbox';
 import { applyRemoteChange, diffState, docData, fromDocs, remoteEnabled, type Collection, type Doc } from './remote';
 import { SyncLedger } from './syncMerge';
 import { currentMember, loadDocs, pushDocs, subscribeDocs, supabase } from './supabaseSync';
+import { toast } from '../components/ui-shared';
+
+/** Noms des champs surveillés, pour le message de modification simultanée */
+const FIELD_LABEL: Record<string, string> = {
+  lines: 'produits, quantités ou prix',
+  etd: 'date de départ',
+  eta: 'date d’arrivée',
+  status: 'statut',
+  versions: 'proforma / signature',
+  booking: 'booking',
+  depositPaid: 'acompte payé',
+  balancePaid: 'solde payé',
+  depositAmount: 'montant de l’acompte',
+  balanceDue: 'échéance du solde',
+  changeRequests: 'demandes de modification',
+  cancelled: 'annulation',
+  currency: 'devise',
+  allocations: 'contenu du conteneur',
+  etdPlanned: 'départ prévu',
+  etdReal: 'départ réel',
+  etaPlanned: 'arrivée prévue',
+  etaRevised: 'arrivée révisée',
+  bookingNo: 'n° de booking',
+  number: 'n° de conteneur',
+  loading: 'date de chargement',
+  type: 'type de conteneur',
+};
 import { authMessage, cleanAuthUrl, LINK_FAILED, readAuthReturn } from '../lib/authReturn';
 import { loginEmail } from '../lib/portalAccess';
 
@@ -176,7 +203,18 @@ function RemoteStoreProvider({ children }: { children: ReactNode }) {
     retry.current = { upserts: [], deletes: [] };
     if (!upserts.length && !deletes.length) return;
     queue.current = queue.current
-      .then(() => pushDocs(upserts, deletes, (key, sent, local) => ledger.sent(key, sent, local)))
+      .then(() =>
+        pushDocs(
+          upserts,
+          deletes,
+          (key, sent, local) => ledger.sent(key, sent, local),
+          // Deux personnes sur la même commande : la seconde est prévenue, sa modification des champs engageants n'est pas gardée
+          (c) =>
+            toast(
+              `${c.id} a été modifiée en même temps par quelqu’un d’autre : votre changement (${c.fields.map((f) => FIELD_LABEL[f] ?? f).join(', ')}) n’a pas été enregistré. La version enregistrée est affichée, vérifiez puis recommencez si besoin.`,
+            ),
+        ),
+      )
       .catch((e) => {
         const err = e as { message?: string; code?: string };
         // Refus de la base (droits, garde-fou) : définitif ; coupure réseau : on garde pour un nouvel essai

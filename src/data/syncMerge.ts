@@ -112,3 +112,31 @@ export class SyncLedger {
     return { apply: merge3(base, local, remote) };
   }
 }
+
+/**
+ * Champs qui engagent JONAS : si deux personnes les modifient en même temps, la seconde n'écrase pas la première.
+ * Sa modification de ces champs n'est pas enregistrée (la version en base est gardée) et elle est prévenue.
+ */
+export const GUARDED_FIELDS: Record<string, string[]> = {
+  proformas: ['lines', 'etd', 'eta', 'status', 'versions', 'booking', 'depositPaid', 'balancePaid', 'depositAmount', 'balanceDue', 'changeRequests', 'cancelled', 'currency'],
+  containers: ['allocations', 'status', 'etdPlanned', 'etdReal', 'etaPlanned', 'etaRevised', 'bookingNo', 'number', 'loading', 'type'],
+};
+/** Champs surveillés changés des deux côtés, différemment, depuis la dernière version commune */
+export function conflictFields(collection: string, base: unknown, local: unknown, remote: unknown): string[] {
+  const keys = GUARDED_FIELDS[collection];
+  if (!keys || !isObj(local) || !isObj(remote)) return [];
+  const b = isObj(base) ? base : {};
+  return keys.filter((k) => !same(local[k], b[k]) && !same(remote[k], b[k]) && !same(local[k], remote[k]));
+}
+/** Fusion pour l'envoi : comme merge3, mais les champs en conflit gardent la version en base */
+export function mergeForSend(collection: string, base: unknown, local: unknown, remote: unknown): { data: unknown; conflicts: string[] } {
+  const conflicts = conflictFields(collection, base, local, remote);
+  const data = merge3(base, local, remote);
+  if (!conflicts.length || !isObj(data) || !isObj(remote)) return { data, conflicts };
+  const out: Record<string, unknown> = { ...data };
+  for (const k of conflicts) {
+    if (remote[k] === undefined) delete out[k];
+    else out[k] = remote[k];
+  }
+  return { data: out, conflicts };
+}

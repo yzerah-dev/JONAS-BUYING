@@ -12,7 +12,49 @@ const isQuoteId = (id: string) => id.startsWith('Q-');
 const isCart = (data: unknown) => (data as { kind?: string } | null)?.kind === 'cart';
 const isCartId = (id: string) => id.startsWith('CART-');
 
-export type Collection = 'suppliers' | 'brands' | 'products' | 'proformas' | 'containers' | 'users' | 'journal' | 'settings';
+export type Collection = 'suppliers' | 'brands' | 'products' | 'proformas' | 'containers' | 'users' | 'journal' | 'settings' | 'private';
+
+/**
+ * Données réservées à l'équipe JONAS, rangées à part (collection « private », id « products:REF ») : la base ne les envoie
+ * jamais à un fournisseur ni à un transitaire (règles d'accès : collection absente de leurs droits de lecture).
+ * Produits : éléments du prix de revient (douane, fret), grille de prix de vente, recherche IA (douane, prix observés).
+ * Conteneurs : client destinataire, sa référence, nom donné par JONAS (souvent le client), documents de vente FOB.
+ */
+export const PRIVATE_KEYS = {
+  products: ['customs', 'priceGrid', 'aiResearch'],
+  containers: ['client', 'clientRef', 'label', 'fob'],
+} as const;
+type PrivateCollection = keyof typeof PRIVATE_KEYS;
+const isPrivateCol = (c: string): c is PrivateCollection => c === 'products' || c === 'containers';
+const privId = (c: PrivateCollection, id: string) => `${c}:${id}`;
+/** Sépare un objet en partie publique (document principal) et partie réservée (null si vide) */
+export function splitPrivate(c: string, item: unknown): { pub: unknown; priv: Record<string, unknown> | null } {
+  if (!isPrivateCol(c) || !item || typeof item !== 'object' || isQuote(item)) return { pub: item, priv: null };
+  const o = item as Record<string, unknown>;
+  const keys = PRIVATE_KEYS[c] as readonly string[];
+  if (!keys.some((k) => o[k] !== undefined)) return { pub: item, priv: null };
+  const pub: Record<string, unknown> = {};
+  const priv: Record<string, unknown> = {};
+  for (const [k, v] of Object.entries(o))
+    if (keys.includes(k)) {
+      if (v !== undefined) priv[k] = v;
+    } else pub[k] = v;
+  return { pub, priv: Object.keys(priv).length ? priv : null };
+}
+const samePriv = (a: Record<string, unknown> | null, b: Record<string, unknown> | null) => JSON.stringify(a ?? null) === JSON.stringify(b ?? null);
+/** Réintègre la partie réservée reçue dans l'objet (sans elle, on garde celle déjà connue localement) */
+function withPrivate(item: unknown, priv: unknown): unknown {
+  if (!priv || typeof priv !== 'object' || !item || typeof item !== 'object') return item;
+  return { ...(item as object), ...(priv as object) };
+}
+/** Partie réservée déjà connue d'un objet local (gardée quand le document principal change) */
+function keepPrivate(c: string, local: unknown, incoming: unknown): unknown {
+  if (!isPrivateCol(c) || !local || typeof local !== 'object' || !incoming || typeof incoming !== 'object' || isQuote(incoming)) return incoming;
+  const o = local as Record<string, unknown>;
+  const keep: Record<string, unknown> = {};
+  for (const k of PRIVATE_KEYS[c] as readonly string[]) if (o[k] !== undefined && (incoming as Record<string, unknown>)[k] === undefined) keep[k] = o[k];
+  return Object.keys(keep).length ? { ...(incoming as object), ...keep } : incoming;
+}
 export const ARRAY_COLLECTIONS = ['suppliers', 'brands', 'products', 'proformas', 'containers', 'users', 'journal'] as const;
 type ArrayCollection = (typeof ARRAY_COLLECTIONS)[number];
 
@@ -37,9 +79,18 @@ export function docId(collection: ArrayCollection, item: unknown): string {
 /** Données d'un document dans l'état (undefined s'il n'y est pas) */
 export function docData(s: State, collection: Collection, id: string): unknown {
   if (collection === 'settings') return s.settings;
-  if (collection === 'products') {
-    const q = (s.quotations ?? []).find((x) => x.id === id);
+  // Partie réservée d'un produit / conteneur ; document principal : sans elle (comme en base)
+  if (collection === 'private') {
+    const [pc, ...rest] = id.split(':');
+    if (!isPrivateCol(pc)) return undefined;
+    const item = (s[pc] as unknown[]).find((x) => docId(pc, x) === rest.join(':'));
+    return item === undefined ? undefined : (splitPrivate(pc, item).priv ?? undefined);
+  }
+  if (isPrivateCol(collection)) {
+    const q = collection === 'products' ? (s.quotations ?? []).find((x) => x.id === id) : undefined;
     if (q) return q;
+    const item = (s[collection] as unknown[]).find((x) => docId(collection, x) === id);
+    return item === undefined ? undefined : splitPrivate(collection, item).pub;
   }
   if (collection === 'users' && isCartId(id)) return (s.carts ?? []).find((x) => x.id === id);
   if (!(ARRAY_COLLECTIONS as readonly string[]).includes(collection)) return undefined;
@@ -49,7 +100,13 @@ export function docData(s: State, collection: Collection, id: string): unknown {
 /** État complet → documents */
 export function toDocs(s: State): Doc[] {
   const out: Doc[] = [];
-  for (const c of ARRAY_COLLECTIONS) for (const item of s[c] as unknown[]) out.push({ collection: c, id: docId(c, item), data: item });
+  for (const c of ARRAY_COLLECTIONS)
+    for (const item of s[c] as unknown[]) {
+      const id = docId(c, item);
+      const { pub, priv } = splitPrivate(c, item);
+      out.push({ collection: c, id, data: pub });
+      if (priv && isPrivateCol(c)) out.push({ collection: 'private', id: privId(c, id), data: priv });
+    }
   for (const q of s.quotations ?? []) out.push({ collection: 'products', id: q.id, data: q });
   for (const c of s.carts ?? []) out.push({ collection: 'users', id: c.id, data: c });
   out.push({ collection: 'settings', id: 'main', data: s.settings });
@@ -59,8 +116,9 @@ export function toDocs(s: State): Doc[] {
 /** Documents → état (l'utilisateur courant et ce qui n'est pas en base viennent de `base`) */
 export function fromDocs(docs: Doc[], base: State): State {
   const next = { ...base } as State;
+  const priv = new Map(docs.filter((d) => d.collection === 'private').map((d) => [d.id, d.data]));
   for (const c of ARRAY_COLLECTIONS) {
-    const items = docs.filter((d) => d.collection === c && !isQuote(d.data) && !isCart(d.data)).map((d) => d.data);
+    const items = docs.filter((d) => d.collection === c && !isQuote(d.data) && !isCart(d.data)).map((d) => (isPrivateCol(c) ? withPrivate(d.data, priv.get(privId(c, d.id))) : d.data));
     (next as unknown as Record<string, unknown[]>)[c] = items;
   }
   next.quotations = docs.filter((d) => d.collection === 'products' && isQuote(d.data)).map((d) => d.data as Quotation);
@@ -87,10 +145,24 @@ export function diffState(prev: State, next: State): { upserts: Doc[]; deletes: 
     for (const item of after) {
       const id = docId(c, item);
       seen.add(id);
-      if (old.get(id) !== item) upserts.push({ collection: c, id, data: item });
+      const was = old.get(id);
+      if (was === item) continue;
+      const { pub, priv } = splitPrivate(c, item);
+      const before = was === undefined ? { pub: undefined, priv: null } : splitPrivate(c, was);
+      if (was === undefined || JSON.stringify(before.pub) !== JSON.stringify(pub)) upserts.push({ collection: c, id, data: pub });
+      // Partie réservée : envoyée seulement si elle change (un fournisseur ne l'a jamais : rien n'est envoyé)
+      if (isPrivateCol(c) && !samePriv(before.priv, priv)) {
+        if (priv) upserts.push({ collection: 'private', id: privId(c, id), data: priv });
+        else deletes.push({ collection: 'private', id: privId(c, id) });
+      }
     }
     // Journal en ajout seul dans la base : les entrées anciennes retirées de l'affichage restent en base
-    if (c !== 'journal') for (const id of old.keys()) if (!seen.has(id)) deletes.push({ collection: c, id });
+    if (c !== 'journal')
+      for (const [id, was] of old) {
+        if (seen.has(id)) continue;
+        deletes.push({ collection: c, id });
+        if (isPrivateCol(c) && splitPrivate(c, was).priv) deletes.push({ collection: 'private', id: privId(c, id) });
+      }
   }
   const qBefore = prev.quotations ?? [];
   const qAfter = next.quotations ?? [];
@@ -137,11 +209,26 @@ export function applyRemoteChange(s: State, change: { collection: Collection; id
     const data = change.data as SupplierCart;
     return { ...s, carts: items.some((x) => x.id === change.id) ? items.map((x) => (x.id === change.id ? data : x)) : [...items, data] };
   }
+  // Partie réservée d'un produit / conteneur (équipe JONAS seulement) : fusionnée dans l'objet
+  if (change.collection === 'private') {
+    const [pc, ...rest] = change.id.split(':');
+    const pid = rest.join(':');
+    if (!isPrivateCol(pc)) return s;
+    const items = s[pc] as unknown[];
+    const i = items.findIndex((x) => docId(pc, x) === pid);
+    if (i < 0) return s;
+    const base = { ...(items[i] as Record<string, unknown>) };
+    for (const k of PRIVATE_KEYS[pc] as readonly string[]) delete base[k];
+    const merged = change.data ? { ...base, ...(change.data as object) } : base;
+    return { ...s, [pc]: items.map((x, j) => (j === i ? merged : x)) } as State;
+  }
   const c = change.collection as ArrayCollection;
   const items = s[c] as unknown[];
   const rest = items.filter((x) => docId(c, x) !== change.id);
   if (change.data === null) return rest.length === items.length ? s : ({ ...s, [c]: rest } as State);
   const i = items.findIndex((x) => docId(c, x) === change.id);
-  const list = i < 0 ? (c === 'journal' ? [change.data, ...items] : [...items, change.data]) : items.map((x, j) => (j === i ? change.data : x));
+  // Document principal reçu (sans la partie réservée) : on garde celle connue localement
+  const data = i < 0 ? change.data : keepPrivate(c, items[i], change.data);
+  const list = i < 0 ? (c === 'journal' ? [data, ...items] : [...items, data]) : items.map((x, j) => (j === i ? data : x));
   return { ...s, [c]: list } as State;
 }

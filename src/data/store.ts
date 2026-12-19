@@ -294,6 +294,8 @@ export type Action =
   | { type: 'cancelPfBooking'; proformaId: string }
   | { type: 'ackPfBooking'; proformaId: string; readyDate: ISODate; note?: string }
   | { type: 'approveShortBooking'; proformaId: string }
+  /** Lignes différentes du fichier de la PI : JONAS génère une PI depuis les lignes (nouvelle version à signer) */
+  | { type: 'generatePiFromLines'; id: string; file: { fileId: string; name: string; size: number } }
   | { type: 'acceptPfBooking'; proformaId: string }
   | { type: 'rejectPfBooking'; proformaId: string; reason: string }
   | {
@@ -1252,6 +1254,10 @@ export function isAllowed(s: State, a: Action): boolean {
       const pf = s.proformas.find((x) => x.id === a.proformaId);
       return !!pf?.booking?.shortNotice && !pf.booking.shortNotice.approvedAt && canAskBooking(u);
     }
+    case 'generatePiFromLines': {
+      const pf = s.proformas.find((x) => x.id === a.id);
+      return !!pf && !isSupplier(u) && !isForwarder(u) && (can(u, 'proforma.edit') || can(u, 'proforma.sign')) && !pf.cancelled && piDiffs(pf).length > 0;
+    }
     case 'proposePfBooking': {
       // Le transitaire fait sa proposition ; s'il ne passe pas par l'appli, le fournisseur la saisit pour lui
       const pf = s.proformas.find((x) => x.id === a.proformaId);
@@ -2087,8 +2093,7 @@ const shipped = (pf: Proforma) => pf.status === 'en_transit' || pf.status === 'a
 /** Annuler : l'équipe achats (pilote, Direction, acheteurs), tant que la marchandise n'est pas partie */
 export const canCancelProforma = (s: State, u: User, pf: Proforma) => (can(u, 'proforma.edit') || can(u, 'proforma.sign')) && !shipped(pf) && !inSplit(s, pf);
 /** Commande engagée : signée, bookée ou payée (acompte ou solde). Elle ne se supprime jamais : on l'annule, avec un motif */
-export const pfEngaged = (pf: Proforma) =>
-  pf.status !== 'a_signer' || !!signedVersion(pf) || !!pf.booking?.answeredAt || !!pf.depositPaid || !!pf.balancePaid;
+export const pfEngaged = (pf: Proforma) => pf.status !== 'a_signer' || !!signedVersion(pf) || !!pf.booking?.answeredAt || !!pf.depositPaid || !!pf.balancePaid;
 /** Supprimer définitivement : pilote et Direction seulement, et seulement une commande pas encore engagée */
 export const canDeleteProforma = (s: State, u: User, pf: Proforma) => can(u, 'proforma.sign') && !shipped(pf) && !inSplit(s, pf) && !pfEngaged(pf);
 /** Annuler un produit : proforma pas encore signée par JONAS (aucune version signée, quel que soit son statut), pas bookée ni partie, équipe achats */
@@ -2949,7 +2954,12 @@ function applyTrusted(s: State, a: Action): State {
       const at = nowStamp();
       // Contrôles bloquants passés outre (signature forcée par la Direction), calculés avant la signature
       const pfBefore = s.proformas.find((x) => x.id === a.id);
-      const forcedChecks = a.force && pfBefore ? signChecks(s, pfBefore).filter((c) => c.block).map((c) => c.text) : [];
+      const forcedChecks =
+        a.force && pfBefore
+          ? signChecks(s, pfBefore)
+              .filter((c) => c.block)
+              .map((c) => c.text)
+          : [];
       // Modification signée : le PA des fiches devient celui de la nouvelle version
       const pf1 = s.proformas.find((x) => x.id === a.id);
       const doc1 = pf1 && pendingVersion(pf1);
@@ -3053,7 +3063,10 @@ function applyTrusted(s: State, a: Action): State {
           ...(isSupplier(currentUser(s)) ? {} : { side: 'jonas' as const }),
         };
         const before = `${a.qty !== undefined ? `qté ${l.qty} → ${a.qty}` : ''}${a.qty !== undefined && a.price !== undefined ? ', ' : ''}${a.price !== undefined ? `prix ${l.price} → ${a.price}` : ''}`;
-        const what = req.side === 'jonas' ? `Avenant proposé au fournisseur sur ${a.productId} (${before}) : ${a.reason.trim()}` : `Demande de modification du fournisseur sur ${a.productId} : ${a.reason.trim()}`;
+        const what =
+          req.side === 'jonas'
+            ? `Avenant proposé au fournisseur sur ${a.productId} (${before}) : ${a.reason.trim()}`
+            : `Demande de modification du fournisseur sur ${a.productId} : ${a.reason.trim()}`;
         return { ...pf, changeRequests: [...(pf.changeRequests ?? []), req], history: [...pf.history, hist(me, what)] };
       });
     case 'decideLineChange': {
@@ -3365,6 +3378,33 @@ function applyTrusted(s: State, a: Action): State {
         containers: next.containers.map((c) => (c.status === 'booking_demande' && c.allocations.some((x) => x.proformaId === a.proformaId) ? { ...c, status: 'a_booker' } : c)),
       };
     }
+    case 'generatePiFromLines':
+      return mapPF(s, a.id, (pf) => {
+        const doc = pendingVersion(pf)!;
+        const at = nowStamp();
+        const version = Math.max(...pf.versions!.map((v) => v.version)) + 1;
+        return {
+          ...pf,
+          versions: [
+            ...pf.versions!.map((v) =>
+              v.version === doc.version ? { ...v, status: 'refusee' as const, refused: { at, by: me, reason: `Remplacée par la v${version}, générée par JONAS depuis les lignes de la commande` } } : v,
+            ),
+            {
+              version,
+              fileId: a.file.fileId,
+              name: a.file.name,
+              size: a.file.size,
+              type: 'application/pdf',
+              uploadedAt: at,
+              uploadedBy: me,
+              status: 'a_signer' as const,
+              lines: pf.lines.map((l) => ({ productId: l.productId, qty: l.qty, price: l.price })),
+              generated: { by: me, at, replaces: doc.version },
+            },
+          ],
+          history: [...pf.history, hist(me, `PI v${version} générée depuis les lignes de la commande (la v${doc.version} du fournisseur différait des lignes) : à faire confirmer par le fournisseur`)],
+        };
+      });
     case 'approveShortBooking':
       return mapPF(s, a.proformaId, (pf) => ({
         ...pf,
@@ -4413,8 +4453,10 @@ function describe(s: State, a: Action): { target?: string; text: string } | null
       return { target: a.id, text: a.reason ? `Demande de modification déposée : ${a.reason}` : `Proforma déposée (${a.name})` };
     case 'requestPaymentProof':
       return { target: a.id, text: `Copie du virement ${a.kind === 'deposit' ? 'd’acompte' : 'du solde'} demandée par le fournisseur` };
-    case 'supplierReschedule':
-      return { target: a.id, text: `Commande en retard : nouvelle date de départ ${a.etd} · motif : ${a.reason.trim()}` };
+    case 'supplierReschedule': {
+      const pf = s.proformas.find((x) => x.id === a.id);
+      return { target: a.id, text: `Commande en retard : départ ${pf?.etd ?? '—'} → ${a.etd} · motif : ${a.reason.trim()}` };
+    }
     case 'requestLineChange': {
       // Avant → après (valeurs de la commande au moment de la demande)
       const l0 = s.proformas.find((x) => x.id === a.id)?.lines.find((l) => l.productId === a.productId);
@@ -4430,12 +4472,19 @@ function describe(s: State, a: Action): { target?: string; text: string } | null
     }
     case 'refuseProformaVersion':
       return { target: a.id, text: `Version de proforma refusée : ${a.reason}` };
-    case 'setProformaStatus':
-      return { target: a.id, text: `Statut → ${PROFORMA_STATUS_LABEL[a.status]}` };
+    case 'setProformaStatus': {
+      const pf = s.proformas.find((x) => x.id === a.id);
+      return { target: a.id, text: `Statut : ${pf ? PROFORMA_STATUS_LABEL[pf.status] : '—'} → ${PROFORMA_STATUS_LABEL[a.status]}` };
+    }
     case 'payDeposit':
-      return { target: a.id, text: 'Acompte payé' };
-    case 'payBalance':
-      return { target: a.id, text: 'Solde payé' };
+    case 'payBalance': {
+      // Paiement : montant et devise notés (non payé → payé)
+      const pf = s.proformas.find((x) => x.id === a.id);
+      const t = pf ? proformaTotals(s, pf) : undefined;
+      const dep = a.type === 'payDeposit';
+      const amt = t ? (dep ? (pf!.depositAmount ?? (t.amountCur * pf!.depositPct) / 100) : t.amountCur - (pf!.depositAmount ?? (t.amountCur * pf!.depositPct) / 100)) : undefined;
+      return { target: a.id, text: `${dep ? 'Acompte' : 'Solde'} : non payé → payé${amt !== undefined ? ` (${Math.round(amt * 100) / 100} ${t!.currency})` : ''}` };
+    }
     case 'addPayment':
       return { target: a.id, text: `Règlement ${a.kind === 'deposit' ? 'd’acompte' : 'de solde'} : ${a.amount} (${a.date})` };
     case 'removePayment':
@@ -4476,7 +4525,7 @@ function describe(s: State, a: Action): { target?: string; text: string } | null
       return { target: ctn(a.containerId), text: `${ref(a.productId)} retiré du conteneur` };
     case 'setProformaEtd': {
       const pf = s.proformas.find((x) => x.id === a.id);
-      return { target: a.id, text: `Semaine d’expédition : ${pf ? weekLabelOf(pf.etd) : ''} → ${weekLabelOf(a.etd)}` };
+      return { target: a.id, text: `Date de départ : ${pf ? `${pf.etd} (${weekLabelOf(pf.etd)})` : '—'} → ${a.etd} (${weekLabelOf(a.etd)})` };
     }
     case 'setPaymentProof':
       return { target: a.id, text: `Copie du virement ${a.kind === 'deposit' ? 'd’acompte' : 'de solde'} déposée : ${a.file.name}` };
@@ -4501,6 +4550,8 @@ function describe(s: State, a: Action): { target?: string; text: string } | null
       return { text: `${a.proformaId} : booking pris en compte par le fournisseur (marchandise prête le ${a.readyDate})` };
     case 'approveShortBooking':
       return { text: `${a.proformaId} : date de marchandise prête à moins de 21 jours validée par JONAS` };
+    case 'generatePiFromLines':
+      return { target: a.id, text: `PI générée depuis les lignes de la commande (${a.file.name}) : remplace le fichier du fournisseur, à faire confirmer par lui` };
     case 'proposePfBooking':
       return { text: `${a.proformaId} : proposition de booking ${a.carrier} ${a.bookingNo} (départ ${a.etd})` };
     case 'acceptPfBooking':
@@ -4517,11 +4568,13 @@ function describe(s: State, a: Action): { target?: string; text: string } | null
       return { target: ctn(a.containerId), text: 'Plan de chargement validé par le fournisseur' };
     case 'proposeLoadingDate':
       return { target: ctn(a.containerId), text: `Date de chargement proposée : ${a.date}` };
-    case 'setLoadingDate':
-      return { target: ctn(a.containerId), text: `Date de chargement fixée par JONAS : ${a.date}` };
+    case 'setLoadingDate': {
+      const prev = s.containers.find((c) => c.id === a.containerId)?.loading?.date;
+      return { target: ctn(a.containerId), text: `Date de chargement fixée par JONAS : ${prev ?? '—'} → ${a.date}` };
+    }
     case 'answerLoadingDate': {
       const prev = s.containers.find((c) => c.id === a.containerId)?.loading?.date;
-      return { target: ctn(a.containerId), text: prev && prev !== a.date ? `Date de chargement changée par le fournisseur : ${a.date}` : `Date de chargement validée : ${a.date}` };
+      return { target: ctn(a.containerId), text: prev && prev !== a.date ? `Date de chargement changée par le fournisseur : ${prev} → ${a.date}` : `Date de chargement validée : ${a.date}` };
     }
     case 'sendProductMessage':
       return {
@@ -4555,7 +4608,10 @@ function describe(s: State, a: Action): { target?: string; text: string } | null
       if (a.status === 'done') return { target: a.productId, text: `Images des coloris créées (${a.images.filter(Boolean).length})${a.demo ? ' · aperçu démo' : ''}` };
       if (a.status !== 'failed') return null;
       const tries = s.products.find((p) => p.id === a.productId)?.marketing?.imagesTries ?? 1;
-      return { target: a.productId, text: tries >= COLORWAY_MAX_TRIES ? `Images des coloris : création impossible après ${tries} essais, arrêt` : `Images des coloris : échec de l'essai ${tries}/${COLORWAY_MAX_TRIES}` };
+      return {
+        target: a.productId,
+        text: tries >= COLORWAY_MAX_TRIES ? `Images des coloris : création impossible après ${tries} essais, arrêt` : `Images des coloris : échec de l'essai ${tries}/${COLORWAY_MAX_TRIES}`,
+      };
     }
     case 'setMarketingAdvice':
       return { target: a.productId, text: `Conseil du directeur marketing ${a.advice.brand} : ${a.advice.colorways.map((c) => `${c.name} ${c.share} %`).join(', ')}` };
@@ -4563,8 +4619,10 @@ function describe(s: State, a: Action): { target?: string; text: string } | null
       return { target: ref(a.productId), text: `Avis d'étiquetage : ${a.advice.category}` };
     case 'setContainerNumber':
       return { target: a.containerId, text: `N° de conteneur ${a.number}${a.seal ? ` · plomb ${a.seal}` : ''}` };
-    case 'setBookingNo':
-      return { target: ctn(a.containerId), text: `N° de booking : ${a.bookingNo.trim().toUpperCase()}` };
+    case 'setBookingNo': {
+      const prev = s.containers.find((c) => c.id === a.containerId)?.bookingNo;
+      return { target: ctn(a.containerId), text: `N° de booking : ${prev ?? '—'} → ${a.bookingNo.trim().toUpperCase()}` };
+    }
     case 'addContainerDoc':
       return { target: ctn(a.containerId), text: `Document déposé : ${a.doc}` };
     case 'requestBooking':
@@ -4575,8 +4633,13 @@ function describe(s: State, a: Action): { target?: string; text: string } | null
       return { target: ctn(a.containerId), text: 'Demande de booking annulée' };
     case 'confirmBooking':
       return { target: ctn(a.containerId), text: 'Booking confirmé' };
-    case 'ship':
-      return { target: ctn(a.containerId), text: 'Départ (en transit)' };
+    case 'ship': {
+      const c = s.containers.find((x) => x.id === a.containerId);
+      return {
+        target: ctn(a.containerId),
+        text: `Départ : ${c ? CONTAINER_STATUS_LABEL[c.status] : '—'} → En transit (départ prévu ${c?.etdPlanned ?? '—'}${c?.etdReal ? `, réel ${c.etdReal}` : ''})`,
+      };
+    }
     case 'applyBl':
       return { target: ctn(a.containerId), text: `Infos du BL appliquées${a.patch.bl?.number ? ` (BL ${a.patch.bl.number})` : ''}` };
     case 'mergeContainers':
@@ -4599,8 +4662,10 @@ function describe(s: State, a: Action): { target?: string; text: string } | null
       const gaps = (a.lines ?? []).filter((l) => l.received !== l.expected).length;
       return { target: ctn(a.containerId), text: `Réception${gaps ? ` avec ${gaps} écart(s)` : ' conforme'}` };
     }
-    case 'reviseEta':
-      return { target: ctn(a.containerId), text: `ETA révisée au ${a.eta}` };
+    case 'reviseEta': {
+      const c = s.containers.find((x) => x.id === a.containerId);
+      return { target: ctn(a.containerId), text: `ETA : ${c?.etaRevised ?? c?.etaPlanned ?? '—'} → ${a.eta}` };
+    }
     case 'fwdConfirm':
       return { target: ctn(a.containerId), text: `N° de conteneur ${a.number} saisi par le transitaire` };
     case 'setCustoms':

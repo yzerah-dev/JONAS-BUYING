@@ -290,6 +290,16 @@ export async function purchaseOrderPdf(pf: Proforma, ctx: PdfContext): Promise<B
   return new Blob([(await withCga(out, ctx.company)) as BlobPart], { type: 'application/pdf' });
 }
 
+/** PI générée par JONAS depuis les lignes de la commande (le fichier du fournisseur différait des lignes) */
+export async function generatedPiPdf(pf: Proforma, ctx: PdfContext): Promise<Blob> {
+  const { purchaseOrderDoc } = await import('./purchaseOrder');
+  const out = await purchaseOrderDoc(pf, ctx, {
+    balanceDays: pf.balanceDays ?? ctx.supplier.terms?.balanceDays,
+    heading: { title: 'PROFORMA INVOICE', status: 'PI GÉNÉRÉE PAR JONAS DEPUIS LA COMMANDE · 根据订单生成 · À CONFIRMER PAR LE FOURNISSEUR 待供应商确认' },
+  });
+  return new Blob([out as BlobPart], { type: 'application/pdf' });
+}
+
 /** Ajoute les conditions générales d'achat (PDF déposé dans Paramètres › Société) à la fin du document */
 async function withCga(doc: Uint8Array, company: Company): Promise<Uint8Array> {
   if (!company.cga) return doc;

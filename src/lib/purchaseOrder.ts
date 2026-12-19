@@ -164,7 +164,7 @@ const CUR: Record<string, { label: string; sym: string }> = {
 export async function purchaseOrderDoc(
   pf: Proforma,
   ctx: PoContext,
-  opts: { photos?: Map<string, Uint8Array>; signedBy?: string; signedAt?: string; signedRole?: string; balanceDays?: number } = {},
+  opts: { photos?: Map<string, Uint8Array>; signedBy?: string; signedAt?: string; signedRole?: string; balanceDays?: number; heading?: { title: string; status: string } } = {},
 ): Promise<Uint8Array> {
   const pdf = await PDFDocument.create();
   const fonts: Fonts = {
@@ -207,8 +207,8 @@ export async function purchaseOrderDoc(
     if (name.length > 1) txt(page, fonts, name.slice(1).join(' ').split('').join(' '), M + 33, H - 64, 6.5, { color: INK });
     txt(page, fonts, 'GLOBAL SOURCING · TRADING · SOLUTIONS', M + 33, H - 73, 4.8, { color: GREY });
     // Titre
-    txt(page, fonts, 'PURCHASE ORDER', W - M, H - 52, 21, { font: fonts.bold, color: NAVY, align: 'right' });
-    const status = confirmed ? 'BON DE COMMANDE ACHAT · 采购订单 · CONFIRMÉ 已确认' : 'BON DE COMMANDE ACHAT · 采购订单 · À CONFIRMER 待确认';
+    txt(page, fonts, opts.heading?.title ?? 'PURCHASE ORDER', W - M, H - 52, 21, { font: fonts.bold, color: NAVY, align: 'right' });
+    const status = opts.heading ? opts.heading.status : confirmed ? 'BON DE COMMANDE ACHAT · 采购订单 · CONFIRMÉ 已确认' : 'BON DE COMMANDE ACHAT · 采购订单 · À CONFIRMER 待确认';
     txt(page, fonts, status, W - M, H - 66, 7.5, { font: fonts.bold, color: confirmed ? GREEN : NAVY, align: 'right' });
     if (pf.title) {
       const sw = widthOf(status, 7.5, fonts.bold, fonts);

@@ -1,7 +1,7 @@
 // Client Supabase de la plateforme : connexion, chargement, envoi des modifications, temps réel, fichiers.
 import { createClient, type SupabaseClient } from '@supabase/supabase-js';
 import { remoteConfig, type Collection, type Doc } from './remote';
-import { merge3 } from './syncMerge';
+import { mergeForSend } from './syncMerge';
 
 let client: SupabaseClient | null = null;
 export function supabase(): SupabaseClient {
@@ -63,7 +63,12 @@ export async function loadDocs(): Promise<Doc[]> {
  * Chaque document est fusionné champ par champ avec sa version actuelle en base (`prev` = notre dernière version
  * commune) : une copie locale un peu ancienne n'efface plus ce qu'un autre (ou un autre onglet) a ajouté entre-temps.
  */
-export async function pushDocs(upserts: (Doc & { prev?: unknown })[], deletes: { collection: Collection; id: string }[], onSent?: (key: string, sent: unknown, local: unknown) => void) {
+export async function pushDocs(
+  upserts: (Doc & { prev?: unknown })[],
+  deletes: { collection: Collection; id: string }[],
+  onSent?: (key: string, sent: unknown, local: unknown) => void,
+  onConflict?: (c: { collection: Collection; id: string; fields: string[] }) => void,
+) {
   // Journal : ajout seul (la base refuse toute modification d'une entrée existante)
   const journal = upserts.filter((d) => d.collection === 'journal').map(({ collection, id, data }) => ({ collection, id, data }));
   const raw = upserts.filter((d) => d.collection !== 'journal');
@@ -83,7 +88,10 @@ export async function pushDocs(upserts: (Doc & { prev?: unknown })[], deletes: {
     }
   const others = raw.map((d) => {
     const key = `${d.collection}|${d.id}`;
-    const data = server.has(key) ? merge3(d.prev, d.data, server.get(key)) : d.data;
+    // Modifié en même temps par quelqu'un d'autre : les champs qui engagent JONAS gardent sa version, on prévient
+    const m = server.has(key) ? mergeForSend(d.collection, d.prev, d.data, server.get(key)) : { data: d.data, conflicts: [] as string[] };
+    const data = m.data;
+    if (m.conflicts.length) onConflict?.({ collection: d.collection, id: d.id, fields: m.conflicts });
     onSent?.(key, data, d.data);
     return { collection: d.collection, id: d.id, data };
   });

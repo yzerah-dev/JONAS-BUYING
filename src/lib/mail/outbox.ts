@@ -329,7 +329,8 @@ async function deliver(s: State, ev: MailEvent, opts: { remote: boolean; log: Lo
     return;
   }
   const pfId = ev.proformaId ?? (ev.productIds ? proformaOf(s, ev.productIds)?.id : undefined);
-  if (!opts.remote) {
+  // Aperçu (branche de travail) : jamais d'envoi réel, même branché sur la vraie base — l'e-mail est seulement préparé
+  if (!opts.remote || isPreviewHost()) {
     upsert({ ...m, status: 'demo' });
     opts.log({ supplierId: m.supplier.id, proformaId: pfId, subject: m.subject, to: m.to.map((x) => x.email), ok: true, demo: true });
     return;
@@ -379,6 +380,10 @@ export async function sendPendingWithGmail(): Promise<number> {
   }
   return n;
 }
+
+/** Site de production : seul endroit d'où partent de vrais e-mails (les aperçus Vercel et les postes de test ne font que les préparer) */
+export const PRODUCTION_HOST = 'jonas-buying.vercel.app';
+export const isPreviewHost = () => typeof location !== 'undefined' && location.hostname !== PRODUCTION_HOST;
 
 /** À appeler après chaque action locale (état avant / après) : prépare puis envoie (ou démo) les e-mails */
 export function processMailEvents(prev: State, next: State, opts: { remote: boolean; log: LogFn }) {

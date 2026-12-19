@@ -70,3 +70,31 @@ test('nouvelle commande : aucun fournisseur présélectionné, puis récapitulat
   await dlg.getByRole('button', { name: 'Confirmer et passer la commande' }).click();
   await expect(page).toHaveURL(/proformas\/PF-2026-0154$/);
 });
+
+test('lignes différentes du fichier : JONAS génère la PI depuis les lignes, la signature n’est plus bloquée', async ({ page }) => {
+  await resetApp(page);
+  await page.evaluate((key) => {
+    const s = JSON.parse(localStorage.getItem(key)!);
+    const pf = s.proformas.find((p: { id: string }) => p.id === 'PF-2026-0146');
+    const file = pf.lines.map((l: object) => ({ ...l }));
+    pf.versions = pf.versions.map((v: { status: string }) => (v.status === 'a_signer' ? { ...v, lines: file } : v));
+    pf.lines[0].qty += 24;
+    localStorage.setItem(key, JSON.stringify(s));
+  }, STORAGE_KEY);
+  await setUser(page, 'yzerah', 'proformas/PF-2026-0146');
+  const banner = page.getByRole('region', { name: 'Écarts entre les lignes et le fichier de la PI' });
+  await banner.getByRole('button', { name: 'Générer la PI depuis les lignes' }).click();
+  await expect(toast(page)).toContainText('générée depuis les lignes');
+  await expect(banner).toHaveCount(0);
+  const versions = await page.evaluate(
+    (key) => JSON.parse(localStorage.getItem(key)!).proformas.find((p: { id: string }) => p.id === 'PF-2026-0146').versions as { version: number; status: string; generated?: object }[],
+    STORAGE_KEY,
+  );
+  expect(versions.at(-2)!.status).toBe('refusee');
+  expect(versions.at(-1)).toMatchObject({ status: 'a_signer', generated: { by: 'Yoni Zerah' } });
+  await page
+    .locator('.page-head')
+    .getByRole('button', { name: /^Signer/ })
+    .click();
+  await expect(page.getByRole('dialog', { name: 'Signer PF-2026-0146' }).getByRole('button', { name: 'Signer et tamponner' })).toBeVisible();
+});

@@ -1,3 +1,4 @@
+import { isPreviewHost } from '../lib/mail/outbox';
 import { useState } from 'react';
 import { Copy, Eye, KeyRound, Mail, Plus, RefreshCw, Send, X } from 'lucide-react';
 import { canPortalAccess, currentUser, portalUserId, useAuth, useStore } from '../data/store';
@@ -104,10 +105,11 @@ export default function PortalAccess({ supplier }: { supplier: Supplier }) {
     const to = shown.email.trim();
     if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(to)) return toast('Indiquez l’e-mail du contact');
     const log = (ok: boolean, demo?: boolean) => dispatch({ type: 'logSupplierMail', supplierId: supplier.id, subject: 'Accès plateforme JONAS BUYING', to: [to], ok, demo });
-    if (!remoteEnabled()) {
+    // Démo, ou aperçu d'une branche de travail : jamais d'envoi réel
+    if (!remoteEnabled() || isPreviewHost()) {
       log(true, true);
       setShown({ ...shown, sent: to });
-      return toast(`Démo : e-mail préparé pour ${to}, non envoyé`);
+      return toast(`${remoteEnabled() ? 'Aperçu' : 'Démo'} : e-mail préparé pour ${to}, non envoyé`);
     }
     const clientId = state.settings.driveClientId;
     if (mailVia(state) !== 'gmail' || !clientId) return toast('Envoi par e-mail : connectez Google dans Paramètres, ou utilisez « Ouvrir dans ma messagerie »');

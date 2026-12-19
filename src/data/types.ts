@@ -598,6 +598,8 @@ export interface ProformaDoc {
   refused?: { at: string; by: string; reason: string };
   /** Lignes lues sur le document (appliquées au dépôt pour la v1, à la signature pour une modification) */
   lines?: ProformaLine[];
+  /** PI générée par JONAS depuis les lignes de la commande (le fichier du fournisseur différait des lignes) */
+  generated?: { by: string; at: string; replaces: number };
 }
 
 /** Ligne de proforma à enregistrer : un produit existant, ou un produit à créer (lu sur la proforma) */

@@ -3,10 +3,10 @@ import ProformaSource from '../components/ProformaSource';
 import { useMemo, useState } from 'react';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { CancelledLines, CancelledProforma, LineCancelButton, ProformaCancelButtons } from '../components/ProformaCancel';
-import { proformaDocPdf } from '../lib/proformaPdf';
+import { generatedPiPdf, proformaDocPdf } from '../lib/proformaPdf';
 import { PaymentProofUpload } from '../components/PaymentProof';
 import { downloadPaymentProof } from '../lib/paymentProof';
-import { saveBlob } from '../lib/files';
+import { newFileId, putBlob, saveBlob, supplierScope } from '../lib/files';
 import {
   ArrowLeft,
   Send,
@@ -768,8 +768,40 @@ function PiDiffBanner({ pf }: { pf: Proforma }) {
           ))}
         </tbody>
       </table>
-      <p className="small muted mt">Demandez une nouvelle proforma (v2) au fournisseur avec ces valeurs (bouton « Demander une nouvelle proforma »), ou remettez les lignes comme sur le fichier.</p>
+      <div className="row wrap mt" style={{ gap: 8 }}>
+        <span className="small muted grow">Demandez une v2 au fournisseur (« Demander une nouvelle proforma »), ou générez la PI depuis les lignes de la commande.</span>
+        <GeneratePiButton pf={pf} />
+      </div>
     </section>
+  );
+}
+
+/** Génère une PI (PDF) depuis les lignes de la commande : nouvelle version à signer, la version du fournisseur est remplacée */
+function GeneratePiButton({ pf }: { pf: Proforma }) {
+  const { state, dispatch } = useStore();
+  const auth = useAuth();
+  const [busy, setBusy] = useState(false);
+  const probe = { type: 'generatePiFromLines' as const, id: pf.id, file: { fileId: 'x', name: 'x', size: 0 } };
+  if (!auth.allowed(probe)) return null;
+  const go = async () => {
+    setBusy(true);
+    try {
+      const n = Math.max(...(pf.versions ?? []).map((v) => v.version)) + 1;
+      const blob = await generatedPiPdf(pf, { supplier: byId(state.suppliers, pf.supplierId), products: state.products, company: state.settings.company, fx: state.settings.fx });
+      const fileId = newFileId(supplierScope(pf.supplierId), pf.id, n);
+      await putBlob(fileId, blob);
+      dispatch({ type: 'generatePiFromLines', id: pf.id, file: { fileId, name: `${pf.id}_PI-v${n}_generee-depuis-la-commande.pdf`, size: blob.size } });
+      toast(`PI v${n} générée depuis les lignes : à signer, et à faire confirmer par le fournisseur`);
+    } catch {
+      toast('PI non générée : réessayez');
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <button type="button" className="btn" disabled={busy} onClick={go}>
+      <FileText size={15} /> Générer la PI depuis les lignes
+    </button>
   );
 }
 
