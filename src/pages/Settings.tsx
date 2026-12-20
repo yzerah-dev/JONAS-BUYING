@@ -5,7 +5,7 @@ import { LandedSettingsCard } from '../components/LandedCost';
 import { PriceParamsCard } from '../components/PriceGrid';
 import { useState } from 'react';
 import { CompanyStamp } from '../components/ProformaVersions';
-import { Check, Download, KeyRound, Lock, RotateCcw, Upload, UserPlus, Users, X } from 'lucide-react';
+import { Check, Download, KeyRound, Lock, RefreshCw, RotateCcw, Upload, UserPlus, Users, X } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import { getBlob, newFileId, putBlob, saveBlob } from '../lib/files';
 import { canPortalAccess, currentUser, useAuth, useStore } from '../data/store';
@@ -43,14 +43,8 @@ export default function Settings() {
   // Mot de passe affiché une seule fois (création ou réinitialisation)
   const [shown, setShown] = useState<{ name: string; email: string; password: string } | null>(null);
   const [creating, setCreating] = useState(false);
-  const resetPassword = async (u: User) => {
-    if (!window.confirm(`Donner un nouveau mot de passe à ${u.name} ? L’ancien ne marchera plus.`)) return;
-    const password = newPassword();
-    const err = await teamAccess({ action: 'password', appUserId: u.id, password });
-    if (err) return toast(`Mot de passe non changé : ${err}`);
-    dispatch({ type: 'logPassword', userId: u.id });
-    setShown({ name: u.name, email: u.login ?? u.email, password });
-  };
+  // Nouveau mot de passe : choisi (ou proposé), visible, puis affiché avec le vrai identifiant pour le transmettre
+  const [pwFor, setPwFor] = useState<User | null>(null);
 
   return (
     <>
@@ -104,6 +98,16 @@ export default function Settings() {
             }}
           />
         )}
+        {pwFor && (
+          <PasswordForm
+            u={pwFor}
+            onClose={() => setPwFor(null)}
+            onDone={(x) => {
+              setPwFor(null);
+              setShown(x);
+            }}
+          />
+        )}
         {shown && (
           <div className="card pad mb pw-shown" role="region" aria-label="Mot de passe à transmettre">
             <b>
@@ -112,7 +116,9 @@ export default function Settings() {
                 {shown.password}
               </span>
             </b>
-            <span className="small muted">Affiché une seule fois : copiez-le et transmettez-le à la personne. Elle pourra le changer depuis son menu.</span>
+            <span className="small muted">
+              Copiez-le et transmettez-le à la personne : il ne sera plus affiché après « Fermer » (personne ne peut relire un mot de passe, on peut seulement en donner un nouveau).
+            </span>
             <div className="row" style={{ gap: 8 }}>
               <button
                 type="button"
@@ -209,7 +215,7 @@ export default function Settings() {
                           <button className="btn sm" onClick={() => void toggleAccount(u.id, !u.active)}>
                             {u.active ? 'Actif · désactiver' : 'Inactif · réactiver'}
                           </button>
-                          <button className="btn sm" onClick={() => void resetPassword(u)} aria-label={`Nouveau mot de passe pour ${u.name}`}>
+                          <button className="btn sm" onClick={() => (setShown(null), setPwFor(u))} aria-label={`Nouveau mot de passe pour ${u.name}`}>
                             <KeyRound size={13} /> Mot de passe
                           </button>
                         </div>
@@ -609,6 +615,7 @@ function NewUserForm({ pilote, onClose, onCreated }: { pilote: boolean; onClose:
   const [email, setEmail] = useState('');
   const [title, setTitle] = useState('');
   const [role, setRole] = useState<Role>('acheteur');
+  const [password, setPassword] = useState(newPassword);
   const [busy, setBusy] = useState(false);
   const roles = ROLES.filter((r) => r !== 'fournisseur' && r !== 'transitaire' && (r !== 'pilote' || pilote));
   const submit = async (e: React.FormEvent) => {
@@ -625,14 +632,15 @@ function NewUserForm({ pilote, onClose, onCreated }: { pilote: boolean; onClose:
     for (let i = 2; state.users.some((u) => u.id === id); i++) id = `${base}-${i}`;
     const a = { type: 'addUser' as const, user: { id, name, email: email.trim().toLowerCase(), title: title || ROLE_DEFS[role].label, role } };
     if (!auth.allowed(a)) return toast('Vérifiez le nom et l’e-mail (déjà utilisé, ou adresse @jonas.example refusée).');
+    if (password.length < 10 || password.length > 72) return toast('Mot de passe : 10 caractères minimum.');
     setBusy(true);
-    const password = newPassword();
-    const err = await teamAccess({ action: 'create', appUserId: id, email: a.user.email, password, role });
+    const out: { email?: string } = {};
+    const err = await teamAccess({ action: 'create', appUserId: id, email: a.user.email, password, role }, out);
     setBusy(false);
     if (err) return toast(`Compte non créé : ${err}`);
     dispatch(a);
     toast(`${name.trim()} créé(e)`);
-    onCreated({ name: name.trim(), email: a.user.email, password });
+    onCreated({ name: name.trim(), email: out.email || a.user.email, password });
   };
   return (
     <form className="card pad mb nu-form" onSubmit={submit} aria-label="Nouvel utilisateur">
@@ -665,6 +673,7 @@ function NewUserForm({ pilote, onClose, onCreated }: { pilote: boolean; onClose:
             ))}
           </select>
         </label>
+        <PasswordInput value={password} onChange={setPassword} />
       </div>
       <div className="row" style={{ justifyContent: 'flex-end', gap: 8 }}>
         <button type="button" className="btn" onClick={onClose}>
@@ -672,6 +681,85 @@ function NewUserForm({ pilote, onClose, onCreated }: { pilote: boolean; onClose:
         </button>
         <button type="submit" className="btn primary" disabled={busy}>
           <UserPlus size={15} /> Créer le compte
+        </button>
+      </div>
+    </form>
+  );
+}
+
+/** Mot de passe visible : proposé automatiquement, modifiable, ou regénéré */
+function PasswordInput({ value, onChange }: { value: string; onChange: (v: string) => void }) {
+  return (
+    <label>
+      Mot de passe * (10 caractères min.)
+      <span className="row" style={{ gap: 6, flexWrap: 'nowrap' }}>
+        <input className="input mono" type="text" required minLength={10} maxLength={72} autoComplete="off" spellCheck={false} value={value} onChange={(e) => onChange(e.target.value)} />
+        <button type="button" className="btn sm" onClick={() => onChange(newPassword())} aria-label="Proposer un autre mot de passe" title="Proposer un autre mot de passe">
+          <RefreshCw size={14} />
+        </button>
+      </span>
+    </label>
+  );
+}
+
+/** Nouveau mot de passe d'un compte existant : choisi par le Pilote / la Direction, puis affiché avec l'identifiant réel */
+function PasswordForm({ u, onClose, onDone }: { u: User; onClose: () => void; onDone: (x: { name: string; email: string; password: string }) => void }) {
+  const { dispatch } = useStore();
+  const [password, setPassword] = useState(newPassword);
+  // Compte sans accès dans la base (ex. créé avant la mise en ligne) : l'accès est créé avec un vrai e-mail
+  const [noAccount, setNoAccount] = useState(false);
+  const [email, setEmail] = useState(/@jonas\.example$/i.test(u.email) ? '' : u.email);
+  const [busy, setBusy] = useState(false);
+  const submit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (password.length < 10 || password.length > 72) return toast('Mot de passe : 10 caractères minimum.');
+    const mail = email.trim().toLowerCase();
+    if (noAccount && (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(mail) || /@jonas\.example$/.test(mail))) return toast('Indiquez le vrai e-mail de connexion (les adresses @jonas.example sont refusées).');
+    setBusy(true);
+    const out: { email?: string } = {};
+    const err = noAccount
+      ? await teamAccess({ action: 'create', appUserId: u.id, email: mail, password, role: u.role }, out)
+      : await teamAccess({ action: 'password', appUserId: u.id, password }, out);
+    setBusy(false);
+    if (err && /n’existe pas encore/.test(err)) {
+      setNoAccount(true);
+      return toast(`${u.name} n’a pas encore d’accès : indiquez son e-mail de connexion puis validez.`);
+    }
+    if (err) return toast(`Mot de passe non changé : ${err}`);
+    const login = out.email || (noAccount ? mail : '');
+    dispatch({ type: 'logPassword', userId: u.id, ...(login ? { login } : {}) });
+    onDone({ name: u.name, email: login || u.login || u.email, password });
+  };
+  return (
+    <form className="card pad mb nu-form" onSubmit={submit} aria-label={`Mot de passe de ${u.name}`}>
+      <div className="row" style={{ justifyContent: 'space-between' }}>
+        <b>
+          {noAccount ? 'Créer l’accès' : 'Nouveau mot de passe'} · {u.name}
+        </b>
+        <button type="button" className="icon-btn" onClick={onClose} aria-label="Fermer">
+          <X size={18} />
+        </button>
+      </div>
+      <span className="small muted">
+        {noAccount
+          ? 'Ce compte n’a pas encore d’accès à la plateforme : il sera créé avec cet e-mail et ce mot de passe.'
+          : 'Tapez le mot de passe de votre choix ou gardez celui proposé. L’ancien ne marchera plus.'}
+      </span>
+      <div className="nu-grid">
+        {noAccount && (
+          <label>
+            E-mail de connexion *
+            <input className="input" type="email" required value={email} onChange={(e) => setEmail(e.target.value)} />
+          </label>
+        )}
+        <PasswordInput value={password} onChange={setPassword} />
+      </div>
+      <div className="row" style={{ justifyContent: 'flex-end', gap: 8 }}>
+        <button type="button" className="btn" onClick={onClose}>
+          Annuler
+        </button>
+        <button type="submit" className="btn primary" disabled={busy}>
+          <KeyRound size={15} /> {noAccount ? 'Créer l’accès' : 'Enregistrer le mot de passe'}
         </button>
       </div>
     </form>

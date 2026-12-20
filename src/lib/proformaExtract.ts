@@ -6,6 +6,7 @@
 // Proforma en Excel / CSV : colonnes reconnues par leurs en-têtes ; sinon lue par Claude.
 import type { Product } from '../data/types';
 import { isSheet, readSheet, sheetText } from './excelImport';
+import { fileMime } from './files';
 
 export interface ExtractedLine {
   /** Référence lue (celle du fournisseur, sauf si c'est une référence JONAS existante) */
@@ -147,9 +148,17 @@ export function parseTextLines(lines: string[]): ExtractedLine[] {
       .split(' | ')
       .map((c) => c.trim())
       .filter(Boolean);
+    // N° de cartons en tête de ligne (« 1-50 » sur les packing lists / factures) : ce n'est pas une référence
+    if (/^\d+\s*-\s*\d+$/.test(cells[0] ?? '')) cells.shift();
     if (cells.length < 4) continue;
-    const [ref, ...rest] = cells;
+    let [ref, ...rest] = cells;
     if (!REF.test(ref) || !/\d/.test(ref) || /^(total|subtotal|amount|qty)/i.test(ref)) continue;
+    // Deux références à la suite (« LAYAH010 | MB1542 ») : article de l'acheteur, puis référence du fournisseur
+    let jonasRef: string | undefined;
+    if (rest.length > 3 && REF.test(rest[0]) && /\d/.test(rest[0]) && /[A-Z]/i.test(rest[0]) && /[A-Z]/i.test(ref)) {
+      jonasRef = ref.toUpperCase();
+      ref = rest.shift()!;
+    }
     const nums = rest.map(num);
     // désignation : premières cellules non numériques
     const nameCells: string[] = [];
@@ -160,7 +169,7 @@ export function parseTextLines(lines: string[]): ExtractedLine[] {
     const [qty, price] = values;
     if (!(qty > 0) || !(price >= 0)) continue;
     const ean = rest.find((c) => /^\d{12,14}$/.test(c));
-    out.push({ ref: ref.toUpperCase(), name: nameCells.join(' '), qty: Math.round(qty), price: Math.round(price * 10000) / 10000, ean });
+    out.push({ ref: ref.toUpperCase(), ...(jonasRef ? { jonasRef } : {}), name: nameCells.join(' '), qty: Math.round(qty), price: Math.round(price * 10000) / 10000, ean });
   }
   return out;
 }
@@ -281,6 +290,8 @@ qty = pièces réellement expédiées ; price = 0 ; pcb = pièces par carton ; l
 ref = référence de l'article telle qu'écrite (« ITEM NO. », « REF: ») — souvent la référence JONAS.`;
 
 export async function extractProforma(file: Blob, type: string, name = '', mode?: 'packing'): Promise<Extraction> {
+  type = fileMime(type || file.type, name);
+  if (file.type !== type && type) file = new Blob([file], { type });
   const PROMPT = mode === 'packing' ? `${BASE_PROMPT}\n${PACKING_HINT}` : BASE_PROMPT;
   if (isSheet({ type, name })) {
     const lines = await readSheet(file).catch(() => []);

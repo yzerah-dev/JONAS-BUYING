@@ -13,15 +13,25 @@ test('Direction : crée un utilisateur et lui donne un nouveau mot de passe', as
   await form.getByLabel('E-mail (identifiant) *').fill('eric.test@jonas-france.com');
   await expect(form.getByLabel('Rôle *').locator('option', { hasText: 'Pilote' })).toHaveCount(0);
   await form.getByLabel('Rôle *').selectOption({ label: 'Logistique' });
+  await form.getByLabel(/Mot de passe \*/).fill('Eric-Choisi-2027');
   await form.getByRole('button', { name: 'Créer le compte' }).click();
   await expect(toast(page)).toContainText('Eric Test créé(e)');
   const shown = page.getByRole('region', { name: 'Mot de passe à transmettre' });
   await expect(shown).toContainText('eric.test@jonas-france.com');
-  await expect(shown.locator('[data-k="password"]')).toHaveText(/.{10,}/);
+  await expect(shown.locator('[data-k="password"]')).toHaveText('Eric-Choisi-2027');
   await shown.getByRole('button', { name: 'Fermer' }).click();
-  page.once('dialog', (d) => d.accept());
+  // Mot de passe choisi par la Direction, visible, puis affiché pour être transmis
   await page.getByRole('button', { name: 'Nouveau mot de passe pour Eric Test' }).click();
-  await expect(page.getByRole('region', { name: 'Mot de passe à transmettre' })).toContainText('Eric Test');
+  const pw = page.getByRole('form', { name: 'Mot de passe de Eric Test' });
+  await expect(pw.getByLabel(/Mot de passe \*/)).toHaveValue(/.{10,}/);
+  await pw.getByLabel(/Mot de passe \*/).fill('court');
+  await pw.getByRole('button', { name: 'Enregistrer le mot de passe' }).click();
+  await expect(page.getByRole('region', { name: 'Mot de passe à transmettre' })).toHaveCount(0);
+  await pw.getByLabel(/Mot de passe \*/).fill('Jonas-Eric-2027');
+  await pw.getByRole('button', { name: 'Enregistrer le mot de passe' }).click();
+  const again = page.getByRole('region', { name: 'Mot de passe à transmettre' });
+  await expect(again).toContainText('Eric Test');
+  await expect(again.locator('[data-k="password"]')).toHaveText('Jonas-Eric-2027');
 });
 
 test('règles : adresse fictive refusée, la Direction ne crée pas de Pilote ni ne modifie un Pilote', () => {

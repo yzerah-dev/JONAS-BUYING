@@ -23,7 +23,7 @@ export default function PackingListSync({ c, file, onDone }: { c: Container; fil
   const read = async (blob: Blob, name: string, silent = false) => {
     setBusy(true);
     try {
-      const ext = await extractProforma(blob, blob.type || (name.toLowerCase().endsWith('.pdf') ? 'application/pdf' : ''), name, 'packing');
+      const ext = await extractProforma(blob, blob.type, name, 'packing');
       if (!ext.lines.length) return silent ? undefined : toast('Packing list illisible : aucune ligne reconnue.');
       const byProduct = new Map<string, PackingItem>();
       const unknown: string[] = [];

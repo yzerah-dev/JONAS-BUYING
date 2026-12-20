@@ -66,3 +66,22 @@ test('chargement : recherche et tri des lignes à ajouter (toutes les proformas)
   await page.getByLabel('Trier').selectOption('ref');
   await expect(rows).toHaveCount(n);
 });
+
+test('packing list déposée sans type de fichier (« application/octet-stream ») : lue quand même, type enregistré correct', async ({ page }) => {
+  await resetApp(page);
+  const { ref, qty } = await page.evaluate((key) => {
+    const s = JSON.parse(localStorage.getItem(key)!);
+    const a = s.containers.find((x: { id: string }) => x.id === 'PLAN-031').allocations[0];
+    return { ref: s.products.find((x: { id: string }) => x.id === a.productId).ref as string, qty: a.qty as number };
+  }, STORAGE_KEY);
+  const ws = XLSX.utils.aoa_to_sheet([['PACKING LIST'], [], ['Item No.', 'Description', 'Qty', 'Ctns', 'L', 'W', 'H', 'G.W', 'N.W'], [ref, 'Article', qty - 2, 10, 40, 40, 50, 15, 12]]);
+  const wb = XLSX.utils.book_new();
+  XLSX.utils.book_append_sheet(wb, ws, 'PL');
+  const buffer = Buffer.from(XLSX.write(wb, { type: 'buffer', bookType: 'xlsx' }));
+  await setUser(page, 'yzerah', 'conteneurs?c=PLAN-031');
+  await go(page, 'conteneurs?c=PLAN-031');
+  await page.locator('.ctp-round', { hasText: 'Packing List' }).locator('input[type=file]').setInputFiles({ name: 'PL.xlsx', mimeType: 'application/octet-stream', buffer });
+  await expect(page.getByRole('dialog', { name: 'Packing list finale' })).toContainText(`qté expédiée ${qty} → ${qty - 2}`);
+  const type = await page.evaluate((key) => JSON.parse(localStorage.getItem(key)!).containers.find((x: { id: string }) => x.id === 'PLAN-031').docFiles['Packing List.xlsx'].type, STORAGE_KEY);
+  expect(type).toBe('application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
+});

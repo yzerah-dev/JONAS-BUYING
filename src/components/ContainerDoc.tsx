@@ -6,7 +6,7 @@ import ContainerDocSearch from './ContainerDocSearch';
 import PackingListSync from './PackingListSync';
 import BlSync from './BlSync';
 import type { Container } from '../data/types';
-import { forwarderScope, newFileId, putBlob, supplierScope } from '../lib/files';
+import { fileMime, forwarderScope, newFileId, putBlob, supplierScope } from '../lib/files';
 import { containerDocBlob, downloadContainerDoc } from '../lib/containerDocs';
 import PdfViewer from './PdfViewer';
 import { toast } from './ui-shared';
@@ -50,7 +50,7 @@ export function ContainerDocUpload({
     try {
       const fileId = newFileId(scopeOf(c, byForwarder), `${c.id}-${doc.replace(/\W+/g, '-')}`, 0);
       await putBlob(fileId, f);
-      dispatch({ type: 'addContainerDoc', containerId: c.id, doc, file: { fileId, name: f.name, size: f.size, type: f.type || 'application/octet-stream' } });
+      dispatch({ type: 'addContainerDoc', containerId: c.id, doc, file: { fileId, name: f.name, size: f.size, type: fileMime(f.type, f.name) || 'application/octet-stream' } });
       toast(done);
       onUploaded?.(f);
     } catch {

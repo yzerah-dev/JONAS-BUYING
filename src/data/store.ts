@@ -181,7 +181,7 @@ export type Action =
   /** Nouvel utilisateur de l'équipe JONAS (créé dans Paramètres par le Pilote ou la Direction) */
   | { type: 'addUser'; user: { id: string; name: string; email: string; title: string; role: Role } }
   /** Trace : mot de passe changé par le Pilote / la Direction (le mot de passe lui-même n'est jamais enregistré) */
-  | { type: 'logPassword'; userId: string }
+  | { type: 'logPassword'; userId: string; login?: string }
   /** Accès temporaire (rôle jusqu'à une date incluse) ; sans rôle : retiré */
   | { type: 'setTempRole'; userId: string; role?: Role; until?: string }
   | { type: 'toggleUser'; userId: string }
@@ -2412,7 +2412,8 @@ function applyTrusted(s: State, a: Action): State {
     case 'login':
       return { ...s, currentUserId: a.userId };
     case 'logPassword':
-      return { ...s, users: s.users.map((x) => (x.id === a.userId ? { ...x, accessAt: nowStamp() } : x)) };
+      // login : identifiant réel de connexion (peut différer de l'e-mail affiché)
+      return { ...s, users: s.users.map((x) => (x.id === a.userId ? { ...x, accessAt: nowStamp(), ...(a.login ? { login: a.login.trim().toLowerCase() } : {}) } : x)) };
     case 'addUser':
       return { ...s, users: [...s.users, { ...a.user, name: a.user.name.trim(), email: a.user.email.trim().toLowerCase(), title: a.user.title.trim(), active: true }] };
     case 'setUserRole':
@@ -4769,7 +4770,7 @@ function describe(s: State, a: Action): { target?: string; text: string } | null
       return { target: a.userId, text: `Compte ${t?.name ?? a.userId} : ${t?.active ? 'actif → désactivé' : 'désactivé → actif'}` };
     }
     case 'logPassword':
-      return { target: a.userId, text: `Nouveau mot de passe donné à ${s.users.find((x) => x.id === a.userId)?.name ?? a.userId}` };
+      return { target: a.userId, text: `Nouveau mot de passe donné à ${s.users.find((x) => x.id === a.userId)?.name ?? a.userId}${a.login ? ` (identifiant ${a.login})` : ''}` };
     case 'addUser':
       return { target: a.user.id, text: `Utilisateur créé : ${a.user.name} (${a.user.email}) · rôle ${a.user.role}` };
     case 'setPortalAccess':

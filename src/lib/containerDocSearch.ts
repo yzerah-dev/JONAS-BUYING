@@ -4,6 +4,7 @@
 import type { State } from '../data/store';
 import type { Container } from '../data/types';
 import { list, requestToken } from './drive';
+import { fileMime } from './files';
 
 export type CtnDoc = 'BL.pdf' | 'Packing List.xlsx' | 'Invoice.pdf' | 'Telex Release.pdf';
 export const CTN_DOCS: CtnDoc[] = ['BL.pdf', 'Packing List.xlsx', 'Invoice.pdf', 'Telex Release.pdf'];
@@ -102,7 +103,7 @@ async function searchGmail(clientId: string, terms: string[]): Promise<FoundDoc[
         key: `g:${id}:${p.body.attachmentId.slice(0, 24)}:${p.filename}`,
         source: 'gmail',
         name: p.filename,
-        mimeType: p.mimeType || 'application/octet-stream',
+        mimeType: fileMime(p.mimeType ?? '', p.filename) || 'application/octet-stream',
         size: p.body.size ?? 0,
         date: m.internalDate ? new Date(Number(m.internalDate)).toISOString() : undefined,
         subject,

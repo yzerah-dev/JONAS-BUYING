@@ -215,3 +215,21 @@ export async function zipBlobs(items: { path: string; blob: Blob }[]): Promise<B
   for (const it of items) zip.file(it.path, it.blob);
   return zip.generateAsync({ type: 'blob' });
 }
+
+/** Type réel d'un fichier enregistré sans type (« application/octet-stream ») : déduit de son extension */
+export function fileMime(type: string, name: string): string {
+  if (type && type !== 'application/octet-stream') return type;
+  const ext = /\.([a-z0-9]+)$/i.exec(name)?.[1]?.toLowerCase();
+  const byExt: Record<string, string> = {
+    pdf: 'application/pdf',
+    png: 'image/png',
+    jpg: 'image/jpeg',
+    jpeg: 'image/jpeg',
+    webp: 'image/webp',
+    gif: 'image/gif',
+    xlsx: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+    xls: 'application/vnd.ms-excel',
+    csv: 'text/csv',
+  };
+  return (ext && byExt[ext]) || type;
+}

@@ -66,6 +66,11 @@ Deno.serve(async (req: Request) => {
     if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email) || /@jonas\.example$/.test(email)) return json({ error: 'bad_email' }, 400);
     if (password.length < 10 || password.length > 72) return json({ error: 'bad_password' }, 400);
     if (!TEAM.includes(role) || (role === 'pilote' && !pilote)) return json({ error: 'bad_role' }, 400);
+    // Fiche déjà dans l'application (compte sans accès) : seulement une fiche de l'équipe, avec le même rôle
+    const d = await fetch(`${URL_}/rest/v1/docs?select=data->>role&collection=eq.users&id=eq.${encodeURIComponent(appUserId)}`, { headers: h }).catch(() => null);
+    if (!d?.ok) return json({ error: 'failed' }, 502);
+    const doc = ((await d.json()) as { role?: string }[])[0];
+    if (doc && doc.role !== role) return json({ error: 'bad_role' }, 400);
     const r = await fetch(`${URL_}/auth/v1/admin/users`, { method: 'POST', headers: h, body: JSON.stringify({ email, password, email_confirm: true }) }).catch(() => null);
     if (!r?.ok) {
       const t = (await r?.text().catch(() => '')) ?? '';
@@ -78,7 +83,7 @@ Deno.serve(async (req: Request) => {
       body: JSON.stringify({ user_id: userId, app_user_id: appUserId, role, supplier_id: null, forwarder: null, active: true }),
     }).catch(() => null);
     if (!up?.ok) return json({ error: 'failed' }, 502);
-    return json({ ok: true });
+    return json({ ok: true, email });
   }
 
   if (!target) return json({ error: 'no_account' }, 404);
@@ -87,7 +92,10 @@ Deno.serve(async (req: Request) => {
     const password = String(b?.password ?? '');
     if (password.length < 10 || password.length > 72) return json({ error: 'bad_password' }, 400);
     const r = await fetch(`${URL_}/auth/v1/admin/users/${target.user_id}`, { method: 'PUT', headers: h, body: JSON.stringify({ password }) }).catch(() => null);
-    return r?.ok ? json({ ok: true }) : json({ error: 'failed' }, 502);
+    if (!r?.ok) return json({ error: 'failed' }, 502);
+    // Identifiant réel de connexion (peut différer de l'e-mail affiché dans l'application)
+    const u = (await r.json().catch(() => ({}))) as { email?: string };
+    return json({ ok: true, email: u.email ?? '' });
   }
   if (action === 'active') {
     if (self) return json({ error: 'self' }, 400);

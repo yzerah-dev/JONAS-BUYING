@@ -21,8 +21,8 @@ export type TeamAction =
   | { action: 'active'; appUserId: string; active: boolean }
   | { action: 'role'; appUserId: string; role: string };
 
-/** null si c'est fait (ou en démo), sinon le message d'erreur à afficher */
-export async function teamAccess(body: TeamAction): Promise<string | null> {
+/** null si c'est fait (ou en démo), sinon le message d'erreur à afficher. `out.email` : identifiant réel de connexion renvoyé par le serveur */
+export async function teamAccess(body: TeamAction, out?: { email?: string }): Promise<string | null> {
   if (!remoteEnabled()) return null;
   try {
     const { supabase } = await import('../data/supabaseSync');
@@ -33,8 +33,11 @@ export async function teamAccess(body: TeamAction): Promise<string | null> {
       headers: { 'Content-Type': 'application/json', apikey: remoteConfig.key, Authorization: `Bearer ${token}` },
       body: JSON.stringify(body),
     });
-    if (r.ok) return null;
-    const j = (await r.json().catch(() => ({}))) as { error?: string };
+    const j = (await r.json().catch(() => ({}))) as { error?: string; email?: string };
+    if (r.ok) {
+      if (out && j.email) out.email = j.email;
+      return null;
+    }
     return ERR[j.error ?? ''] ?? (r.status === 404 ? ERR.not_configured : 'Opération non faite : réessayez.');
   } catch {
     return 'Opération non faite : réessayez.';
