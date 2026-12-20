@@ -1,3 +1,5 @@
+import { MASKED, isPricesMasked } from './format';
+
 // Montants dans la devise du fournisseur (jamais convertis en euros à l'affichage).
 // Un total qui mélange plusieurs devises s'affiche par devise : « 120 000 USD + 15 000 € ».
 
@@ -18,6 +20,7 @@ export function sumCur(items: { currency: string; v: number }[]): CurSum {
 const fmts = new Map<string, Intl.NumberFormat>();
 /** Montant arrondi dans sa devise : « 100 000 USD », « 40 000 € », « 3 200 CNY » */
 export function cur0(n: number, currency: string) {
+  if (isPricesMasked()) return MASKED;
   let f = fmts.get(currency);
   if (!f) {
     f = new Intl.NumberFormat('fr-FR', { style: 'currency', currency, currencyDisplay: currency === 'EUR' ? 'symbol' : 'code', maximumFractionDigits: 0 });

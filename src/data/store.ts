@@ -1,4 +1,5 @@
 import { createContext, useContext } from 'react';
+import { pricesHidden, redactState, restoreState } from '../lib/prices';
 import * as seed from './seed';
 import { FOB_SALE } from './types';
 import type { PriceGridData, PriceParams } from '../lib/priceGrid';
@@ -66,7 +67,7 @@ import { LINKED_CARTON, isAutoCode, isJonasCode, matrixErrors } from './matrixRu
 import { ROLE_DEFS, can, canSee, canValidateStep, isForwarder, isSupplier, type Module, type Perm } from './permissions';
 import { addCur, type CurSum } from '../lib/curr';
 import { CONTAINER_CAPACITY, DEV_STAGES, REAPPRO_TYPES, VALIDATION_LABELS, VALIDATION_STEPS, MOINARD_OFF } from './types';
-import { TODAY, addDays, diffDays, parse, weekStart } from '../lib/format';
+import { TODAY, addDays, diffDays, parse, setPricesMasked, weekStart } from '../lib/format';
 import { validLogin } from '../lib/portalAccess';
 
 export interface State {
@@ -1185,6 +1186,8 @@ export function isAllowed(s: State, a: Action): boolean {
       if (!supplierSide && !jonasSide) return false;
       // Accepter : l'autre partie (le pilote peut tout) ; refuser / annuler : les deux
       if (a.type === 'refuseSplit') return true;
+      // Accepter répartit l'acompte et crée le reliquat avec ses prix : côté JONAS, réservé à qui voit les prix
+      if (!supplierSide && pricesHidden(u)) return false;
       return u.role === 'pilote' || (r.side === 'fournisseur' ? jonasSide : supplierSide);
     }
     case 'uploadProforma': {
@@ -2157,8 +2160,12 @@ const viewCache = new WeakMap<State, State>();
 export function viewState(s: State): State {
   const hit = viewCache.get(s);
   if (hit) return hit;
-  const off = s.proformas.filter((p) => p.cancelled);
-  const v = off.length ? { ...s, proformas: s.proformas.filter((p) => !p.cancelled), archived: off } : s;
+  // Équipe sans « Voir la finance » : aucun prix dans ce qu'affichent les écrans (lib/prices, même règle que le serveur)
+  const hidden = pricesHidden(currentUser(s));
+  setPricesMasked(hidden);
+  const r = hidden ? redactState(s) : s;
+  const off = r.proformas.filter((p) => p.cancelled);
+  const v = off.length ? { ...r, proformas: r.proformas.filter((p) => !p.cancelled), archived: off } : r;
   viewCache.set(s, v);
   return v;
 }
@@ -4933,7 +4940,9 @@ export function syncDevStatus(s: State): State {
 }
 
 export function reducer(s: State, a: Action): State {
-  const next = syncDevStatus(syncPackStatuses(s, applyAction(s, a), a));
+  let next = syncDevStatus(syncPackStatuses(s, applyAction(s, a), a));
+  // Sans « Voir la finance » : aucun prix ne change, quoi que contienne l'action (même règle que le serveur, 0013)
+  if (next !== s && a.type !== 'login' && a.type !== 'reset' && pricesHidden(currentUser(s))) next = restoreState(s, next);
   if (next === s) return s;
   const d = describe(s, a);
   if (!d) return next;

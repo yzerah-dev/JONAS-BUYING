@@ -1,6 +1,7 @@
 import ImportedTag from '../components/ImportedTag';
 import ProformaSource from '../components/ProformaSource';
 import { useMemo, useState } from 'react';
+import { usePricesHidden } from '../data/usePricesHidden';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { CancelledLines, CancelledProforma, LineCancelButton, ProformaCancelButtons } from '../components/ProformaCancel';
 import { generatedPiPdf, proformaDocPdf } from '../lib/proformaPdf';
@@ -335,6 +336,7 @@ function ProductsTab({ pf, state, mode }: { pf: Proforma; state: State; mode: 'g
   const [filter, setFilter] = useState<PackFilter>('all');
   // Sélection de plusieurs produits pour les affecter à un designer
   const canAssign = useAuth().can('pack.assign');
+  const noPrices = usePricesHidden();
   const [sel, setSel] = useState<Set<string>>(new Set());
   const toggle = (id: string) =>
     setSel((x) => {
@@ -354,7 +356,7 @@ function ProductsTab({ pf, state, mode }: { pf: Proforma; state: State; mode: 'g
   const canDup = canEditProduct(currentUser(state));
   const bar = (
     <>
-      <PriceReview pf={pf} />
+      {!noPrices && <PriceReview pf={pf} />}
       <div className="row wrap mb" style={{ gap: 8 }}>
         <Seg
           value={filter}
@@ -412,10 +414,9 @@ function ProductsTab({ pf, state, mode }: { pf: Proforma; state: State; mode: 'g
   // Prix et quantités : modifiables jusqu'au départ de la marchandise
   const editable = canEditLines(currentUser(state), pf);
   // Marchandise partie ou expédition partielle : prix et quantités figés (une commande seulement signée passe par un avenant)
-  const frozen =
-    !editable && !pf.cancelled && (['en_transit', 'arrive'].includes(pf.status) || !!pf.split) && (canAssign || canDup) && (
-      <div className="small muted mb">Marchandise partie ou expédition partielle en cours : prix et quantités figés.</div>
-    );
+  const frozen = !editable && !pf.cancelled && (['en_transit', 'arrive'].includes(pf.status) || !!pf.split) && (canAssign || canDup) && (
+    <div className="small muted mb">Marchandise partie ou expédition partielle en cours : prix et quantités figés.</div>
+  );
   // Commande signée : prix et quantités verrouillés ; un changement passe par un avenant (avant, après, motif) accepté par le fournisseur
   const amend = canProposeAmendment(currentUser(state), pf);
   const afterSign = pfLocked(pf) && !['en_transit', 'arrive'].includes(pf.status) && !pf.cancelled && (
@@ -437,12 +438,12 @@ function ProductsTab({ pf, state, mode }: { pf: Proforma; state: State; mode: 'g
                 {canAssign && <th />}
                 <th>Produit</th>
                 <th>Marque</th>
-                <th className="num">PA</th>
+                {!noPrices && <th className="num">PA</th>}
                 <th className="num">PCB</th>
                 <th className="num">Qté</th>
                 <th className="num">CBM/carton</th>
                 <th className="num">CBM total</th>
-                <th className="num">Montant</th>
+                {!noPrices && <th className="num">Montant</th>}
                 <th>Date max artwork</th>
                 <th>Designer</th>
                 <th>Die cut</th>
@@ -482,16 +483,18 @@ function ProductsTab({ pf, state, mode }: { pf: Proforma; state: State; mode: 'g
                     <td>
                       <BrandCell p={p} />
                     </td>
-                    <td className="num">
-                      <PriceCell pf={pf} p={p} price={l.price} editable={editable} />
-                    </td>
+                    {!noPrices && (
+                      <td className="num">
+                        <PriceCell pf={pf} p={p} price={l.price} editable={editable} />
+                      </td>
+                    )}
                     <td className="num">{p.pcb}</td>
                     <td className="num">
                       <QtyCell pf={pf} p={p} qty={l.qty} editable={editable} />
                     </td>
                     <td className="num">{dec(p.cbmCarton, 3)}</td>
                     <td className="num bold">{dec(lineCbm(p, l.qty), 2)} m³</td>
-                    <td className="num">{money(l.qty * l.price, cur)}</td>
+                    {!noPrices && <td className="num">{money(l.qty * l.price, cur)}</td>}
                     <td>{fdate(p.pack.artworkDeadline)}</td>
                     <td>
                       <DesignerCell p={p} fallback={<Who p={p} />} />
@@ -565,18 +568,20 @@ function ProductsTab({ pf, state, mode }: { pf: Proforma; state: State; mode: 'g
                   <b>{dec(lineCbm(p, l.qty), 1)}</b>
                   <small>m³</small>
                 </div>
-                <div>
-                  <b title={money(l.price, cur)}>
-                    {new Intl.NumberFormat('fr-FR', {
-                      style: 'currency',
-                      currency: cur,
-                      currencyDisplay: cur === 'EUR' ? 'symbol' : 'code',
-                      maximumFractionDigits: 2,
-                      minimumFractionDigits: 2,
-                    }).format(l.price)}
-                  </b>
-                  <small>PA</small>
-                </div>
+                {!noPrices && (
+                  <div>
+                    <b title={money(l.price, cur)}>
+                      {new Intl.NumberFormat('fr-FR', {
+                        style: 'currency',
+                        currency: cur,
+                        currencyDisplay: cur === 'EUR' ? 'symbol' : 'code',
+                        maximumFractionDigits: 2,
+                        minimumFractionDigits: 2,
+                      }).format(l.price)}
+                    </b>
+                    <small>PA</small>
+                  </div>
+                )}
               </div>
               <div className={`pfp-pack ${packDone(p) ? 'ok' : packLate(p) ? 'late' : 'todo'}`}>
                 {packDone(p)
@@ -1618,7 +1623,8 @@ function ContainerName({ c }: { c: Container }) {
   const { t } = useT();
   const [edit, setEdit] = useState(false);
   const [v, setV] = useState(c.label ?? '');
-  const can = auth.allowed({ type: 'setContainerInfo', containerId: c.id, info: { label: 'x' } });
+  const noClient = usePricesHidden();
+  const can = auth.allowed({ type: 'setContainerInfo', containerId: c.id, info: { label: 'x' } }) && !noClient;
   const shown = c.label || c.number || c.id;
   if (!edit)
     return (

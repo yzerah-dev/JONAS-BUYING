@@ -18,7 +18,7 @@ import {
   type State,
 } from '../data/store';
 import { ctnEtd, ctnShipped, docsDue, pfLate, pfStage } from '../portal/supplierActions';
-import { addDays, diffDays, TODAY } from './format';
+import { addDays, diffDays, isPricesMasked, TODAY } from './format';
 
 /** Une ligne de liste : quoi, pour quelle commande / quel conteneur, pour quand, qui agit, où cliquer */
 export interface DashItem {
@@ -309,7 +309,8 @@ export function dashboard(s: State, today: ISODate = TODAY) {
     tone: 'grey',
     items: [
       ...open
-        .filter((pf) => pf.lines.some((l) => !(l.price > 0)))
+        // Prix masqués (pas d'accès Finance) : le contrôle des prix n'est pas le sien
+        .filter((pf) => !isPricesMasked() && pf.lines.some((l) => !(l.price > 0)))
         .map((pf) => ({
           id: `p0-${pf.id}`,
           label: pf.id,

@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { usePricesHidden } from '../data/usePricesHidden';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import {
   BarChart3,
@@ -59,6 +60,7 @@ type Tab = 'dashboard' | 'contacts' | 'acces' | 'produits' | 'packs' | 'proforma
 export default function SupplierDetail() {
   const { id } = useParams();
   const { state } = useStore();
+  const noPrices = usePricesHidden();
   const navigate = useNavigate();
   const [params] = useSearchParams();
   const [tab, setTab] = useState<Tab>(() => (params.get('onglet') === 'acces' ? 'acces' : 'dashboard'));
@@ -159,7 +161,7 @@ export default function SupplierDetail() {
           { id: 'proformas', label: `Mes proformas (${st.pfs.length})`, icon: <FileText size={16} /> },
           { id: 'bookings', label: `Mes bookings (${bookings.length})`, icon: <ShoppingCart size={16} /> },
           { id: 'conteneurs', label: `Mes conteneurs (${st.cs.length})`, icon: <Ctn size={16} /> },
-          { id: 'finance', label: 'Mes factures & finance', icon: <Euro size={16} /> },
+          ...(noPrices ? [] : [{ id: 'finance' as const, label: 'Mes factures & finance', icon: <Euro size={16} /> }]),
         ]}
       />
 
@@ -175,7 +177,7 @@ export default function SupplierDetail() {
             <Kpi icon={<Ctn size={18} />} value={st.cs.length} label="Conteneurs" />
             <Kpi icon={<Boxes size={18} />} value={`${num(st.cbm)} m³`} label="Total CBM" />
             <Kpi icon={<BarChart3 size={18} />} value={`${Math.round(prodRate * 100)} %`} label="Production" />
-            <Kpi icon={<Euro size={18} />} value={curSumLabel(st.amountCur)} label="Montant commandes" />
+            {!noPrices && <Kpi icon={<Euro size={18} />} value={curSumLabel(st.amountCur)} label="Montant commandes" />}
           </div>
           <div className="grid3 mb">
             <div className="card pad">
@@ -215,26 +217,28 @@ export default function SupplierDetail() {
                 ))}
               </div>
             </div>
-            <div className="card pad">
-              <div className="card-title">Finances</div>
-              <div className="row gap-lg">
-                <Ring value={st.amount ? st.depositPaid / st.amount : 0} size={100} stroke={11} />
-                <div className="col small">
-                  <span className="muted">Acompte versé</span>
-                  <b style={{ fontSize: 18 }}>{curSumLabel(st.depositPaidCur)}</b>
-                  <span className="muted">Solde restant</span>
-                  <b style={{ fontSize: 18 }}>{curSumLabel(st.balanceOpenCur)}</b>
+            {!noPrices && (
+              <div className="card pad">
+                <div className="card-title">Finances</div>
+                <div className="row gap-lg">
+                  <Ring value={st.amount ? st.depositPaid / st.amount : 0} size={100} stroke={11} />
+                  <div className="col small">
+                    <span className="muted">Acompte versé</span>
+                    <b style={{ fontSize: 18 }}>{curSumLabel(st.depositPaidCur)}</b>
+                    <span className="muted">Solde restant</span>
+                    <b style={{ fontSize: 18 }}>{curSumLabel(st.balanceOpenCur)}</b>
+                  </div>
                 </div>
+                {nextDue && (
+                  <div className="pill green mt" style={{ width: '100%', justifyContent: 'space-between', padding: 10, borderRadius: 10 }}>
+                    <span>
+                      Prochaine échéance · {fdate(nextDue.due)} ({nextDue.kind})
+                    </span>
+                    <span>{cur0(nextDue.amountCur, nextDue.currency)}</span>
+                  </div>
+                )}
               </div>
-              {nextDue && (
-                <div className="pill green mt" style={{ width: '100%', justifyContent: 'space-between', padding: 10, borderRadius: 10 }}>
-                  <span>
-                    Prochaine échéance · {fdate(nextDue.due)} ({nextDue.kind})
-                  </span>
-                  <span>{cur0(nextDue.amountCur, nextDue.currency)}</span>
-                </div>
-              )}
-            </div>
+            )}
           </div>
           <div className="card pad">
             <div className="card-title">Commandes récentes</div>
@@ -412,7 +416,7 @@ export default function SupplierDetail() {
         </div>
       )}
 
-      {tab === 'finance' && (
+      {tab === 'finance' && !noPrices && (
         <div className="card tbl-wrap">
           <table className="tbl">
             <thead>

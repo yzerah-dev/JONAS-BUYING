@@ -3,6 +3,7 @@ import { VisualPromptsCard } from '../components/VisualPrompts';
 import { DriveSettingsCard } from '../components/DriveDocs';
 import { LandedSettingsCard } from '../components/LandedCost';
 import { PriceParamsCard } from '../components/PriceGrid';
+import { usePricesHidden } from '../data/usePricesHidden';
 import { useState } from 'react';
 import { CompanyStamp } from '../components/ProformaVersions';
 import { Check, Download, KeyRound, Lock, RefreshCw, RotateCcw, Upload, UserPlus, Users, X } from 'lucide-react';
@@ -21,6 +22,7 @@ import { TODAY, fdate, initials } from '../lib/format';
 
 export default function Settings() {
   const { state, dispatch } = useStore();
+  const noPrices = usePricesHidden();
   const auth = useAuth();
   const admin = auth.can('users.manage');
   const internalRoles = ROLES.filter((r) => r !== 'fournisseur');
@@ -300,8 +302,8 @@ export default function Settings() {
       <ZoomCard />
 
       <CompanyCard />
-      <LandedSettingsCard />
-      <PriceParamsCard />
+      {!noPrices && <LandedSettingsCard />}
+      {!noPrices && <PriceParamsCard />}
       <VisualPromptsCard />
       {admin && <DriveSettingsCard />}
       <ProductLists />

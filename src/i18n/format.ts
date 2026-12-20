@@ -1,5 +1,18 @@
 import type { ISODate } from '../data/types';
-import { dec as frDec, eur as frEur, eur2 as frEur2, fdate as frFdate, fshort as frFshort, isoWeek, m3 as frM3, num as frNum, parse, weekLabel as frWeekLabel } from '../lib/format';
+import {
+  MASKED,
+  isPricesMasked,
+  dec as frDec,
+  eur as frEur,
+  eur2 as frEur2,
+  fdate as frFdate,
+  fshort as frFshort,
+  isoWeek,
+  m3 as frM3,
+  num as frNum,
+  parse,
+  weekLabel as frWeekLabel,
+} from '../lib/format';
 import type { Lang } from './dict';
 
 /** Formats d'affichage selon la langue (fr : ceux de src/lib/format.ts, inchangés). */
@@ -33,8 +46,8 @@ export const FMT_EN: Fmt = {
   fdate: (d) => (d ? `${fshortEn(d)} ${parse(d).getUTCFullYear()}` : '—'),
   /** « 14 Nov » */
   fshort: fshortEn,
-  eur: (n) => eurEn.format(n),
-  eur2: (n) => eur2En.format(n),
+  eur: (n) => (isPricesMasked() ? MASKED : eurEn.format(n)),
+  eur2: (n) => (isPricesMasked() ? MASKED : eur2En.format(n)),
   num: (n) => numEn.format(Math.round(n)),
   dec: decEn,
   m3: (n) => `${decEn(n, 1)} m³`,
@@ -56,8 +69,8 @@ export const FMT_ZH: Fmt = {
   fdate: (d) => (d ? `${parse(d).getUTCFullYear()}年${fshortZh(d)}` : '—'),
   /** « 11月14日 » */
   fshort: fshortZh,
-  eur: (n) => eurZh.format(n),
-  eur2: (n) => eur2Zh.format(n),
+  eur: (n) => (isPricesMasked() ? MASKED : eurZh.format(n)),
+  eur2: (n) => (isPricesMasked() ? MASKED : eur2Zh.format(n)),
   num: (n) => numZh.format(Math.round(n)),
   dec: decZh,
   m3: (n) => `${decZh(n, 1)} m³`,

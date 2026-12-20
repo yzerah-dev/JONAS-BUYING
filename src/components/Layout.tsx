@@ -7,6 +7,7 @@ import { currentUser, pendingQuotes, useAuth, useStore } from '../data/store';
 import { packsToValidate } from '../lib/packQueue';
 import { canSee, isSupplier, type Module } from '../data/permissions';
 import { useTableLabels } from './useTableLabels';
+import { pricesHidden } from '../lib/prices';
 import { ContainerGlyph, Toaster } from './ui';
 import UserSwitcher from './UserSwitcher';
 import { Forbidden } from './Guard';
@@ -88,7 +89,9 @@ export default function Layout() {
   // Valideur de packs (Moinard) : un seul écran, la validation ; la fiche produit reste ouvrable depuis celui-ci
   const packOnly = user.role === 'validateur';
   if (packOnly && !/^\/produits\/[^/]+/.test(location.pathname)) return <Navigate to="/validation" replace />;
-  const allowedHere = canSee(user, moduleOf(location.pathname));
+  // Offres de prix : réservées aux personnes qui ont accès à la Finance
+  const noPrices = pricesHidden(user);
+  const allowedHere = canSee(user, moduleOf(location.pathname)) && !(noPrices && /^\/offres(\/|$)/.test(location.pathname));
   // Direction (ou tout valideur) : accès direct à la validation simple des packs
   const toValidate = packsToValidate(state, auth.allowed).filter((x) => x.step !== 'fournisseur').length;
 
@@ -117,7 +120,7 @@ export default function Layout() {
               <CheckCircle2 size={22} strokeWidth={1.8} /> Packs à valider <span className="nav-badge">{toValidate}</span>
             </NavLink>
           )}
-          {NAV.filter((n) => canSee(user, n.module)).map((n) => (
+          {NAV.filter((n) => canSee(user, n.module) && !(noPrices && n.to === '/offres')).map((n) => (
             <NavLink key={n.to} to={n.to}>
               <n.icon size={22} strokeWidth={1.8} /> {n.label}
               {n.to === '/offres' && pendingQuotes(state).length > 0 && <span className="nav-badge">{pendingQuotes(state).length}</span>}

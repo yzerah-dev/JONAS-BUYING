@@ -1,4 +1,5 @@
 import { ContainerDocLink, ContainerPapers } from '../components/ContainerDoc';
+import { usePricesHidden } from '../data/usePricesHidden';
 import ContainerLots from '../components/ContainerLots';
 import LoadingPlanButtons from '../components/LoadingPlanButtons';
 import { Fragment, useMemo, useState } from 'react';
@@ -51,6 +52,7 @@ const STATUS_ICON: Record<ContainerStatus, { icon: typeof Calendar; color: strin
 
 export default function Containers() {
   const { state, dispatch } = useStore();
+  const noPrices = usePricesHidden();
   const auth = useAuth();
   const canBook = auth.can('logistics.booking');
   const [receiving, setReceiving] = useState<string | null>(null);
@@ -233,7 +235,7 @@ export default function Containers() {
 
         <div className="ctn-summary">
           <b>{filtered.length}</b> conteneur{filtered.length > 1 ? 's' : ''} · <b>{num(cbmOf(filtered))}</b> m³
-          {Object.keys(transitValue).length > 0 && (
+          {!noPrices && Object.keys(transitValue).length > 0 && (
             <>
               {' '}
               · <b>{curSumLabel(transitValue)}</b> en transit
@@ -320,6 +322,7 @@ export default function Containers() {
 function ContainerDetail({ c, onClose }: { c: Container; onClose: () => void }) {
   const { state, dispatch } = useStore();
   const auth = useAuth();
+  const noPrices = usePricesHidden();
   const lotCount = state.products.reduce((n, p) => n + (p.lots?.filter((l) => l.containerId === c.id).length ?? 0), 0);
   const [tab, setTab] = useState<'produits' | 'lots' | 'documents' | 'historique'>('produits');
   const [eta, setEta] = useState(containerEta(c));
@@ -466,10 +469,14 @@ function ContainerDetail({ c, onClose }: { c: Container; onClose: () => void }) 
               )}
               <dt>Réf. fournisseur</dt>
               <dd>{c.supplierRef ?? '—'}</dd>
-              <dt>Réf. JONAS / client</dt>
-              <dd>{c.clientRef ?? '—'}</dd>
-              <dt>Client destinataire</dt>
-              <dd>{c.client ?? '—'}</dd>
+              {!noPrices && (
+                <>
+                  <dt>Réf. JONAS / client</dt>
+                  <dd>{c.clientRef ?? '—'}</dd>
+                  <dt>Client destinataire</dt>
+                  <dd>{c.client ?? '—'}</dd>
+                </>
+              )}
               <dt>Port départ</dt>
               <dd>{c.portFrom}</dd>
               <dt>Port arrivée</dt>

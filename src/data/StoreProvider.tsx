@@ -2,8 +2,8 @@ import { useCallback, useEffect, useReducer, useRef, useState, type ReactNode } 
 import { STORAGE_KEY, StoreContext, load, reducer, syncDevStatus, type Action, type State } from './store';
 import { processMailEvents } from '../lib/mail/outbox';
 import { applyRemoteChange, diffState, docData, fromDocs, remoteEnabled, type Collection, type Doc } from './remote';
-import { SyncLedger } from './syncMerge';
-import { currentMember, loadDocs, pushDocs, subscribeDocs, supabase } from './supabaseSync';
+import { same, SyncLedger } from './syncMerge';
+import { currentMember, lightPolling, loadDocs, pollLight, pushDocs, seesPrices, setLightWrites, subscribeDocs, supabase } from './supabaseSync';
 import { toast } from '../components/ui-shared';
 
 /** Noms des champs surveillés, pour le message de modification simultanée */
@@ -136,6 +136,8 @@ function RemoteStoreProvider({ children }: { children: ReactNode }) {
     try {
       const member = await currentMember();
       if (!member) return setPhase('nomember');
+      // Équipe sans accès Finance : la base ne lui envoie pas les prix ; elle enregistre par la base « sans prix »
+      setLightWrites((await seesPrices()) === false && member.role !== 'fournisseur' && member.role !== 'transitaire');
       const docs = await loadDocs();
       ledger.reset(docs.map((d) => ({ key: `${d.collection}|${d.id}`, data: d.data })));
       const base = load();
@@ -180,6 +182,35 @@ function RemoteStoreProvider({ children }: { children: ReactNode }) {
       const r = ledger.received(`${change.collection}|${change.id}`, change.data, docData(latest.current, change.collection, change.id));
       if (r) dispatch({ type: '__remote', change, apply: r.apply as unknown | null });
     });
+  }, [phase]);
+
+  // Documents reçus sans prix : le temps réel ne les envoie pas (sauf suppressions) — relevés toutes les 30 s et au retour sur l'onglet
+  useEffect(() => {
+    if (phase !== 'ready' || !lightPolling()) return;
+    let busy = false;
+    const tick = async () => {
+      if (busy) return;
+      busy = true;
+      try {
+        for (const change of await pollLight()) {
+          const local = docData(latest.current, change.collection, change.id);
+          if (same(local, change.data)) continue;
+          const r = ledger.received(`${change.collection}|${change.id}`, change.data, local);
+          if (r) dispatch({ type: '__remote', change, apply: r.apply as unknown | null });
+        }
+      } catch {
+        /* coupure passagère : prochaine relève */
+      } finally {
+        busy = false;
+      }
+    };
+    const t = setInterval(tick, 30_000);
+    const onFocus = () => void tick();
+    window.addEventListener('focus', onFocus);
+    return () => {
+      clearInterval(t);
+      window.removeEventListener('focus', onFocus);
+    };
   }, [phase]);
 
   // Après chaque action locale : on envoie seulement ce qui a changé, dans l'ordre

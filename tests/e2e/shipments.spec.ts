@@ -27,10 +27,14 @@ test.describe('Expéditions partielles', () => {
     await expect(toast(page)).toContainText('à accepter par JONAS');
     await expect(page.locator('.sp-request')).toContainText('Panne de la machine de moulage');
 
+    // Accepter répartit l'acompte : réservé à qui voit les prix (la Logistique voit la demande, sans « Accepter »)
     await loginAs(page, 'Logistique');
     await go(page, 'proformas/PF-2026-0152');
     const panel = page.locator('.sp-card');
     await expect(panel).toContainText(`reliquat ${(qty - 3000).toLocaleString('fr-FR').replace(/\s/g, ' ')}`);
+    await expect(panel.getByRole('button', { name: 'Accepter' })).toHaveCount(0);
+    await loginAs(page, 'David');
+    await go(page, 'proformas/PF-2026-0152');
     await panel.getByRole('button', { name: 'Accepter' }).click();
     await expect(toast(page)).toContainText('reliquat PF-2026-0152-2 créé');
     await expect(panel.locator('.sp-row')).toHaveCount(2);
@@ -108,7 +112,7 @@ test.describe('Suivi des reliquats', () => {
   });
 
   test('un reliquat accepté apparaît dans le suivi et dans le filtre de la liste', async ({ page }) => {
-    await loginAs(page, 'Logistique');
+    await loginAs(page, 'David');
     await go(page, 'proformas/PF-2026-0145');
     await page.locator('.sp-card').getByRole('button', { name: 'Accepter' }).click();
     await go(page, 'booking?vue=reliquats');

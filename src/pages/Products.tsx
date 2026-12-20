@@ -3,6 +3,7 @@ import { productSize } from '../lib/productSize';
 import { CartButton, CartQty } from '../components/Cart';
 import { useCanOrder } from '../lib/cart';
 import { useMemo, useState } from 'react';
+import { usePricesHidden } from '../data/usePricesHidden';
 import { useNavigate } from 'react-router-dom';
 import { FileQuestion, LayoutGrid, List, RefreshCw, Search, X } from 'lucide-react';
 import { brandOf, byId, canQuote, currentUser, matchTrack, orderedProductIds, packTrack, productQuantities, TRACK_ORDER, useStore, type TrackFilter } from '../data/store';
@@ -34,6 +35,7 @@ const NO_FILTER = {
 export default function Products() {
   const canOrder = useCanOrder();
   const { state } = useStore();
+  const noPrices = usePricesHidden();
   const navigate = useNavigate();
   const [mode, setMode] = useState<'galerie' | 'liste'>('galerie');
   const [q, setQ] = useState('');
@@ -151,7 +153,7 @@ export default function Products() {
         {canOrder && <CartButton />}
         <span className="pr-tools">
           <ProductSheetImport products={state.products} />
-          <PriceGridImport products={state.products} />
+          {!noPrices && <PriceGridImport products={state.products} />}
           <PhotoImport products={state.products} />
         </span>
         <span className="pfx-seg" role="group" aria-label="Présentation">

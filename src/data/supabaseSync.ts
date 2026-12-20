@@ -12,6 +12,11 @@ export function supabase(): SupabaseClient {
   return client;
 }
 
+/** Tests : client remplacé par un faux (aucun appel réseau) */
+export function setClientForTests(c: SupabaseClient | null) {
+  client = c;
+}
+
 export interface Member {
   app_user_id: string;
   role: string;
@@ -41,6 +46,60 @@ export async function takenProformaIds(): Promise<string[]> {
   }
 }
 
+// ---------------------------------------------------------------------------
+// Prix réservés à la Finance (migration 0013) : l'équipe sans « Voir la finance » ne lit pas directement produits,
+// commandes, conteneurs, journal et paramètres ; elle les reçoit sans prix (docs_light) et les enregistre par save_docs /
+// delete_docs (la base remet les prix d'avant). Fournisseurs et transitaires : les paramètres seulement, sans prix.
+/** Collections enregistrées par la base « sans prix » pour l'équipe sans accès Finance */
+export const LIGHT_COLLECTIONS: readonly Collection[] = ['products', 'proformas', 'containers', 'settings'];
+let lightWrites = false;
+let lightCursor = '';
+/** Équipe sans accès Finance : enregistrements par save_docs / delete_docs */
+export const setLightWrites = (b: boolean) => {
+  lightWrites = b;
+};
+/** Documents reçus sans prix au chargement : à relever régulièrement (le temps réel ne les envoie pas) */
+export const lightPolling = () => lightCursor !== '';
+const missingFn = (e: { code?: string; message?: string }) => e.code === 'PGRST202' || e.code === '42883';
+
+/** La base envoie-t-elle les prix à ce compte ? null : base sans la règle (avant 0013) — lecture directe, comme avant */
+export async function seesPrices(): Promise<boolean | null> {
+  const { data, error } = await supabase().rpc('sees_prices');
+  if (error) {
+    if (missingFn(error)) return null;
+    throw error;
+  }
+  return data === true;
+}
+
+type LightRow = Doc & { updated_at: string };
+/** Documents sans prix (vide pour qui voit les prix), par pages de 1 000 */
+async function loadLight(params: { since?: string; only_collection?: Collection; only_ids?: string[] } = {}): Promise<LightRow[]> {
+  const out: LightRow[] = [];
+  let after = { after_collection: '', after_id: '' };
+  for (;;) {
+    const { data, error } = await supabase().rpc('docs_light', { ...params, ...after, lim: 1000 });
+    if (error) {
+      if (missingFn(error)) return out;
+      throw error;
+    }
+    const rows = (data ?? []) as LightRow[];
+    out.push(...rows);
+    if (rows.length < 1000) break;
+    after = { after_collection: rows[rows.length - 1].collection, after_id: rows[rows.length - 1].id };
+  }
+  for (const r of out) if (r.updated_at > lightCursor) lightCursor = r.updated_at;
+  return out;
+}
+const plain = (rows: LightRow[]): Doc[] => rows.map(({ collection, id, data }) => ({ collection, id, data }));
+
+/** Documents sans prix modifiés récemment (2 min de recouvrement : une écriture lente n'est pas sautée) */
+export async function pollLight(): Promise<Doc[]> {
+  if (!lightCursor) return [];
+  const since = new Date(new Date(lightCursor).getTime() - 120_000).toISOString();
+  return plain(await loadLight({ since }));
+}
+
 export async function loadDocs(): Promise<Doc[]> {
   const out: Doc[] = [];
   for (let from = 0; ; from += 1000) {
@@ -55,6 +114,10 @@ export async function loadDocs(): Promise<Doc[]> {
     out.push(...((data ?? []) as Doc[]));
     if (!data || data.length < 1000) break;
   }
+  // Ce que la base n'envoie pas directement à ce compte : sans prix (rien pour qui voit les prix)
+  lightCursor = '';
+  const seen = new Set(out.map((d) => `${d.collection}|${d.id}`));
+  out.push(...plain(await loadLight()).filter((d) => !seen.has(`${d.collection}|${d.id}`)));
   return out;
 }
 
@@ -69,6 +132,13 @@ export async function pushDocs(
   onSent?: (key: string, sent: unknown, local: unknown) => void,
   onConflict?: (c: { collection: Collection; id: string; fields: string[] }) => void,
 ) {
+  // Équipe sans accès Finance : produits, commandes, conteneurs, paramètres par la base « sans prix » ;
+  // données réservées (douane, grille, client) : jamais les siennes, rien à envoyer
+  const light = (c: Collection) => lightWrites && LIGHT_COLLECTIONS.includes(c);
+  if (lightWrites) {
+    upserts = upserts.filter((d) => d.collection !== 'private');
+    deletes = deletes.filter((d) => d.collection !== 'private');
+  }
   // Journal : ajout seul (la base refuse toute modification d'une entrée existante)
   const journal = upserts.filter((d) => d.collection === 'journal').map(({ collection, id, data }) => ({ collection, id, data }));
   const raw = upserts.filter((d) => d.collection !== 'journal');
@@ -78,6 +148,10 @@ export async function pushDocs(
   for (const d of raw) byCol.set(d.collection, [...(byCol.get(d.collection) ?? []), d.id]);
   for (const [collection, ids] of byCol)
     for (let i = 0; i < ids.length; i += 200) {
+      if (light(collection)) {
+        for (const r of await loadLight({ only_collection: collection, only_ids: ids.slice(i, i + 200) })) server.set(`${collection}|${r.id}`, r.data);
+        continue;
+      }
       const { data, error } = await supabase()
         .from('docs')
         .select('id, data')
@@ -96,10 +170,16 @@ export async function pushDocs(
     return { collection: d.collection, id: d.id, data };
   });
   // Données d'abord, journal ensuite : une action refusée par la base n'apparaît pas au journal
-  for (let i = 0; i < others.length; i += 500) {
+  const direct = others.filter((d) => !light(d.collection));
+  const viaBase = others.filter((d) => light(d.collection));
+  for (let i = 0; i < direct.length; i += 500) {
     const { error } = await supabase()
       .from('docs')
-      .upsert(others.slice(i, i + 500), { onConflict: 'collection,id' });
+      .upsert(direct.slice(i, i + 500), { onConflict: 'collection,id' });
+    if (error) throw error;
+  }
+  for (let i = 0; i < viaBase.length; i += 100) {
+    const { error } = await supabase().rpc('save_docs', { rows: viaBase.slice(i, i + 100) });
     if (error) throw error;
   }
   if (journal.length) {
@@ -113,7 +193,12 @@ export async function pushDocs(
       }
     } else if (error) throw error;
   }
-  for (const d of deletes) {
+  const delBase = deletes.filter((d) => light(d.collection));
+  if (delBase.length) {
+    const { error } = await supabase().rpc('delete_docs', { keys: delBase });
+    if (error) throw error;
+  }
+  for (const d of deletes.filter((x) => !light(x.collection))) {
     const { error } = await supabase().from('docs').delete().eq('collection', d.collection).eq('id', d.id);
     if (error) throw error;
   }

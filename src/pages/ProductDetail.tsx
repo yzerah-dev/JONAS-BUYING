@@ -1,4 +1,5 @@
 import ErpTag, { ErpUpdateBox } from '../components/ErpTag';
+import { usePricesHidden } from '../data/usePricesHidden';
 import ImportedTag from '../components/ImportedTag';
 import ProductLots from '../components/ProductLots';
 import { lazy, Suspense, useState, type ReactNode } from 'react';
@@ -87,6 +88,7 @@ export default function ProductDetail() {
   const { id } = useParams();
   const { state } = useStore();
   const auth = useAuth();
+  const noPrices = usePricesHidden();
   const navigate = useNavigate();
   const location = useLocation();
   const [tab, setTab] = useState<Tab>('info');
@@ -209,15 +211,15 @@ export default function ProductDetail() {
               <PackPill product={p} prefix />
             </button>
             <PackExistingToggle p={p} />
-            <AiResearchButton p={p} />
+            {!noPrices && <AiResearchButton p={p} />}
           </div>
           <ErpUpdateBox p={p} />
         </div>
         <div className="grow" />
-        <div className="kpis" style={{ gridTemplateColumns: `repeat(${canPriceGrid(u) ? 8 : 6}, minmax(100px, 1fr))` }}>
-          <Stat l="PA" v={money(purchasePrice(state, p.id).price, purchasePrice(state, p.id).currency)} />
-          <Stat l="Prix de revient" v={money(landedCost(state, p).total, 'EUR')} />
-          {canPriceGrid(u) && (
+        <div className="kpis" style={{ gridTemplateColumns: `repeat(${noPrices ? 4 : canPriceGrid(u) ? 8 : 6}, minmax(100px, 1fr))` }}>
+          {!noPrices && <Stat l="PA" v={money(purchasePrice(state, p.id).price, purchasePrice(state, p.id).currency)} />}
+          {!noPrices && <Stat l="Prix de revient" v={money(landedCost(state, p).total, 'EUR')} />}
+          {canPriceGrid(u) && !noPrices && (
             <>
               <Stat
                 l="PV HT"
@@ -235,9 +237,9 @@ export default function ProductDetail() {
         </div>
       </div>
 
-      <PriceGridCard key={`pg-${p.id}`} p={p} />
+      {!noPrices && <PriceGridCard key={`pg-${p.id}`} p={p} />}
       <ProductDescription product={p} />
-      <AiResearchCard p={p} />
+      {!noPrices && <AiResearchCard p={p} />}
 
       <Tabs<Tab>
         value={tab}
@@ -269,7 +271,7 @@ export default function ProductDetail() {
           <Suspense fallback={<div className="card pad muted small">Chargement…</div>}>
             <MatrixPanel key={`mx-info-${p.id}`} p={p} place="info" />
           </Suspense>
-          <LandedCostCard key={`lc-${p.id}-${p.customs?.hs ?? ''}-${p.customs?.duty ?? ''}-${p.customs?.antidumping ?? ''}`} p={p} />
+          {!noPrices && <LandedCostCard key={`lc-${p.id}-${p.customs?.hs ?? ''}-${p.customs?.duty ?? ''}-${p.customs?.antidumping ?? ''}`} p={p} />}
           <AssortmentCard key={p.id} p={p} />
         </>
       )}

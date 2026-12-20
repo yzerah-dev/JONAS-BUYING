@@ -4,7 +4,7 @@ import { currentUser, manualCodes, nextProformaId, supplierTerms, UNASSIGNED, us
 import { isSupplier } from '../data/permissions';
 import { takenProformaIds } from '../data/supabaseSync';
 import { newFileId, putBlob, supplierScope } from '../lib/files';
-import { TODAY, addDays, amount, fdate, num } from '../lib/format';
+import { TODAY, addDays, amount, fdate, isPricesMasked, num } from '../lib/format';
 import { useT } from '../i18n';
 import { toast } from './ui-shared';
 import FileDrop from './FileDrop';
@@ -385,7 +385,7 @@ function ReadSummary({
     ['Expédition', h.shipDate ? h.shipDate.split('-').reverse().join('/') : h.deliveryTerms],
     ['Incoterm / ports', [h.incoterm, h.portFrom && `${h.portFrom}`, h.portTo && `→ ${h.portTo}`].filter(Boolean).join(' ') || undefined],
     ['Paiement', h.paymentTerms ?? ([h.depositPct !== undefined && `${h.depositPct} % d’acompte`, h.balanceDays && `solde J+${h.balanceDays}`].filter(Boolean).join(' · ') || undefined)],
-    ['Total', h.total ? `${h.total.toLocaleString('fr-FR')} ${read.currency ?? ''}`.trim() : undefined],
+    ['Total', isPricesMasked() ? undefined : h.total ? `${h.total.toLocaleString('fr-FR')} ${read.currency ?? ''}`.trim() : undefined],
   ];
   const gaps = [
     read.currency && read.currency !== terms.currency && `devise ${read.currency} (fiche : ${terms.currency})`,

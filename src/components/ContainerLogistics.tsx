@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { CalendarCheck, Save, Ship } from 'lucide-react';
+import { usePricesHidden } from '../data/usePricesHidden';
 import { CONTAINER_CLIENTS, currentUser, portOptions, useAuth, useStore, type ContainerInfo } from '../data/store';
 import { isSupplier } from '../data/permissions';
 import { FOB_SALE, FORWARDERS, FORWARDER_OPTIONS, type Container, type Forwarder } from '../data/types';
@@ -15,6 +16,8 @@ import { toast } from './ui-shared';
  */
 export default function ContainerLogistics({ c }: { c: Container }) {
   const { state, dispatch } = useStore();
+  // Client, sa référence et nom donné par JONAS : réservés aux personnes qui ont accès à la Finance
+  const noClient = usePricesHidden();
   const auth = useAuth();
   // Langue du portail fournisseur (FR / EN / 中文) ; français côté JONAS
   const { t, fmt } = useT();
@@ -76,10 +79,10 @@ export default function ContainerLogistics({ c }: { c: Container }) {
   return (
     <section className="cl" aria-label={`${t('cl.title')} ${c.id}`}>
       <div className="cl-grid">
-        {field('label', t('cl.label'), t('cl.labelPh'))}
+        {!noClient && field('label', t('cl.label'), t('cl.labelPh'))}
         {field('supplierRef', t('cl.supplierRef'), t('cl.supplierRefPh'))}
-        {field('clientRef', t('cl.clientRef'), t('cl.clientRefPh'))}
-        {field('client', t('cl.client'), 'JONAS, RAVATE, MAA…', `cl-clients-${c.id}`)}
+        {!noClient && field('clientRef', t('cl.clientRef'), t('cl.clientRefPh'))}
+        {!noClient && field('client', t('cl.client'), 'JONAS, RAVATE, MAA…', `cl-clients-${c.id}`)}
         {portField('portFrom', t('cl.portFrom'))}
         {portField('portTo', t('cl.portTo'))}
         <datalist id={`cl-clients-${c.id}`}>
