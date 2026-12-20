@@ -56,7 +56,7 @@ export default function Dashboard() {
       <div className="db-tiles" role="tablist" aria-label="Chiffres clés">
         {tiles.map((t) => {
           const Icon = ICONS[t.key] ?? ClipboardCheck;
-          const m = money(t.amounts);
+          const m = finance ? money(t.amounts) : '';
           return (
             <button key={t.key} type="button" role="tab" aria-selected={t.key === g.key} className={`db-tile ${t.tone} ${t.key === g.key ? 'on' : ''}`} onClick={() => setSel(t.key)}>
               <span className="db-tile-h">
@@ -74,7 +74,7 @@ export default function Dashboard() {
           <h2>
             {g.title} <span className="muted">· {items.length}</span>
           </h2>
-          {money(g.amounts) && <b className="db-total">{money(g.amounts)}</b>}
+          {finance && money(g.amounts) && <b className="db-total">{money(g.amounts)}</b>}
           <input className="input" type="search" placeholder="Filtrer : n° de commande, conteneur, fournisseur…" aria-label="Filtrer la liste" value={q} onChange={(e) => setQ(e.target.value)} />
         </div>
         {items.length === 0 ? (

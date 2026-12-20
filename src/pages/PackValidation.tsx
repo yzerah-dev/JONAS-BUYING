@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { Check, ChevronLeft } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import { currentUser, trackOf, useAuth, useStore } from '../data/store';
-import { VALIDATION_LABELS } from '../data/types';
+import { VALIDATION_LABELS, VALIDATION_STEPS } from '../data/types';
 import { fshort, TODAY } from '../lib/format';
 import { packsToValidate } from '../lib/packQueue';
 import { ProductThumb, Toaster } from '../components/ui';
@@ -23,8 +23,9 @@ export default function PackValidation() {
   const [idx, setIdx] = useState(0);
   const pos = Math.min(idx, Math.max(0, items.length - 1));
   const it = items[pos];
-  const step = me.validationStep;
-  const doneToday = step ? state.products.filter((p) => (['pack', 'display'] as const).some((t) => (t === 'pack' || p.display) && trackOf(p, t).validations[step].date === TODAY)).length : 0;
+  // Étape inconnue dans la fiche (donnée à corriger) : ignorée plutôt que de bloquer la page
+  const step = me.validationStep && VALIDATION_STEPS.includes(me.validationStep) ? me.validationStep : undefined;
+  const doneToday = step ? state.products.filter((p) => (['pack', 'display'] as const).some((t) => (t === 'pack' || p.display) && trackOf(p, t).validations[step]?.date === TODAY)).length : 0;
 
   return (
     <div className="vp-app">

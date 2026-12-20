@@ -40,8 +40,14 @@ Deno.serve(async (req: Request) => {
   const h = { apikey: KEY, Authorization: `Bearer ${KEY}`, 'Content-Type': 'application/json' };
   const me = await fetch(`${URL_}/rest/v1/members?select=role,active,app_user_id&user_id=eq.${caller.id}`, { headers: h }).catch(() => null);
   const mrow = me?.ok ? ((await me.json()) as { role?: string; active?: boolean; app_user_id?: string }[])[0] : undefined;
-  if (!mrow || mrow.active === false || (mrow.role !== 'pilote' && mrow.role !== 'direction')) return json({ error: 'forbidden' }, 403);
-  const pilote = mrow.role === 'pilote';
+  if (!mrow || mrow.active === false) return json({ error: 'forbidden' }, 403);
+  // Rôle effectif : accès temporaire en cours (fiche utilisateur, jour inclus, heure de Paris), comme has_perm côté base
+  const ud = await fetch(`${URL_}/rest/v1/docs?select=data->tempRole&collection=eq.users&id=eq.${encodeURIComponent(mrow.app_user_id ?? '')}`, { headers: h }).catch(() => null);
+  const temp = ud?.ok ? ((await ud.json()) as { tempRole?: { role?: string; until?: string } | null }[])[0]?.tempRole : undefined;
+  const today = new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Paris' }).format(new Date());
+  const myRole = mrow.role && TEAM.includes(mrow.role) && temp?.role && TEAM.includes(temp.role) && (temp.until ?? '') >= today ? temp.role : mrow.role;
+  if (myRole !== 'pilote' && myRole !== 'direction') return json({ error: 'forbidden' }, 403);
+  const pilote = myRole === 'pilote';
 
   const b = (await req.json().catch(() => null)) as Record<string, unknown> | null;
   const action = String(b?.action ?? '');

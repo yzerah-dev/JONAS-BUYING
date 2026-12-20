@@ -1067,6 +1067,8 @@ export function isAllowed(s: State, a: Action): boolean {
       if (!can(u, 'users.manage')) return false;
       const t = s.users.find((x) => x.id === a.userId);
       if (!t || t.role === 'fournisseur' || t.role === 'transitaire') return false;
+      // Comme pour le rôle : pas sur soi-même ; seul le Pilote touche un Pilote ou donne le rôle Pilote (règle serveur 0012)
+      if (t.id === u.id || (u.role !== 'pilote' && (t.role === 'pilote' || a.role === 'pilote'))) return false;
       if (!a.role) return true;
       return !['fournisseur', 'transitaire'].includes(a.role) && !!a.until && /^\d{4}-\d{2}-\d{2}$/.test(a.until) && a.until >= TODAY;
     }
