@@ -17,6 +17,6 @@ test('prochain arrivage : conteneurs avec facture, date d’arrivée exacte et q
 test('état du pack cliquable : ouvre l’onglet Design & Pack', async ({ page }) => {
   await resetApp(page);
   await go(page, 'produits/JO-J201');
-  await page.getByRole('button', { name: 'Voir le pack : onglet Design & Pack' }).click();
+  await page.getByRole('button', { name: 'Ouvrir l’état du pack' }).click();
   await expect(page.locator('main .tabs button.active')).toContainText('Design & Pack');
 });

@@ -1,7 +1,7 @@
 import { lazy, Suspense, useEffect, useRef, useState } from 'react';
 import { UploadProgress } from './UploadProgress';
 import { Navigate, NavLink, Outlet, useLocation } from 'react-router-dom';
-import { BarChart3, CalendarCheck, CheckCircle2, ChevronLeft, Box, Boxes, Euro, History, Layers, ListChecks, Palette, Search, Settings, Tag, Truck } from 'lucide-react';
+import { BarChart3, CalendarCheck, CheckCircle2, ChevronLeft, Box, Boxes, Euro, History, Layers, ListChecks, Palette, Search, Settings, Tag, Truck, Gauge } from 'lucide-react';
 import NotificationBell from './NotificationBell';
 import { currentUser, pendingQuotes, useAuth, useStore } from '../data/store';
 import { packsToValidate } from '../lib/packQueue';
@@ -21,6 +21,7 @@ const MailOutbox = lazy(() => import('./MailOutbox'));
 
 // Menu principal (maquette) puis modules complémentaires
 const NAV: { to: string; label: string; icon: typeof Layers; module: Module }[] = [
+  { to: '/tableau-de-bord', label: 'Tableau de bord', icon: Gauge, module: 'home' },
   { to: '/proformas', label: 'Proformas', icon: Layers, module: 'proformas' },
   { to: '/offres', label: 'Offres de prix', icon: Tag, module: 'proformas' },
   // Développement et packs : une seule page
@@ -43,6 +44,7 @@ function moduleOf(path: string): Module {
   const map: Record<string, Module> = {
     '': 'home',
     performance: 'home',
+    'tableau-de-bord': 'home',
     proformas: 'proformas',
     offres: 'proformas',
     produits: 'produits',

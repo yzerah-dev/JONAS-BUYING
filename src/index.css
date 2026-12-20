@@ -19036,3 +19036,103 @@ a.br-chip:hover {
 .arr-dialog {
   width: min(980px, 96vw);
 }
+
+/* Tableau de bord : chiffres clés cliquables, puis la liste exacte du chiffre choisi */
+.db-tiles {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(170px, 1fr));
+  gap: 10px;
+  margin-bottom: 16px;
+}
+.db-tile {
+  display: grid;
+  gap: 4px;
+  text-align: left;
+  padding: 12px 14px;
+  border-radius: 12px;
+  border: 1px solid var(--line);
+  border-left: 5px solid #b8c4bf;
+  background: #fff;
+  color: var(--ink);
+  font: inherit;
+  cursor: pointer;
+  min-height: 92px;
+}
+.db-tile.red {
+  border-left-color: var(--red);
+}
+.db-tile.orange {
+  border-left-color: var(--orange);
+}
+.db-tile.blue {
+  border-left-color: #3b82f6;
+}
+.db-tile.green {
+  border-left-color: var(--green);
+}
+.db-tile.on {
+  outline: 2px solid var(--green);
+  background: var(--green-softer);
+}
+.db-tile-h {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+  font-size: 13.5px;
+  font-weight: 600;
+  color: var(--ink-2);
+}
+.db-n {
+  font-size: 28px;
+  line-height: 1.1;
+}
+.db-amount {
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--ink-2);
+}
+.db-list-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 16px;
+  padding: 14px 16px;
+}
+.db-list-head h2 {
+  margin: 0;
+  font-size: 18px;
+}
+.db-list-head .input {
+  margin-left: auto;
+  flex: 0 1 340px;
+}
+.db-tbl th[scope='row'] {
+  text-align: left;
+  white-space: nowrap;
+}
+.db-tbl .right {
+  text-align: right;
+  white-space: nowrap;
+}
+.db-tbl tr.late {
+  background: #fff7f6;
+}
+/* Paramètres : nouvel utilisateur, mot de passe affiché une fois */
+.nu-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(200px, 1fr));
+  gap: 10px;
+  margin: 10px 0;
+}
+.nu-grid label {
+  display: grid;
+  gap: 4px;
+  font-size: 13px;
+  font-weight: 600;
+}
+.pw-shown {
+  display: grid;
+  gap: 6px;
+  border: 2px solid var(--green);
+  background: var(--green-softer);
+}

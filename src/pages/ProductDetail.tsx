@@ -200,7 +200,7 @@ export default function ProductDetail() {
             <button
               type="button"
               className="pd-arrival-btn"
-              aria-label="Voir le pack : onglet Design & Pack"
+              aria-label="Ouvrir l’état du pack"
               onClick={() => {
                 setTab('design');
                 setTimeout(() => document.querySelector('main .tabs')?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 50);

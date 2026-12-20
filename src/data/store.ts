@@ -178,6 +178,10 @@ export type Action =
   | { type: 'reset' }
   | { type: 'login'; userId: string }
   | { type: 'setUserRole'; userId: string; role: Role; validationStep?: ValidationStep | null }
+  /** Nouvel utilisateur de l'équipe JONAS (créé dans Paramètres par le Pilote ou la Direction) */
+  | { type: 'addUser'; user: { id: string; name: string; email: string; title: string; role: Role } }
+  /** Trace : mot de passe changé par le Pilote / la Direction (le mot de passe lui-même n'est jamais enregistré) */
+  | { type: 'logPassword'; userId: string }
   /** Accès temporaire (rôle jusqu'à une date incluse) ; sans rôle : retiré */
   | { type: 'setTempRole'; userId: string; role?: Role; until?: string }
   | { type: 'toggleUser'; userId: string }
@@ -1040,6 +1044,24 @@ export function isAllowed(s: State, a: Action): boolean {
         s.suppliers.some((x) => x.id === a.supplier.id) &&
         !s.suppliers.some((x) => x.id !== a.supplier.id && x.name.trim().toLowerCase() === a.supplier.name.trim().toLowerCase())
       );
+    }
+    case 'addUser': {
+      // Équipe seulement ; la Direction ne crée pas de Pilote ; identifiant et e-mail uniques, pas d'adresse fictive
+      const x = a.user;
+      if (!can(u, 'users.manage') || ['fournisseur', 'transitaire'].includes(x.role) || (x.role === 'pilote' && u.role !== 'pilote')) return false;
+      if (!x.name.trim() || !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(x.email) || /@jonas\.example$/i.test(x.email)) return false;
+      return !s.users.some((y) => y.id === x.id || y.email.toLowerCase() === x.email.toLowerCase());
+    }
+    case 'logPassword':
+      return can(u, 'users.manage') && s.users.some((x) => x.id === a.userId);
+    case 'setUserRole':
+    case 'toggleUser': {
+      // La Direction ne modifie pas un compte Pilote et ne donne pas le rôle Pilote ; personne ne se modifie soi-même
+      if (!can(u, 'users.manage')) return false;
+      const t = s.users.find((x) => x.id === a.userId);
+      if (!t || t.id === u.id) return false;
+      if (u.role !== 'pilote' && (t.role === 'pilote' || (a.type === 'setUserRole' && a.role === 'pilote'))) return false;
+      return true;
     }
     case 'setTempRole': {
       if (!can(u, 'users.manage')) return false;
@@ -2389,6 +2411,10 @@ function applyTrusted(s: State, a: Action): State {
       return { ...initialState(), currentUserId: s.currentUserId };
     case 'login':
       return { ...s, currentUserId: a.userId };
+    case 'logPassword':
+      return { ...s, users: s.users.map((x) => (x.id === a.userId ? { ...x, accessAt: nowStamp() } : x)) };
+    case 'addUser':
+      return { ...s, users: [...s.users, { ...a.user, name: a.user.name.trim(), email: a.user.email.trim().toLowerCase(), title: a.user.title.trim(), active: true }] };
     case 'setUserRole':
       return {
         ...s,
@@ -4732,12 +4758,20 @@ function describe(s: State, a: Action): { target?: string; text: string } | null
       return { target: ref(a.productId), text: `Nouveau pack demandé : ${a.reason.trim()}` };
     case 'removePackFile':
       return { target: ref(a.productId), text: 'Fichier supprimé' };
-    case 'setUserRole':
-      return { target: a.userId, text: `Rôle → ${a.role}` };
+    case 'setUserRole': {
+      const t = s.users.find((x) => x.id === a.userId);
+      return { target: a.userId, text: `Rôle de ${t?.name ?? a.userId} : ${t?.role ?? '—'} → ${a.role}` };
+    }
     case 'setTempRole':
       return { target: a.userId, text: a.role ? `Accès temporaire ${a.role} jusqu'au ${a.until}` : 'Accès temporaire retiré' };
-    case 'toggleUser':
-      return { target: a.userId, text: 'Compte activé / désactivé' };
+    case 'toggleUser': {
+      const t = s.users.find((x) => x.id === a.userId);
+      return { target: a.userId, text: `Compte ${t?.name ?? a.userId} : ${t?.active ? 'actif → désactivé' : 'désactivé → actif'}` };
+    }
+    case 'logPassword':
+      return { target: a.userId, text: `Nouveau mot de passe donné à ${s.users.find((x) => x.id === a.userId)?.name ?? a.userId}` };
+    case 'addUser':
+      return { target: a.user.id, text: `Utilisateur créé : ${a.user.name} (${a.user.email}) · rôle ${a.user.role}` };
     case 'setPortalAccess':
       return { target: a.supplierId, text: `Accès plateforme ${a.userId ? 'mis à jour' : 'créé'} pour ${a.name.trim()} (identifiant ${a.login})` };
     case 'setCapacity':

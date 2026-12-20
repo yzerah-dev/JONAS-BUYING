@@ -14,5 +14,7 @@ export default function Landing() {
   // Plateforme en ligne, sur téléphone : la Direction et les valideurs arrivent sur la vue simplifiée (PI à signer, packs à valider)
   const me = currentUser(state);
   if (remoteEnabled() && typeof matchMedia === 'function' && matchMedia('(max-width: 700px)').matches && (can(me, 'proforma.sign') || !!me.validationStep)) return <Navigate to="/mobile" replace />;
+  // Direction et Pilote : le tableau de bord (tout sur une page) ; les autres : leur liste de travail
+  if (me.role === 'direction' || me.role === 'pilote') return <Navigate to="/tableau-de-bord" replace />;
   return <Navigate to={canSee('proformas') ? '/proformas' : '/performance'} replace />;
 }

@@ -5,7 +5,7 @@ import { LandedSettingsCard } from '../components/LandedCost';
 import { PriceParamsCard } from '../components/PriceGrid';
 import { useState } from 'react';
 import { CompanyStamp } from '../components/ProformaVersions';
-import { Check, Download, KeyRound, Lock, RotateCcw, Upload, Users } from 'lucide-react';
+import { Check, Download, KeyRound, Lock, RotateCcw, Upload, UserPlus, Users, X } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import { getBlob, newFileId, putBlob, saveBlob } from '../lib/files';
 import { canPortalAccess, currentUser, useAuth, useStore } from '../data/store';
@@ -15,6 +15,8 @@ import { Pill, Seg } from '../components/ui';
 import { ZOOMS, applyZoom, readZoom, type Zoom } from '../lib/zoom';
 import { toast } from '../components/ui-shared';
 import { remoteEnabled } from '../data/remote';
+import { teamAccess } from '../lib/teamAccess';
+import { newPassword } from '../lib/portalAccess';
 import { TODAY, fdate, initials } from '../lib/format';
 
 export default function Settings() {
@@ -22,14 +24,32 @@ export default function Settings() {
   const auth = useAuth();
   const admin = auth.can('users.manage');
   const internalRoles = ROLES.filter((r) => r !== 'fournisseur');
+  const me = currentUser(state);
   // Activer / désactiver un compte : dans l'application, et dans la base partagée (accès réellement coupé)
-  const toggleAccount = (userId: string, active: boolean) => {
+  const toggleAccount = async (userId: string, active: boolean) => {
+    const err = await teamAccess({ action: 'active', appUserId: userId, active });
+    if (err) return toast(`Compte non modifié : ${err}`);
     dispatch({ type: 'toggleUser', userId });
-    if (remoteEnabled())
-      import('../data/supabaseSync')
-        .then(({ supabase }) => supabase().from('members').update({ active }).eq('app_user_id', userId))
-        .then((r) => r?.error && toast(`Compte non modifié dans la base : ${r.error.message}`))
-        .catch(() => toast('Compte non modifié dans la base : réessayez'));
+  };
+  // Changer le rôle : dans l'application et dans la base (le rôle qui donne les droits)
+  const changeRole = async (u: User, role: Role) => {
+    if (remoteEnabled()) {
+      const err = await teamAccess({ action: 'role', appUserId: u.id, role });
+      if (err && !/n’existe pas encore/.test(err)) return toast(`Rôle non modifié : ${err}`);
+    }
+    dispatch({ type: 'setUserRole', userId: u.id, role });
+    toast(`${u.name} → ${ROLE_DEFS[role].label}`);
+  };
+  // Mot de passe affiché une seule fois (création ou réinitialisation)
+  const [shown, setShown] = useState<{ name: string; email: string; password: string } | null>(null);
+  const [creating, setCreating] = useState(false);
+  const resetPassword = async (u: User) => {
+    if (!window.confirm(`Donner un nouveau mot de passe à ${u.name} ? L’ancien ne marchera plus.`)) return;
+    const password = newPassword();
+    const err = await teamAccess({ action: 'password', appUserId: u.id, password });
+    if (err) return toast(`Mot de passe non changé : ${err}`);
+    dispatch({ type: 'logPassword', userId: u.id });
+    setShown({ name: u.name, email: u.login ?? u.email, password });
   };
 
   return (
@@ -65,10 +85,51 @@ export default function Settings() {
           <div className="grow" />
           {!admin && (
             <Pill color="grey" icon={<Lock size={12} />}>
-              Lecture seule – réservé au rôle Pilote
+              Lecture seule – réservé au Pilote et à la Direction
             </Pill>
           )}
+          {admin && (
+            <button type="button" className="btn primary" onClick={() => setCreating(true)}>
+              <UserPlus size={16} /> Nouvel utilisateur
+            </button>
+          )}
         </div>
+        {creating && (
+          <NewUserForm
+            pilote={me.role === 'pilote'}
+            onClose={() => setCreating(false)}
+            onCreated={(x) => {
+              setCreating(false);
+              setShown(x);
+            }}
+          />
+        )}
+        {shown && (
+          <div className="card pad mb pw-shown" role="region" aria-label="Mot de passe à transmettre">
+            <b>
+              {shown.name} · identifiant <span className="mono">{shown.email}</span> · mot de passe{' '}
+              <span className="mono" data-k="password">
+                {shown.password}
+              </span>
+            </b>
+            <span className="small muted">Affiché une seule fois : copiez-le et transmettez-le à la personne. Elle pourra le changer depuis son menu.</span>
+            <div className="row" style={{ gap: 8 }}>
+              <button
+                type="button"
+                className="btn sm"
+                onClick={() => {
+                  void navigator.clipboard?.writeText(`Identifiant : ${shown.email}\nMot de passe : ${shown.password}\nAdresse : https://jonas-buying.vercel.app`);
+                  toast('Copié');
+                }}
+              >
+                Copier
+              </button>
+              <button type="button" className="btn sm" onClick={() => setShown(null)}>
+                Fermer
+              </button>
+            </div>
+          </div>
+        )}
         <div className="tbl-wrap">
           <table className="tbl">
             <thead>
@@ -107,18 +168,17 @@ export default function Settings() {
                       ) : (
                         <select
                           className="input"
-                          disabled={!admin || self}
+                          disabled={!admin || self || (u.role === 'pilote' && me.role !== 'pilote')}
                           value={u.role}
-                          onChange={(e) => {
-                            dispatch({ type: 'setUserRole', userId: u.id, role: e.target.value as Role });
-                            toast(`${u.name} → ${ROLE_DEFS[e.target.value as Role].label}`);
-                          }}
+                          onChange={(e) => void changeRole(u, e.target.value as Role)}
                         >
-                          {internalRoles.map((r) => (
-                            <option key={r} value={r}>
-                              {ROLE_DEFS[r].label}
-                            </option>
-                          ))}
+                          {internalRoles
+                            .filter((r) => r !== 'pilote' || me.role === 'pilote' || u.role === 'pilote')
+                            .map((r) => (
+                              <option key={r} value={r}>
+                                {ROLE_DEFS[r].label}
+                              </option>
+                            ))}
                         </select>
                       )}
                       {u.role !== 'fournisseur' && u.role !== 'transitaire' && <TempAccess u={u} admin={admin && !self} roles={internalRoles} />}
@@ -144,10 +204,15 @@ export default function Settings() {
                     </td>
                     <td className="small">{sup ? sup.name : u.designerName ? `Packs de ${u.designerName}` : 'JONAS'}</td>
                     <td>
-                      {admin && !self ? (
-                        <button className="btn sm" onClick={() => toggleAccount(u.id, !u.active)}>
-                          {u.active ? 'Actif · désactiver' : 'Inactif · réactiver'}
-                        </button>
+                      {admin && !self && (u.role !== 'pilote' || me.role === 'pilote') ? (
+                        <div className="row" style={{ gap: 6, flexWrap: 'nowrap' }}>
+                          <button className="btn sm" onClick={() => void toggleAccount(u.id, !u.active)}>
+                            {u.active ? 'Actif · désactiver' : 'Inactif · réactiver'}
+                          </button>
+                          <button className="btn sm" onClick={() => void resetPassword(u)} aria-label={`Nouveau mot de passe pour ${u.name}`}>
+                            <KeyRound size={13} /> Mot de passe
+                          </button>
+                        </div>
                       ) : (
                         <Pill color={u.active ? 'green' : 'grey'}>{u.active ? 'Actif' : 'Inactif'}</Pill>
                       )}
@@ -533,5 +598,82 @@ function TempAccess({ u, admin, roles }: { u: User; admin: boolean; roles: Role[
         </span>
       )}
     </div>
+  );
+}
+
+/** Nouvel utilisateur de l'équipe JONAS : compte réel créé dans la base (e-mail + mot de passe affiché une fois) */
+function NewUserForm({ pilote, onClose, onCreated }: { pilote: boolean; onClose: () => void; onCreated: (x: { name: string; email: string; password: string }) => void }) {
+  const { state, dispatch } = useStore();
+  const auth = useAuth();
+  const [name, setName] = useState('');
+  const [email, setEmail] = useState('');
+  const [title, setTitle] = useState('');
+  const [role, setRole] = useState<Role>('acheteur');
+  const [busy, setBusy] = useState(false);
+  const roles = ROLES.filter((r) => r !== 'fournisseur' && r !== 'transitaire' && (r !== 'pilote' || pilote));
+  const submit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const base =
+      name
+        .trim()
+        .toLowerCase()
+        .normalize('NFD')
+        .replace(/[\u0300-\u036f]/g, '')
+        .replace(/[^a-z0-9]+/g, '-')
+        .replace(/^-|-$/g, '') || 'utilisateur';
+    let id = base;
+    for (let i = 2; state.users.some((u) => u.id === id); i++) id = `${base}-${i}`;
+    const a = { type: 'addUser' as const, user: { id, name, email: email.trim().toLowerCase(), title: title || ROLE_DEFS[role].label, role } };
+    if (!auth.allowed(a)) return toast('Vérifiez le nom et l’e-mail (déjà utilisé, ou adresse @jonas.example refusée).');
+    setBusy(true);
+    const password = newPassword();
+    const err = await teamAccess({ action: 'create', appUserId: id, email: a.user.email, password, role });
+    setBusy(false);
+    if (err) return toast(`Compte non créé : ${err}`);
+    dispatch(a);
+    toast(`${name.trim()} créé(e)`);
+    onCreated({ name: name.trim(), email: a.user.email, password });
+  };
+  return (
+    <form className="card pad mb nu-form" onSubmit={submit} aria-label="Nouvel utilisateur">
+      <div className="row" style={{ justifyContent: 'space-between' }}>
+        <b>Nouvel utilisateur</b>
+        <button type="button" className="icon-btn" onClick={onClose} aria-label="Fermer">
+          <X size={18} />
+        </button>
+      </div>
+      <div className="nu-grid">
+        <label>
+          Nom *
+          <input className="input" required value={name} onChange={(e) => setName(e.target.value)} />
+        </label>
+        <label>
+          E-mail (identifiant) *
+          <input className="input" type="email" required value={email} onChange={(e) => setEmail(e.target.value)} />
+        </label>
+        <label>
+          Fonction
+          <input className="input" value={title} placeholder="Ex. Acheteur, Logistique…" onChange={(e) => setTitle(e.target.value)} />
+        </label>
+        <label>
+          Rôle *
+          <select className="input" value={role} onChange={(e) => setRole(e.target.value as Role)}>
+            {roles.map((r) => (
+              <option key={r} value={r}>
+                {ROLE_DEFS[r].label}
+              </option>
+            ))}
+          </select>
+        </label>
+      </div>
+      <div className="row" style={{ justifyContent: 'flex-end', gap: 8 }}>
+        <button type="button" className="btn" onClick={onClose}>
+          Annuler
+        </button>
+        <button type="submit" className="btn primary" disabled={busy}>
+          <UserPlus size={15} /> Créer le compte
+        </button>
+      </div>
+    </form>
   );
 }

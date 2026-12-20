@@ -28,6 +28,7 @@ const BrandDetail = lazy(() => import('./pages/Brands').then((m) => ({ default: 
 const Quotations = lazy(() => import('./pages/Quotations'));
 const QuotationDetail = lazy(() => import('./pages/QuotationDetail'));
 const Mobile = lazy(() => import('./pages/Mobile'));
+const Dashboard = lazy(() => import('./pages/Dashboard'));
 const PackValidation = lazy(() => import('./pages/PackValidation'));
 const PortalOffers = lazy(() => import('./portal/PortalOffers'));
 const PortalOrders = lazy(() => import('./portal/PortalFlow'));
@@ -56,6 +57,7 @@ export default function App() {
           <Route element={<Layout />}>
             <Route index element={<Landing />} />
             <Route path="performance" element={page(<Home />)} />
+            <Route path="tableau-de-bord" element={page(<Dashboard />)} />
             <Route path="proformas" element={page(<Proformas />)} />
             <Route path="proformas/:id" element={page(<ProformaDetail />)} />
             <Route path="produits" element={page(<Products />)} />
