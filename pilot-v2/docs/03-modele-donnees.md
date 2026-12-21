@@ -56,4 +56,4 @@ Le rapport `08-rapport-migration-v1.md` détaille les points suivants, **à tran
 3. Champs conteneur V1 sans équivalent : scellé, nom, client, statut V1 d'origine.
 4. Volume (CBM) du colisage absent du modèle V2 : à ajouter.
 5. Commentaires V1 sans auteur identifiable : la V2 exige un auteur.
-6. Comptes V1 : correspondance des rôles à valider (17 comptes).
+6. Comptes V1 : chaque compte garde son rôle V1 (décision du 21/12/2026, 17 comptes).

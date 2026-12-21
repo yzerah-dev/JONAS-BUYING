@@ -6,7 +6,9 @@ import { importClassificationV1, verifyClassification, resolveV1Path } from '../
 test('migrations + données de référence', async () => {
   const db = await freshDb();
   const roles = (await db.query<{ n: number }>('select count(*)::int n from roles')).rows[0].n;
-  assert.equal(roles, 20);
+  assert.equal(roles, 23, '20 rôles du cahier des charges + Pilote, Direction et Validation pack repris de la V1');
+  const v1 = (await db.query<{ code: string }>("select code from roles where code in ('pilote','direction','acheteur','designer','validateur','finance','logistique','fournisseur','transitaire')")).rows;
+  assert.equal(v1.length, 9, 'les 9 rôles de la V1');
   const perms = (await db.query<{ n: number }>('select count(*)::int n from role_permissions')).rows[0].n;
   assert.ok(perms > 150);
 });

@@ -12,6 +12,10 @@ import { storeFile } from '../files';
 import { emit, notifyUsers, usersWithRole } from '../workflow';
 import { visibleProduct } from './products';
 
+/** Transmettre un BAT validé au fournisseur : achats, direction, pilote (V1 : renvoi du pack réservé au Pilote et aux circuits pack) */
+const TRANSMIT_ROLES = ['acheteur', 'direction_achats', 'direction_generale', 'direction', 'pilote'];
+const canTransmit = (p: { external: boolean; roles: string[] }) => !p.external && p.roles.some((r) => TRANSMIT_ROLES.includes(r));
+
 export const DESIGN_STATUS_LABEL: Record<string, string> = {
   a_creer: 'À créer',
   en_cours: 'En cours',
@@ -150,7 +154,7 @@ export function designRoutes() {
       charte,
       comments,
       checks,
-      perms: { work: can(p, 'design.write') && !p.external, validate: canValidate, transmit: !p.external && (p.roles.includes('acheteur') || p.roles.includes('direction_achats') || p.roles.includes('direction_generale')), supplierConfirm: isSupplierSide(p) && dp.status === 'transmis_fournisseur' },
+      perms: { work: can(p, 'design.write') && !p.external, validate: canValidate, transmit: canTransmit(p), supplierConfirm: isSupplierSide(p) && dp.status === 'transmis_fournisseur' },
     });
   });
 
@@ -226,7 +230,7 @@ export function designRoutes() {
     const p = principal(c);
     const { db } = c.get('deps');
     const dp = await visibleProject(db, p, c.req.param('id'));
-    if (p.external || !(p.roles.includes('acheteur') || p.roles.includes('direction_achats') || p.roles.includes('direction_generale'))) throw forbidden('Transmission réservée aux acheteurs et à la direction.');
+    if (!canTransmit(p)) throw forbidden('Transmission réservée aux acheteurs, à la direction et au pilote.');
     if (dp.status !== 'valide') throw conflict('Seul un BAT validé peut être transmis au fournisseur.');
     await db.tx(async (t) => {
       await t.query("update design_projects set status = 'transmis_fournisseur' where id = $1", [dp.id]);

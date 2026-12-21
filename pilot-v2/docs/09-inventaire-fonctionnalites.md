@@ -114,7 +114,9 @@ Tests cités : `tests/api/*.test.ts` (API sur PostgreSQL) et `tests/e2e/beta.spe
 | Mot de passe + code à 6 chiffres, blocage des tentatives | Fait | socle |
 | Journal en ajout seul | Fait | socle |
 | Antivirus des fichiers : en attente → réservé au déposant ; infecté → bloqué ; trop gros pour l'antivirus → bloqué avec motif | Partiel : règles et protocole clamd testés (faux serveur) ; ClamAV réel et sa limite de taille à régler sur le serveur | ged, antivirus |
+| Rôles de la V1 repris à l'identique (Pilote, Direction, Acheteur, Designer, Validation pack, Finance, Logistique, Fournisseur, Transitaire), comparés automatiquement au fichier de droits V1 | Fait | roles-v1 |
+| Droit V1 en plus du rôle et accès temporaire V1 repris en exceptions de droit (avec date de fin) | Fait | migration, roles-v1 |
 | Taux de change de référence fixés par la Finance | Fait | droits |
-| Reprise des données V1 | Partiel : script testé sur la sauvegarde ; décisions à prendre (voir rapport 08) | migration (9 tests) |
+| Reprise des données V1 | Partiel : script testé sur la sauvegarde ; rôles décidés (identiques à la V1) ; autres décisions à prendre (voir rapport 08) | migration (10 tests) |
 | Déploiement OVH (Docker, sauvegardes, supervision) | Partiel : prêt, **non déployé** (accès serveur et validation des coûts nécessaires) | — |
 | Intégrations Drive, Gmail, Agenda, Sheets, ERP TCI | **Non fait** (« Non connecté » affiché) | — |

@@ -214,25 +214,30 @@ export function rapportEnMarkdown(r: RapportMigration, o: OptionsRendu): string 
     p();
   }
 
-  p('## 5. Comptes utilisateurs et rôles proposés');
+  p('## 5. Comptes utilisateurs et rôles');
   p();
-  p('Tous les comptes sont créés **inactifs** (activation par l’administrateur), sans mot de passe ni jeton ; la connexion V2 passe par Google Workspace. Les rôles ci-dessous sont des **propositions à valider par la direction**.');
+  p('Tous les comptes sont créés **inactifs** (activation par l’administrateur), sans mot de passe ni jeton ; la connexion V2 passe par Google Workspace. Décision de la direction du 21/12/2026 : **chaque compte garde son rôle V1**, avec les mêmes droits (correspondance des droits : `shared/roles-v1.ts`). Les droits V1 donnés en plus et les accès temporaires encore valables sont repris en exceptions de droit.');
   p();
   if (o.public) {
     const groupes = new Map<string, { n: number; crees: number; justification: string }>();
     for (const x of r.roles) {
-      const k = `${x.role_v1}|${x.roles_v2_proposes.join(', ')}`;
+      const k = `${x.role_v1}|${x.roles_v2.join(', ')}`;
       const g = groupes.get(k) ?? { n: 0, crees: 0, justification: x.justification };
       g.n++;
       if (x.compte_v2 === 'cree_inactif') g.crees++;
       groupes.set(k, g);
     }
-    p(tableau(['Rôle V1', 'Rôle V2 proposé', 'Comptes', 'Créés (inactifs)', 'Statut', 'Justification'], [...groupes].map(([k, g]) => [k.split('|')[0], k.split('|')[1], g.n, g.crees, 'à valider par la direction', g.justification])));
+    p(tableau(['Rôle V1', 'Rôle V2', 'Comptes', 'Créés (inactifs)', 'Statut', 'Justification'], [...groupes].map(([k, g]) => [k.split('|')[0], k.split('|')[1], g.n, g.crees, 'validé par la direction', g.justification])));
+    const exc = r.roles.filter((x) => x.exceptions?.length).length;
+    if (exc) {
+      p();
+      p(`Exceptions de droit reprises (droit V1 en plus, accès temporaire) : ${exc} compte(s) ; détail dans le rapport complet.`);
+    }
   } else
     p(
       tableau(
-        ['Compte V1', 'Rôle V1', 'Rôle V2 proposé', 'Actif V1', 'Compte V1 (membre)', 'Compte V2', 'Statut', 'Justification / motif'],
-        r.roles.map((x) => [x.utilisateur_v1, x.role_v1, x.roles_v2_proposes.join(', '), x.actif_v1 === null ? '—' : x.actif_v1 ? 'oui' : 'non', x.compte_membre_v1 ? 'oui' : 'non', x.compte_v2, x.statut, [x.justification, x.motif].filter(Boolean).join(' ')]),
+        ['Compte V1', 'Rôle V1', 'Rôle V2', 'Actif V1', 'Compte V1 (membre)', 'Compte V2', 'Statut', 'Justification / exceptions / motif'],
+        r.roles.map((x) => [x.utilisateur_v1, x.role_v1, x.roles_v2.join(', '), x.actif_v1 === null ? '—' : x.actif_v1 ? 'oui' : 'non', x.compte_membre_v1 ? 'oui' : 'non', x.compte_v2, x.statut, [x.justification, ...(x.exceptions ?? []), x.motif].filter(Boolean).join(' ; ')]),
       ),
     );
 

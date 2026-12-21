@@ -108,8 +108,9 @@ describe('paiements : séparation des responsabilités', () => {
     const o2 = await env.idOf('purchase_orders', 'code', 'DEMO-PF-0002');
     const req = await lea.post(`/orders/${o2}/payments`, { kind: 'solde', amount: 1000 });
     assert.equal(req.status, 201);
+    // Designer : pas d'accès aux commandes (comme en V1) → le paiement lui est invisible
     const sarah = await env.login('sarah.');
-    assert.equal((await sarah.post(`/payments/${req.body.id}/approve`)).status, 403);
+    assert.equal((await sarah.post(`/payments/${req.body.id}/approve`)).status, 404);
     // Léa (acheteuse) n'a pas le droit de valider
     assert.equal((await lea.post(`/payments/${req.body.id}/approve`)).status, 403);
     // Hugo a demandé lui-même ? non ; il valide

@@ -5,7 +5,7 @@
 import type { Db } from './db';
 import { PERMISSIONS, ROLES, ROLE_PERMISSIONS } from '../shared/permissions';
 
-export const REFDATA_VERSION = '2026-12-20.1';
+export const REFDATA_VERSION = '2026-12-21.1';
 
 export const DOCUMENT_TYPES: { code: string; label: string; family: string; confidentiality: string; expires?: boolean; circuit?: string }[] = [
   { code: 'cotation', label: 'Cotation', family: 'achats', confidentiality: 'interne' },
@@ -44,18 +44,20 @@ export const CIRCUITS = [
     code: 'bat',
     label: 'Validation BAT',
     steps: [
-      { step: 1, label: 'Marketing : graphisme', roles: ['marketing', 'chef_produit', 'direction_generale'] },
-      { step: 2, label: 'Juridique / réglementaire : mentions', roles: ['juridique', 'reglementaire', 'direction_generale'] },
-      { step: 3, label: 'Acheteur : BAT final', roles: ['acheteur', 'direction_achats', 'direction_generale'] },
+      // Rôles V1 : étape « Direction » (V1 : Direction, Pilote en arbitrage), étape « partie légale » (V1 : Validation pack
+      // à l'étape Moinard, et « Valider la partie légale » de la Direction), étape finale (Pilote en arbitrage)
+      { step: 1, label: 'Marketing : graphisme', roles: ['marketing', 'chef_produit', 'direction_generale', 'direction', 'pilote'] },
+      { step: 2, label: 'Juridique / réglementaire : mentions', roles: ['juridique', 'reglementaire', 'direction_generale', 'validateur', 'direction', 'pilote'] },
+      { step: 3, label: 'Acheteur : BAT final', roles: ['acheteur', 'direction_achats', 'direction_generale', 'pilote'] },
     ],
   },
-  { code: 'conformite', label: 'Validation conformité', steps: [{ step: 1, label: 'Réglementaire', roles: ['reglementaire', 'juridique', 'direction_generale'] }] },
+  { code: 'conformite', label: 'Validation conformité', steps: [{ step: 1, label: 'Réglementaire', roles: ['reglementaire', 'juridique', 'direction_generale', 'validateur', 'direction', 'pilote'] }] },
   {
     code: 'commande',
     label: 'Validation commande',
     steps: [
       { step: 1, label: 'Acheteur', roles: ['acheteur', 'direction_achats'] },
-      { step: 2, label: 'Direction (au-delà du seuil)', roles: ['direction_achats', 'direction_generale'] },
+      { step: 2, label: 'Direction (au-delà du seuil)', roles: ['direction_achats', 'direction_generale', 'direction', 'pilote'] },
     ],
   },
 ];
@@ -138,15 +140,31 @@ export async function ensureRefData(db: Db): Promise<boolean> {
   const cur = (await db.query<{ v: string }>("select v from schema_info where k = 'refdata_version'")).rows[0]?.v;
   if (cur === REFDATA_VERSION) return false;
   await db.tx(async (t) => {
+    // Rôles absents de la base (première installation, ou rôle ajouté depuis) : ils reçoivent leurs droits par défaut.
+    // Les rôles déjà présents gardent les droits réglés par l'administrateur.
+    const newRoles = new Set<string>();
     for (const [i, r] of ROLES.entries()) {
-      await t.query('insert into roles (code, label, kind, description, sort) values ($1,$2,$3,$4,$5) on conflict (code) do nothing', [r.code, r.label, r.kind, r.description, i]);
+      const ins = await t.query('insert into roles (code, label, kind, description, sort) values ($1,$2,$3,$4,$5) on conflict (code) do nothing returning code', [r.code, r.label, r.kind, r.description, i]);
+      if (ins.rows.length) newRoles.add(r.code);
     }
     for (const p of PERMISSIONS) {
       await t.query('insert into permissions (code, module, label, sensitive) values ($1,$2,$3,$4) on conflict (code) do nothing', [p.code, p.module, p.label, !!p.sensitive]);
     }
-    if (!cur) {
-      for (const [role, perms] of Object.entries(ROLE_PERMISSIONS)) {
-        for (const perm of perms) await t.query('insert into role_permissions values ($1,$2) on conflict do nothing', [role, perm]);
+    for (const [role, perms] of Object.entries(ROLE_PERMISSIONS)) {
+      if (!newRoles.has(role)) continue;
+      for (const perm of perms) await t.query('insert into role_permissions values ($1,$2) on conflict do nothing', [role, perm]);
+    }
+    // Circuits déjà en base : on y ajoute seulement les nouveaux rôles prévus par défaut à chaque étape
+    if (cur && newRoles.size) {
+      for (const c of CIRCUITS) {
+        const row = (await t.query<{ steps: { step: number; roles: string[] }[] }>('select steps from validation_circuits where code = $1', [c.code])).rows[0];
+        if (!row) continue;
+        const steps = row.steps.map((s) => {
+          const def = c.steps.find((d) => d.step === s.step);
+          const add = (def?.roles ?? []).filter((r) => newRoles.has(r) && !s.roles.includes(r));
+          return add.length ? { ...s, roles: [...s.roles, ...add] } : s;
+        });
+        await t.query('update validation_circuits set steps = $2 where code = $1', [c.code, JSON.stringify(steps)]);
       }
     }
     for (const d of DOCUMENT_TYPES) {

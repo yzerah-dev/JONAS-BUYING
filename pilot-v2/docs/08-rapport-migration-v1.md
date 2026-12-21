@@ -3,7 +3,7 @@
 > Version publiable du rapport : chiffres agrégés et anomalies par référence article, n° de commande ou n° de conteneur.
 > Aucun prix, montant, e-mail ni nom de personne. Le rapport complet (JSON + Markdown) est conservé hors du dépôt, avec la sauvegarde V1.
 
-- Outil : `migration-v1-vers-v2 1.0.0` — exécuté le 2026-12-20 à 23:31:57 UTC
+- Outil : `migration-v1-vers-v2 1.0.0` — exécuté le 2026-12-21 à 08:56:21 UTC
 - Base cible : PGlite en mémoire (répétition à blanc : rien n’est conservé)
 - Source : sauvegarde V1, 10 220 documents (brands 59, containers 192, journal 7 830, private 963, products 929, proformas 185, settings 1, suppliers 43, users 18), 14 comptes, manifeste de 5 008 fichiers
 - Exécution : une seule transaction (tout ou rien) ; idempotente (clés V1 : `v1_id`, codes, e-mails, clés de stockage, clés du journal) ; aucune donnée corrigée, les écarts sont signalés ci-dessous.
@@ -272,21 +272,23 @@ _Aucun._
 
 Anomalies sur des fournisseurs, comptes, marques ou le journal (détail dans le rapport complet) : pays_non_reconnu (fournisseur) : 6, format_date_non_standard (journal) : 1.
 
-## 5. Comptes utilisateurs et rôles proposés
+## 5. Comptes utilisateurs et rôles
 
-Tous les comptes sont créés **inactifs** (activation par l’administrateur), sans mot de passe ni jeton ; la connexion V2 passe par Google Workspace. Les rôles ci-dessous sont des **propositions à valider par la direction**.
+Tous les comptes sont créés **inactifs** (activation par l’administrateur), sans mot de passe ni jeton ; la connexion V2 passe par Google Workspace. Décision de la direction du 21/12/2026 : **chaque compte garde son rôle V1**, avec les mêmes droits (correspondance des droits : `shared/roles-v1.ts`). Les droits V1 donnés en plus et les accès temporaires encore valables sont repris en exceptions de droit.
 
-| Rôle V1 | Rôle V2 proposé | Comptes | Créés (inactifs) | Statut | Justification |
+| Rôle V1 | Rôle V2 | Comptes | Créés (inactifs) | Statut | Justification |
 | --- | --- | --- | --- | --- | --- |
-| direction | direction_generale | 2 | 2 | à valider par la direction | Direction V1 (signature des proformas, validation Direction des packs) → Direction générale. |
-| acheteur | acheteur | 2 | 2 | à valider par la direction | Même rôle en V2. |
-| finance | finance | 1 | 1 | à valider par la direction | Même rôle en V2. |
-| designer | designer | 3 | 3 | à valider par la direction | Même rôle en V2. |
-| logistique | logistique | 1 | 1 | à valider par la direction | Même rôle en V2. |
-| validateur | reglementaire | 1 | 1 | à valider par la direction | Valideur V1 de l'étape « partie légale » du pack → Réglementaire (étape « mentions » du circuit BAT V2). |
-| fournisseur | fournisseur | 6 | 6 | à valider par la direction | Même rôle en V2. |
-| pilote | direction_achats | 1 | 1 | à valider par la direction | Pilote V1 = administrateur avec accès complet. En V2, l'administration passe par un compte d'administration distinct (à créer séparément) : rôle de travail proposé « Direction achats ». |
+| direction | direction | 2 | 2 | validé par la direction | Même rôle qu’en V1 (décision de la direction du 21/12/2026). |
+| acheteur | acheteur | 2 | 2 | validé par la direction | Même rôle qu’en V1 (décision de la direction du 21/12/2026). |
+| finance | finance | 1 | 1 | validé par la direction | Même rôle qu’en V1 (décision de la direction du 21/12/2026). |
+| designer | designer | 3 | 3 | validé par la direction | Même rôle qu’en V1 (décision de la direction du 21/12/2026). |
+| logistique | logistique | 1 | 1 | validé par la direction | Même rôle qu’en V1 (décision de la direction du 21/12/2026). |
+| validateur | validateur | 1 | 1 | validé par la direction | Même rôle qu’en V1 (décision de la direction du 21/12/2026). |
+| fournisseur | fournisseur | 6 | 6 | validé par la direction | Même rôle qu’en V1 (décision de la direction du 21/12/2026). |
+| pilote | pilote | 1 | 1 | validé par la direction | Même rôle qu’en V1 (décision de la direction du 21/12/2026). |
 
+
+Exceptions de droit reprises (droit V1 en plus, accès temporaire) : 1 compte(s) ; détail dans le rapport complet.
 ## 6. Prix et paiements (nombres uniquement)
 
 - Prix d’achat repris : 815 en devise fournisseur (« paSupplier », source précisée), 733 en euros (« pa ») ; 83 prix en euros identiques au prix fournisseur en EUR non dupliqués ; 60 prix nuls non repris.
@@ -348,8 +350,6 @@ Tous les comptes sont créés **inactifs** (activation par l’administrateur), 
 | Fournisseurs : langue des e-mails | 1 | Pas de colonne V2 (la langue est portée par les comptes). | — |
 | Fournisseurs : audits usine (social, ISO 9001) | 1 | Les audits V2 sont des documents (GED) ou des usines. | Créer l’usine et déposer les certificats. |
 | Fournisseurs : étiquette « Importé » | 12 | Information de traçabilité V1. | — |
-| Utilisateurs : rôle temporaire | 1 | Droit temporaire : à redonner explicitement en V2 si encore utile. | Exception de droit avec date d’expiration. |
-| Utilisateurs : droits en plus du rôle | 1 | Catalogue de droits différent en V2. | Exception de droit V2 équivalente, à décider. |
 | Utilisateurs : identifiant de connexion V1 | 5 | La connexion V2 passe par Google Workspace : aucun identifiant ni mot de passe V1 n’est repris. | — |
 | Offres : quantité envisagée | 7 | Pas de colonne dans offers. | Projet de sourcing (target_qty). |
 | Offres : groupe de comparaison (même demande à plusieurs fournisseurs) | 5 | Pas de colonne dans offers. | Projet de sourcing commun. |
@@ -384,7 +384,6 @@ Tous les comptes sont créés **inactifs** (activation par l’administrateur), 
 
 ## 11. Décisions à valider par la direction
 
-- [ ] Correspondance des rôles V1 → V2 (17 comptes, tous inactifs) : à valider par la direction avant activation.
 - [ ] Commande V1 « booké » → V2 « prêt » (v1_status conservé).
 - [ ] Conteneur V1 « booking demandé » → V2 « à booker ».
 - [ ] Article V1 développé → « actif », sinon « développement » (étape V1 conservée dans dev_stage).

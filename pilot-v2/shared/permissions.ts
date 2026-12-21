@@ -4,6 +4,8 @@
  * Les droits sont TOUJOURS vérifiés côté serveur ; l'écran ne fait que refléter.
  */
 
+import { V1_ROLE_DEFS, v2PermsOfV1Role, type V1Role } from './roles-v1';
+
 export type RoleKind = 'interne' | 'externe';
 export interface RoleDef {
   code: string;
@@ -13,23 +15,28 @@ export interface RoleDef {
 }
 
 export const ROLES: RoleDef[] = [
+  // Rôles de la V1, repris à l'identique (libellé, description, droits) : voir shared/roles-v1.ts
+  { code: 'pilote', label: V1_ROLE_DEFS.pilote.label, kind: 'interne', description: V1_ROLE_DEFS.pilote.description },
+  { code: 'direction', label: V1_ROLE_DEFS.direction.label, kind: 'interne', description: V1_ROLE_DEFS.direction.description },
+  { code: 'validateur', label: V1_ROLE_DEFS.validateur.label, kind: 'interne', description: V1_ROLE_DEFS.validateur.description },
+  // Rôles du cahier des charges V2 (Acheteur, Designer, Finance, Logistique, Fournisseur, Transitaire : mêmes droits qu'en V1)
   { code: 'direction_generale', label: 'Direction générale', kind: 'interne', description: 'Vision complète, validations finales' },
   { code: 'direction_achats', label: 'Direction achats', kind: 'interne', description: 'Pilotage des achats et des acheteurs' },
-  { code: 'acheteur', label: 'Acheteur', kind: 'interne', description: 'Sourcing, négociation, commandes' },
+  { code: 'acheteur', label: V1_ROLE_DEFS.acheteur.label, kind: 'interne', description: V1_ROLE_DEFS.acheteur.description },
   { code: 'chef_produit', label: 'Chef de produit', kind: 'interne', description: 'Fiches articles, gammes, prix de vente' },
-  { code: 'designer', label: 'Designer', kind: 'interne', description: 'Packagings, BAT, fichiers créatifs' },
+  { code: 'designer', label: V1_ROLE_DEFS.designer.label, kind: 'interne', description: V1_ROLE_DEFS.designer.description },
   { code: 'marketing', label: 'Marketing', kind: 'interne', description: 'Contenus, chartes, validation graphique' },
   { code: 'juridique', label: 'Juridique', kind: 'interne', description: 'Contrats, licences, mentions' },
   { code: 'reglementaire', label: 'Réglementaire', kind: 'interne', description: 'Conformité produit (DIP, CPNP, CLP, FDS…)' },
   { code: 'qualite', label: 'Qualité', kind: 'interne', description: 'Inspections, non-conformités' },
-  { code: 'finance', label: 'Finance', kind: 'interne', description: 'Paiements, factures, encours' },
-  { code: 'logistique', label: 'Logistique', kind: 'interne', description: 'Bookings, conteneurs, réceptions' },
+  { code: 'finance', label: V1_ROLE_DEFS.finance.label, kind: 'interne', description: V1_ROLE_DEFS.finance.description },
+  { code: 'logistique', label: V1_ROLE_DEFS.logistique.label, kind: 'interne', description: V1_ROLE_DEFS.logistique.description },
   { code: 'commercial', label: 'Commercial', kind: 'interne', description: 'Catalogues, tarifs autorisés, disponibilités' },
   { code: 'administrateur', label: 'Administrateur', kind: 'interne', description: 'Utilisateurs, droits, workflows, paramètres' },
-  { code: 'fournisseur', label: 'Fournisseur', kind: 'externe', description: 'Ses propres demandes, commandes et documents' },
+  { code: 'fournisseur', label: V1_ROLE_DEFS.fournisseur.label, kind: 'externe', description: V1_ROLE_DEFS.fournisseur.description },
   { code: 'usine', label: 'Usine', kind: 'externe', description: 'Production des commandes de son fournisseur' },
   { code: 'agent_sourcing', label: 'Agent de sourcing', kind: 'externe', description: 'Fournisseurs qui lui sont confiés' },
-  { code: 'transitaire', label: 'Transitaire', kind: 'externe', description: 'Expéditions qui lui sont affectées' },
+  { code: 'transitaire', label: V1_ROLE_DEFS.transitaire.label, kind: 'externe', description: V1_ROLE_DEFS.transitaire.description },
   { code: 'laboratoire', label: 'Laboratoire', kind: 'externe', description: 'Rapports de tests des dossiers confiés' },
   { code: 'inspecteur', label: 'Inspecteur qualité', kind: 'externe', description: 'Inspections qui lui sont confiées' },
   { code: 'prestataire', label: 'Prestataire', kind: 'externe', description: 'Accès limité aux dossiers confiés' },
@@ -106,7 +113,12 @@ export const PERMISSIONS: PermDef[] = [
 const ALL_INTERNAL_READ = ['pim.read', 'dam.read', 'ged.read', 'fournisseurs.read', 'commandes.read', 'design.read', 'conformite.read', 'qualite.read', 'production.read', 'logistique.read', 'litiges.read', 'sourcing.read', 'ia.use'];
 const PRICES_ALL = ['prix.achat.read', 'prix.revient.read', 'prix.vente.read', 'marge.read', 'clients.read'];
 
+const ALL_INTERNAL = PERMISSIONS.map((p) => p.code).filter((c) => !c.startsWith('portail.'));
+const V1_ROLES: V1Role[] = ['pilote', 'direction', 'validateur', 'acheteur', 'designer', 'finance', 'logistique', 'fournisseur', 'transitaire'];
+
 export const ROLE_PERMISSIONS: Record<string, string[]> = {
+  // Rôles V1 : droits traduits de la matrice V1 (shared/roles-v1.ts), sans rien ajouter ni retirer
+  ...Object.fromEntries(V1_ROLES.map((r) => [r, v2PermsOfV1Role(r, ALL_INTERNAL)])),
   direction_generale: [
     ...ALL_INTERNAL_READ, ...PRICES_ALL, 'dashboard.direction', 'reporting.view', 'pim.write', 'pim.export', 'dam.write', 'ged.write', 'ged.validate',
     'ged.read.finance', 'ged.read.juridique', 'prix.achat.write', 'prix.vente.write', 'fournisseurs.write', 'commandes.write', 'commandes.validate',
@@ -117,30 +129,18 @@ export const ROLE_PERMISSIONS: Record<string, string[]> = {
     'ged.read.finance', 'prix.achat.write', 'fournisseurs.write', 'sourcing.write', 'commandes.write', 'commandes.validate', 'production.write',
     'finance.read', 'paiements.request', 'paiements.approve', 'litiges.write', 'taches.manage', 'admin.users',
   ],
-  acheteur: [
-    ...ALL_INTERNAL_READ, ...PRICES_ALL, 'reporting.view', 'pim.write', 'pim.import', 'pim.export', 'dam.write', 'ged.write', 'ged.read.finance',
-    'prix.achat.write', 'fournisseurs.write', 'sourcing.write', 'commandes.write', 'commandes.validate', 'production.write', 'paiements.request', 'litiges.write',
-  ],
   chef_produit: [
     ...ALL_INTERNAL_READ, 'prix.vente.read', 'prix.revient.read', 'marge.read', 'clients.read', 'reporting.view', 'pim.write', 'pim.import', 'pim.export',
     'dam.write', 'ged.write', 'prix.vente.write', 'design.write',
   ],
-  designer: ['pim.read', 'dam.read', 'dam.write', 'ged.read', 'ged.write', 'commandes.read', 'design.read', 'design.write', 'conformite.read', 'ia.use'],
   marketing: ['pim.read', 'pim.write', 'dam.read', 'dam.write', 'ged.read', 'ged.write', 'design.read', 'design.validate', 'conformite.read', 'prix.vente.read', 'commandes.read', 'ia.use'],
   juridique: ['pim.read', 'dam.read', 'ged.read', 'ged.write', 'ged.validate', 'ged.read.juridique', 'design.read', 'conformite.read', 'conformite.validate', 'fournisseurs.read', 'litiges.read', 'ia.use'],
   reglementaire: ['pim.read', 'pim.write', 'dam.read', 'ged.read', 'ged.write', 'ged.validate', 'design.read', 'conformite.read', 'conformite.validate', 'fournisseurs.read', 'ia.use'],
   qualite: ['pim.read', 'dam.read', 'dam.write', 'ged.read', 'ged.write', 'commandes.read', 'production.read', 'qualite.read', 'qualite.write', 'litiges.read', 'litiges.write', 'fournisseurs.read', 'ia.use'],
-  finance: [
-    'pim.read', 'ged.read', 'ged.write', 'ged.read.finance', ...PRICES_ALL, 'fournisseurs.read', 'fournisseurs.banque.read', 'fournisseurs.banque.verify', 'commandes.read',
-    'finance.read', 'finance.taux', 'paiements.approve', 'paiements.confirm', 'logistique.read', 'litiges.read', 'reporting.view', 'ia.use',
-  ],
-  logistique: ['pim.read', 'dam.read', 'ged.read', 'ged.write', 'commandes.read', 'production.read', 'logistique.read', 'logistique.write', 'litiges.read', 'litiges.write', 'fournisseurs.read', 'ia.use'],
   commercial: ['pim.read', 'pim.export', 'dam.read', 'ged.read', 'prix.vente.read', 'clients.read', 'logistique.read', 'commandes.read', 'ia.use'],
   administrateur: ['admin.users', 'admin.workflows', 'admin.settings', 'audit.read', 'pim.read', 'pim.classification.admin'],
-  fournisseur: ['portail.fournisseur'],
   usine: ['portail.fournisseur'],
   agent_sourcing: ['portail.fournisseur'],
-  transitaire: ['portail.transitaire'],
   laboratoire: ['portail.labo'],
   inspecteur: ['portail.labo'],
   prestataire: [],

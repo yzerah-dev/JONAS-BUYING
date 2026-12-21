@@ -10,7 +10,7 @@
  *  - la classification validée de la V1 est reprise à l'identique (importClassificationV1)
  *    puis contrôlée (verifyClassification) ; un article n'est rattaché qu'à un nœud existant ;
  *  - aucun mot de passe, jeton ou identifiant d'authentification V1 n'est importé ;
- *    les comptes V2 sont créés INACTIFS avec un rôle PROPOSÉ (à valider par la direction).
+ *    les comptes V2 sont créés INACTIFS avec leur rôle V1 (décision de la direction du 21/12/2026).
  *
  * Utilisation en ligne de commande (PGlite en mémoire par défaut = répétition à blanc) :
  *   npx tsx migration/v1-vers-v2.ts <docs.ndjson> <members.json> --out <dossier>
@@ -23,6 +23,8 @@ import { fileURLToPath } from 'node:url';
 import { migrate, pgliteDb, pgPoolDb, type Db } from '../server/db';
 import { importClassificationV1, resolveV1Path, verifyClassification, type ClassificationV1 } from '../server/classification';
 import { rapportEnMarkdown } from './rapport-markdown';
+import { ROLE_PERMISSIONS } from '../shared/permissions';
+import { V1_ROLE_DEFS, v1TempAccessExpiry, v2PermsOfV1Perm, v2PermsOfV1Role, type V1Role } from '../shared/roles-v1';
 
 export const VERSION_OUTIL = 'migration-v1-vers-v2 1.0.0';
 
@@ -50,6 +52,8 @@ export interface FichierManifeste {
 export interface OptionsMigration {
   /** Manifeste du stockage V1 : taille, type et empreinte MD5 des fichiers ; sans lui, les fichiers sont supposés présents (taille inconnue = 0) */
   manifeste?: FichierManifeste[];
+  /** Date du jour (heure de Paris, AAAA-MM-JJ) pour décider si un accès temporaire V1 est encore valable ; par défaut aujourd'hui */
+  aujourdhui?: string;
 }
 
 // ---------------------------------------------------------------------------
@@ -88,12 +92,14 @@ export interface ArticleNonComplet {
 export interface RoleUtilisateur {
   utilisateur_v1: string;
   role_v1: string;
-  roles_v2_proposes: string[];
-  statut: 'à valider par la direction';
+  roles_v2: string[];
+  statut: 'validé par la direction';
   justification: string;
   actif_v1: boolean | null;
   compte_membre_v1: boolean;
   compte_v2: 'cree_inactif' | 'deja_present' | 'non_cree';
+  /** Droits V1 en plus du rôle et accès temporaire V1, repris en exceptions de droit V2 */
+  exceptions?: string[];
   motif?: string;
 }
 
@@ -306,31 +312,16 @@ export const STATUT_OFFRE: Record<string, string> = {
   refusee: 'refusee',
 };
 
-/** Rôle V1 → rôle(s) V2 PROPOSÉ(S) : à valider par la direction avant toute activation de compte */
-export function roleV2Propose(roleV1: string, etapeValidation?: string | null): { roles: string[]; justification: string } {
-  switch (roleV1) {
-    case 'pilote':
-      return {
-        roles: ['direction_achats'],
-        justification:
-          "Pilote V1 = administrateur avec accès complet. En V2, l'administration passe par un compte d'administration distinct (à créer séparément) : rôle de travail proposé « Direction achats ».",
-      };
-    case 'direction':
-      return { roles: ['direction_generale'], justification: 'Direction V1 (signature des proformas, validation Direction des packs) → Direction générale.' };
-    case 'validateur':
-      return etapeValidation === 'moinard'
-        ? { roles: ['reglementaire'], justification: "Valideur V1 de l'étape « partie légale » du pack → Réglementaire (étape « mentions » du circuit BAT V2)." }
-        : { roles: ['marketing'], justification: 'Valideur V1 (validation graphique du pack) → Marketing (étape « graphisme » du circuit BAT V2).' };
-    case 'acheteur':
-    case 'designer':
-    case 'logistique':
-    case 'finance':
-    case 'fournisseur':
-    case 'transitaire':
-      return { roles: [roleV1], justification: 'Même rôle en V2.' };
-    default:
-      return { roles: [], justification: `Rôle V1 inconnu (« ${roleV1} ») : aucun rôle proposé.` };
-  }
+/** Décision de la direction du 21/12/2026 : chaque compte garde son rôle V1 (mêmes rôles, mêmes droits : shared/roles-v1.ts) */
+export const DECISION_ROLES = 'Même rôle qu’en V1 (décision de la direction du 21/12/2026).';
+export function roleV2(roleV1: string): { roles: string[]; justification: string } {
+  if (roleV1 in V1_ROLE_DEFS) return { roles: [roleV1], justification: DECISION_ROLES };
+  return { roles: [], justification: `Rôle V1 inconnu (« ${roleV1} ») : aucun rôle donné.` };
+}
+
+/** Accès temporaire V1 encore valable à la date du jour (heure de Paris) */
+export function accesTemporaireValable(until: string, aujourdhui: string): boolean {
+  return /^\d{4}-\d{2}-\d{2}$/.test(until) && until >= aujourdhui;
 }
 
 /** Type de document GED d'après le nom d'un fichier de conteneur V1 */
@@ -405,8 +396,6 @@ const NON_REPRIS: Record<string, { champ: string; donnee: string; raison: string
     { champ: 'imported', donnee: 'Fournisseurs : étiquette « Importé »', raison: 'Information de traçabilité V1.' },
   ],
   users: [
-    { champ: 'tempRole', donnee: 'Utilisateurs : rôle temporaire', raison: 'Droit temporaire : à redonner explicitement en V2 si encore utile.', proposition: 'Exception de droit avec date d’expiration.' },
-    { champ: 'extraPerms', donnee: 'Utilisateurs : droits en plus du rôle', raison: 'Catalogue de droits différent en V2.', proposition: 'Exception de droit V2 équivalente, à décider.' },
     { champ: 'login', donnee: 'Utilisateurs : identifiant de connexion V1', raison: 'La connexion V2 passe par Google Workspace : aucun identifiant ni mot de passe V1 n’est repris.' },
   ],
   quotations: [
@@ -840,6 +829,38 @@ async function executer(t: Db, docs: V1Doc[], membresBruts: unknown[], options: 
     const lignes: unknown[][] = [];
     const roles: unknown[][] = [];
     const vus = new Set<string>();
+    // Droits V1 en plus du rôle (extraPerms) et accès temporaire V1 (tempRole) → exceptions de droit V2
+    const exceptions = new Map<string, unknown[]>();
+    const aujourdhui = options.aujourdhui ?? new Date().toLocaleDateString('sv-SE', { timeZone: 'Europe/Paris' });
+    const exceptionsV1 = (id: string, roleV1: string, x: Objet, cleV1: string): string[] => {
+      const notes: string[] = [];
+      if (!(roleV1 in V1_ROLE_DEFS) || V1_ROLE_DEFS[roleV1 as V1Role].portal) return notes;
+      const base = new Set(ROLE_PERMISSIONS[roleV1] ?? []);
+      for (const perm of tab(x.extraPerms).map(txt).filter((v): v is string => !!v)) {
+        const v2 = v2PermsOfV1Perm(perm).filter((c) => !base.has(c));
+        for (const c of v2) exceptions.set(`${id}|${c}`, [id, c, true, null, `Droit V1 en plus du rôle : ${perm}`]);
+        notes.push(v2.length ? `droit V1 en plus « ${perm} » → ${v2.join(', ')}` : `droit V1 en plus « ${perm} » : déjà compris dans le rôle`);
+        if (!v2PermsOfV1Perm(perm).length) signaler({ type: 'droit_v1_inconnu', objet: 'utilisateur', cle: cleV1, detail: `Droit V1 en plus « ${perm} » sans équivalent : non repris.` });
+      }
+      const tr = estObjet(x.tempRole) ? x.tempRole : null;
+      const roleTemp = txt(tr?.role);
+      const until = txt(tr?.until);
+      if (tr && roleTemp && until) {
+        const expire = v1TempAccessExpiry(until);
+        if (!(roleTemp in V1_ROLE_DEFS) || V1_ROLE_DEFS[roleTemp as V1Role].portal || !expire) {
+          signaler({ type: 'acces_temporaire_invalide', objet: 'utilisateur', cle: cleV1, detail: `Accès temporaire V1 « ${roleTemp} » jusqu’au ${until} : non reconnu, non repris.` });
+        } else if (!accesTemporaireValable(until, aujourdhui)) {
+          notes.push(`accès temporaire « ${V1_ROLE_DEFS[roleTemp as V1Role].label} » terminé le ${until} : non repris`);
+        } else {
+          const par = [txt(tr.by) ? `donné par ${txt(tr.by)}` : null, txt(tr.at) ? `le ${(txt(tr.at) as string).slice(0, 10)}` : null].filter(Boolean).join(' ');
+          const motif = `Accès temporaire V1 « ${V1_ROLE_DEFS[roleTemp as V1Role].label} » jusqu’au ${until} inclus (heure de Paris)${par ? `, ${par}` : ''}`;
+          const v2 = v2PermsOfV1Role(roleTemp as V1Role, ROLE_PERMISSIONS.pilote ?? []).filter((c) => !base.has(c) && !exceptions.has(`${id}|${c}`));
+          for (const c of v2) exceptions.set(`${id}|${c}`, [id, c, true, expire, motif]);
+          notes.push(`${motif} → ${v2.length} droit(s) temporaire(s)`);
+        }
+      }
+      return notes;
+    };
     const utilisateurs = col('users').filter((d) => d.data.kind !== 'cart' && !d.id.startsWith('CART-'));
     const paniers = col('users').length - utilisateurs.length;
     if (paniers) r.non_migre.push({ donnee: 'Paniers fournisseurs (documents « CART-… » de la collection users)', nombre: paniers, raison: 'Ce ne sont pas des comptes ; pas de table de panier en V2.', proposition: 'Repartir des besoins en cours dans un projet de sourcing.' });
@@ -850,12 +871,12 @@ async function executer(t: Db, docs: V1Doc[], membresBruts: unknown[], options: 
       const roleV1 = txt(m?.role) ?? txt(x.role) ?? '';
       if (m && txt(x.role) && m.role !== x.role)
         signaler({ type: 'role_divergent', objet: 'utilisateur', cle: d.id, detail: `Rôle du compte V1 (${txt(m.role)}) différent de la fiche utilisateur (${txt(x.role)}) : rôle du compte retenu.` });
-      const p = roleV2Propose(roleV1, txt(x.validationStep));
+      const p = roleV2(roleV1);
       const ligne: RoleUtilisateur = {
         utilisateur_v1: d.id,
         role_v1: roleV1,
-        roles_v2_proposes: p.roles,
-        statut: 'à valider par la direction',
+        roles_v2: p.roles,
+        statut: 'validé par la direction',
         justification: p.justification,
         actif_v1: typeof (m?.active ?? x.active) === 'boolean' ? ((m?.active ?? x.active) as boolean) : null,
         compte_membre_v1: !!m,
@@ -902,6 +923,7 @@ async function executer(t: Db, docs: V1Doc[], membresBruts: unknown[], options: 
       const id = randomUUID();
       lignes.push([id, email, txt(x.name) ?? d.id, org, txt(x.title), false]);
       for (const role of p.roles) roles.push([id, role]);
+      ligne.exceptions = exceptionsV1(id, roleV1, x, d.id);
       ex.set(cle, id);
       vus.add(cle);
       if (txt(x.designerName)) designers.set(txt(x.designerName) as string, id);
@@ -915,9 +937,9 @@ async function executer(t: Db, docs: V1Doc[], membresBruts: unknown[], options: 
         r.roles.push({
           utilisateur_v1: txt(m.app_user_id) ?? '(inconnu)',
           role_v1: txt(m.role) ?? '',
-          roles_v2_proposes: roleV2Propose(txt(m.role) ?? '').roles,
-          statut: 'à valider par la direction',
-          justification: roleV2Propose(txt(m.role) ?? '').justification,
+          roles_v2: roleV2(txt(m.role) ?? '').roles,
+          statut: 'validé par la direction',
+          justification: roleV2(txt(m.role) ?? '').justification,
           actif_v1: typeof m.active === 'boolean' ? m.active : null,
           compte_membre_v1: true,
           compte_v2: 'non_cree',
@@ -927,6 +949,7 @@ async function executer(t: Db, docs: V1Doc[], membresBruts: unknown[], options: 
     }
     await inserer(t, 'users', ['id', 'email', 'display_name', 'org_id', 'title', 'is_active'], lignes);
     await inserer(t, 'user_roles', ['user_id', 'role_code'], roles, 'on conflict do nothing');
+    await inserer(t, 'user_permission_overrides', ['user_id', 'permission_code', 'granted', 'expires_at', 'reason'], [...exceptions.values()], 'on conflict do nothing');
   }
 
   // -------------------------------------------------------------------------
@@ -1695,7 +1718,6 @@ async function executer(t: Db, docs: V1Doc[], membresBruts: unknown[], options: 
     r.defauts_schema.push({ table: '(paramètres)', constat: 'Aucune table de paramètres (cours de change, prix de revient, société).', consequence: 'Paramètres V1 consignés dans le rapport uniquement.', proposition: 'Voir « emplacements proposés ».' });
   }
   r.decisions_a_valider = [
-    `Correspondance des rôles V1 → V2 (${r.roles.length} comptes, tous inactifs) : à valider par la direction avant activation.`,
     'Commande V1 « booké » → V2 « prêt » (v1_status conservé).',
     'Conteneur V1 « booking demandé » → V2 « à booker ».',
     'Article V1 développé → « actif », sinon « développement » (étape V1 conservée dans dev_stage).',

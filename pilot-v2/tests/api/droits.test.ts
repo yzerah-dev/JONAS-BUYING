@@ -57,10 +57,21 @@ describe('masquage des prix et des marges', () => {
     assert.ok(orders.body.every((o: Record<string, unknown>) => o.amount == null && o.amount_eur == null));
   });
 
-  test('finance : voit prix d’achat, prix de revient et marges', async () => {
+  test('finance : voit les montants des commandes ; pas le catalogue (comme en V1)', async () => {
     const sophie = await env.login('sophie.');
+    const orders = await sophie.get('/orders');
+    assert.equal(orders.status, 200);
+    assert.ok(orders.body.length > 0);
+    assert.ok(orders.body.some((o: Record<string, unknown>) => typeof o.amount_eur === 'number' && (o.amount_eur as number) > 0));
+    // V1 : la Finance n'a pas le module « Produits »
     const id = await env.idOf('products', 'ref', 'DEMO-0001');
-    const one = await sophie.get(`/products/${id}`);
+    assert.equal((await sophie.get(`/products/${id}`)).status, 404);
+  });
+
+  test('direction : voit prix d’achat, prix de revient et marges sur la fiche', async () => {
+    const claire = await env.login('claire.');
+    const id = await env.idOf('products', 'ref', 'DEMO-0001');
+    const one = await claire.get(`/products/${id}`);
     assert.equal(one.status, 200);
     assert.ok(one.body.finance?.landed?.total > 0);
     assert.ok(typeof one.body.finance.markup === 'number');

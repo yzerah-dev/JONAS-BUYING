@@ -42,6 +42,10 @@ const USERS = [
   { key: 'karim', name: 'Karim Haddad', role: 'logistique', title: 'Responsable logistique' },
   { key: 'lucie', name: 'Lucie Mercier', role: 'commercial', title: 'Commerciale grands comptes' },
   { key: 'antoine', name: 'Antoine Faure', role: 'administrateur', title: 'Administrateur Pilot' },
+  // Rôles repris de la V1 à l'identique (Pilote, Direction, Validation pack)
+  { key: 'yann', name: 'Yann Robert', role: 'pilote', title: 'Pilote de la plateforme' },
+  { key: 'nadia', name: 'Nadia Perrin', role: 'direction', title: 'Direction' },
+  { key: 'bruno', name: 'Bruno Caron', role: 'validateur', title: 'Validation pack (partie légale)' },
 ] as const;
 
 const SUPPLIERS = [

@@ -135,7 +135,7 @@ test('contrôle GS1 des EAN', () => {
 test('reprise complète : comptes du rapport, articles, commandes, conteneurs, comptes inactifs', async () => {
   const db = await freshDb();
   const { docs, members } = jeuV1();
-  const r = await migrerV1(db, docs, members, { manifeste: MANIFESTE });
+  const r = await migrerV1(db, docs, members, { manifeste: MANIFESTE, aujourdhui: '2026-12-21' });
 
   // Comptes avant / après
   assert.deepEqual(r.comptes.articles, { v1: 5, inseres: 5, deja_presents: 0, non_migres: 0, total_v2: 5 });
@@ -222,11 +222,23 @@ test('reprise complète : comptes du rapport, articles, commandes, conteneurs, c
   assert.equal(await n(db, 'select count(*)::int n from auth_identities'), 0);
   assert.equal(await n(db, 'select count(*)::int n from sessions'), 0);
   const roles = Object.fromEntries((await db.query<{ email: string; role_code: string }>('select u.email, ur.role_code from users u join user_roles ur on ur.user_id = u.id')).rows.map((x) => [x.email, x.role_code]));
-  assert.equal(roles['pilote@jonas.example'], 'direction_achats');
-  assert.equal(roles['valid@jonas.example'], 'reglementaire');
+  // Décision du 21/12/2026 : chaque compte garde son rôle V1
+  assert.equal(roles['pilote@jonas.example'], 'pilote');
+  assert.equal(roles['valid@jonas.example'], 'validateur');
+  assert.equal(roles['acheteur@jonas.example'], 'acheteur');
+  assert.equal(roles['design@jonas.example'], 'designer');
   assert.equal(roles['portail@fournisseur-a.example'], 'fournisseur');
+  // Accès temporaire V1 « Pilote » jusqu'au 31/12/2026 : repris en droits temporaires, qui expirent le 01/01/2027 à 0 h (Paris)
+  const temp = (await db.query<{ permission_code: string; fin: string; reason: string }>(
+    "select o.permission_code, to_char(o.expires_at at time zone 'Europe/Paris', 'YYYY-MM-DD HH24:MI') fin, o.reason from user_permission_overrides o join users u on u.id = o.user_id where u.email = 'acheteur@jonas.example'",
+  )).rows;
+  assert.ok(temp.some((x) => x.permission_code === 'commandes.validate'), 'signature des commandes pendant l’accès Pilote');
+  assert.ok(temp.some((x) => x.permission_code === 'admin.users'));
+  assert.ok(!temp.some((x) => x.permission_code === 'commandes.write'), 'droit déjà dans le rôle Acheteur : pas d’exception');
+  assert.ok(temp.every((x) => x.fin === '2027-01-01 00:00' && /jusqu’au 2026-12-31 inclus/.test(x.reason)));
+  assert.equal(await n(db, "select count(*)::int n from user_permission_overrides o join users u on u.id = o.user_id where u.email <> 'acheteur@jonas.example'"), 0);
   assert.equal((await un<{ kind: string }>(db, "select o.kind from users u join organizations o on o.id = u.org_id where u.email = 'portail@fournisseur-a.example'")).kind, 'fournisseur');
-  assert.ok(r.roles.every((x) => x.statut === 'à valider par la direction'));
+  assert.ok(r.roles.every((x) => x.statut === 'validé par la direction'));
   assert.equal(r.roles.find((x) => x.utilisateur_v1 === 'fantome')?.compte_v2, 'non_cree');
   assert.ok(r.non_migre.some((x) => /Paniers fournisseurs/.test(x.donnee)));
 
@@ -372,4 +384,23 @@ test('rapport public : aucun e-mail, nom de personne, prix ni paramètre financi
   const complet = rapportEnMarkdown(r, { public: false });
   assert.match(complet, /CONFIDENTIEL/);
   assert.match(complet, /"USD": 0.9/);
+});
+
+test('rôles V1 : un accès temporaire terminé n’est pas repris ; un droit V1 en plus devient une exception permanente', async () => {
+  const db = await freshDb();
+  const { docs, members } = jeuV1();
+  const u = docs.find((d) => d.collection === 'users' && d.id === 'acheteur1');
+  assert.ok(u);
+  (u.data as Record<string, unknown>).extraPerms = ['logistics.correct', 'proforma.sign'];
+  const r = await migrerV1(db, docs, members, { manifeste: MANIFESTE, aujourdhui: '2027-01-02' });
+  const rows = (await db.query<{ permission_code: string; expires_at: string | null; reason: string }>(
+    "select o.permission_code, o.expires_at, o.reason from user_permission_overrides o join users u on u.id = o.user_id where u.email = 'acheteur@jonas.example' order by 1",
+  )).rows;
+  // logistics.correct → logistique.write, déjà dans le rôle Acheteur (consolidation) : pas d'exception
+  // proforma.sign → signature (commandes.validate), validation des paiements, taux de change : exceptions sans date de fin
+  assert.deepEqual(rows.map((x) => x.permission_code), ['commandes.validate', 'finance.taux', 'paiements.approve']);
+  assert.ok(rows.every((x) => x.expires_at === null && /Droit V1 en plus du rôle : proforma\.sign/.test(x.reason)));
+  const ligne = r.roles.find((x) => x.utilisateur_v1 === 'acheteur1');
+  assert.ok(ligne?.exceptions?.some((e) => /terminé le 2026-12-31 : non repris/.test(e)));
+  assert.ok(ligne?.exceptions?.some((e) => /logistics\.correct.*déjà compris dans le rôle/.test(e)));
 });

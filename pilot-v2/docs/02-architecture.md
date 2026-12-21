@@ -54,7 +54,8 @@ Comptes Google Workspace ◄──OIDC──► │   │                     �
 
 ```
 pilot-v2/
-├── shared/permissions.ts     rôles (20) et permissions (58) : source unique, utilisée par l'API et l'écran
+├── shared/permissions.ts     rôles (23) et permissions (58) : source unique, utilisée par l'API et l'écran
+├── shared/roles-v1.ts        rôles V1 recopiés à l'identique et leur traduction en droits V2
 ├── db/migrations/*.sql       schéma (001 à 007), appliqué dans l'ordre, chacun dans une transaction
 ├── db/reference/             classification V1 de référence (1 124 nœuds), importée telle quelle
 ├── server/

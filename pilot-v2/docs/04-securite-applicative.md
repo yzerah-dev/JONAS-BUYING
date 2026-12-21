@@ -15,7 +15,44 @@ Ce document décrit ce que **le code** garantit. La sécurité du serveur (pare-
 
 ## 2. Droits
 
-- **Rôles (RBAC)** : 20 rôles (13 internes, 7 externes), 58 permissions, définis dans `shared/permissions.ts`. Les permissions sensibles (prix d'achat, banque, taux de change, administration) sont signalées.
+- **Rôles (RBAC)** : 23 rôles (16 internes, 7 externes), 58 permissions, définis dans `shared/permissions.ts`. Les permissions sensibles (prix d'achat, banque, taux de change, administration) sont signalées.
+- **Rôles de la V1 repris à l'identique** (décision de la direction du 21/12/2026) : Pilote, Direction, Acheteur, Designer, Validation pack, Finance, Logistique, Fournisseur, Transitaire. Les 17 comptes V1 gardent leur rôle. La matrice V1 est recopiée telle quelle dans `shared/roles-v1.ts` ; un test la compare au fichier V1 (`src/data/permissions.ts`). Les 14 autres rôles du cahier des charges restent disponibles, sans compte.
+- **Exceptions de droit** : un droit V1 donné en plus du rôle devient une exception permanente ; un accès temporaire V1 encore valable devient une exception qui expire le lendemain de sa date de fin, à 0 h, heure de Paris.
+
+### Traduction des droits V1 en droits V2
+
+| V1 | V2 |
+|---|---|
+| Module Proformas | consulter commandes, rétroplanning, litiges, qualité |
+| Module Produits | consulter articles, médias, conformité |
+| Module Développement | consulter articles, sourcing |
+| Module Design | consulter projets design, médias, conformité |
+| Modules Conteneurs, Booking | consulter la logistique |
+| Module Fournisseurs | consulter les fournisseurs |
+| Module Finance | consulter la finance, documents financiers, reporting |
+| Module Journal | journal d'audit |
+| Tous les modules (Pilote, Direction) | cockpit direction |
+| Toute l'équipe | lire et déposer des documents (V1 : règle 104), assistant IA (règle 103) |
+| Signer les proformas | valider les commandes, les modifier, valider un paiement, taux de change, sourcing, fournisseurs, litiges, qualité |
+| Modifier le statut des proformas | modifier les commandes et le rétroplanning, saisir les prix d'achat, demander un paiement, sourcing, fournisseurs, litiges, qualité |
+| Enregistrer les paiements | demander et confirmer un paiement, taux de change, vérifier un changement de banque, grille de prix de vente |
+| Voir montants et acomptes | prix d'achat, de revient, de vente, marges, clients, finance, documents financiers, coordonnées bancaires |
+| Artwork, die cut, envoi des packs | travailler sur les projets design, déposer des médias |
+| Refuser un pack | valider les BAT |
+| Valider la partie légale | valider la conformité et les documents |
+| Réaffecter les packs | attribuer les tâches des autres |
+| Faire avancer le développement | modifier les articles |
+| Consolidation, bookings, corrections | bookings, conteneurs, réceptions |
+| Gérer les utilisateurs | gérer les utilisateurs et les droits |
+| Modifier une fiche produit (Pilote, Direction, Acheteur) | modifier, importer, exporter les articles, déposer des médias, saisir les prix de vente |
+| Pilote | tous les droits internes (accès complet) |
+
+Circuits de validation : l'étape 1 du BAT (graphisme) est ouverte à la Direction, comme l'étape « Direction » de la V1. L'étape 2 (mentions) est ouverte à la Validation pack et à la Direction, comme l'étape « partie légale » de la V1. Le Pilote peut agir à chaque étape (arbitrage V1).
+
+Écarts assumés, imposés par une règle de la V2 :
+- **Paiements à trois personnes.** En V1, la Finance enregistre seule un paiement. En V2, une personne demande (Acheteur ou Finance), une autre valide (Direction ou Pilote), une troisième confirme (Finance ou Pilote).
+- **Corrections logistiques.** La V2 ne distingue pas encore « corriger un plan validé ou un conteneur en transit » de la consolidation. Le droit V1 en plus d'Appro (`logistics.correct`) est donc déjà couvert par son rôle.
+- **Tâches automatiques sans destinataire.** Avec les rôles V1, plusieurs tâches automatiques visent des rôles sans compte : 2 pour Réglementaire, 1 pour Marketing, 1 pour Qualité. Il faut leur choisir un destinataire.
 - **Périmètres (ABAC)** : un compte peut être limité à des marques, des branches de classification, des fournisseurs. Chaque liste et chaque fiche applique le périmètre côté serveur (`productScopeSql`, `orderScopeSql`, `containerScopeSql`, `documentScopeSql`, `mediaScopeSql`).
 - **Comptes externes** (fournisseur, usine, transitaire, laboratoire…) : ils ne gardent que les permissions `portail.*`, quel que soit le rôle attribué par erreur. Un fournisseur ne voit que ses commandes, jamais les brouillons ni celles en attente de validation interne, et jamais les commandes des autres.
 - **Élément invisible = introuvable** : un élément hors périmètre répond 404 (pas 403), pour ne pas révéler son existence.
@@ -50,14 +87,15 @@ Ce document décrit ce que **le code** garantit. La sécurité du serveur (pare-
 
 Les règles d'argent, de droits et de dates sont couvertes par `tests/api/` :
 
-- `droits.test.ts` : 15 tests (périmètres, comptes externes, masquage des prix, des coûts de transport, de l'encours de crédit et de la banque, 404 hors périmètre, CSRF, sessions, connexion démo interdite en production).
+- `droits.test.ts` : 16 tests (périmètres, comptes externes, masquage des prix, des coûts de transport, de l'encours de crédit et de la banque, 404 hors périmètre, CSRF, sessions, connexion démo interdite en production).
 - `pim.test.ts` : 4 tests (création et modification en masse : droits, classification active, périmètre, tout ou rien, journal).
 - `ged.test.ts` : 2 tests (journal des consultations ; diffusion selon l'antivirus).
 - `antivirus.test.ts` : 3 tests du worker face à un faux serveur clamd (verdict enregistré ; fichier trop gros pour l'antivirus : bloqué, échec immédiat avec motif ; antivirus injoignable : nouvel essai, fichier toujours bloqué).
 - `liens.test.ts` : 4 tests (aucun lien mort dans les notifications, le cockpit et la recherche ; filtre des paiements réservé).
 - `circuits.test.ts` : 10 tests (validation de commande, portail fournisseur, circuit BAT, projet validé non réouvrable, paiements à trois personnes, conflit de version et EAN, prix d'achat interdit au designer, contrôle du type de fichier et doublon, tâche automatique sur certificat, tâches jamais confiées à un externe).
-- `migration.test.ts` : 9 tests de la reprise V1.
+- `migration.test.ts` : 10 tests de la reprise V1 (dont rôles V1, droit en plus et accès temporaire).
+- `roles-v1.test.ts` : 6 tests (matrice identique au fichier V1, droits de chaque rôle V1, fin d'accès temporaire, signature réservée à la Direction, partie légale du BAT, ajout des rôles sur une base déjà installée).
 - `socle.test.ts` (4) et `seed.test.ts` (1) : schéma et référentiels, classification V1 identique et protégée, valeurs V1 d'un article résolues sans rien inventer, jeu de démonstration fictif et refusé en production.
 - Tests des écrans : `tests/e2e/beta.spec.ts`, 9 parcours (Playwright, sur l'aperçu).
 
-Total au 21/12/2026 : **52 tests d'API et 9 parcours d'écran, tous au vert.**
+Total au 21/12/2026 : **60 tests d'API et 9 parcours d'écran, tous au vert.**

@@ -21,6 +21,8 @@ Les 9 blocs de la première validation (cahier des charges, section 52) :
 | Logistique (conteneurs) | `/logistique` | Logistique, transitaires |
 | Navigation, recherche globale (Ctrl K), tâches, notifications | partout | Tous |
 
+Les rôles sont ceux de la V1, à l'identique : Pilote, Direction, Acheteur, Designer, Validation pack, Finance, Logistique, Fournisseur, Transitaire. Chaque compte V1 garde le sien. Les autres rôles du cahier des charges (Marketing, Qualité, Juridique…) existent mais ne sont attribués à personne. Détail dans `04-securite-applicative.md`.
+
 L'état exact de chaque fonction (fait, partiel, non fait) et le test qui la couvre sont dans `09-inventaire-fonctionnalites.md`.
 
 ## Prérequis
