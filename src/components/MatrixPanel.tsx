@@ -32,6 +32,7 @@ import { MATRIX_BLOCK_EN, MATRIX_BLOCK_ZH, MATRIX_OPTION_ZH, MATRIX_ZH } from '.
 const LONG = /description|INCI|liste |formule|avertissement|précautions|adresse|composition|ingrédients|textes|fabricant/i;
 const UNIT = /\((cm|mm|g|kg|ml|m³|jours|mois|°C|h|€|%|UVC|d)\b[^)]*\)/i;
 const REGIMES = MATRIX_LISTS.REGIME ?? [];
+const PALLET_BLOCK = 'PALETTISATION & CONTENEUR';
 
 type Mode = 'jonas' | 'supplier';
 
@@ -85,7 +86,15 @@ export default function MatrixPanel({ p, place, mode = 'jonas', steps = false }:
   const zh = mode === 'supplier' && lang === 'zh';
   const L = (f: MatrixField) => (zh ? (MATRIX_ZH[f.code] ?? f.en) : fr ? f.fr : f.en);
   const O = (o: string) => (zh ? (MATRIX_OPTION_ZH[o] ?? o) : o);
-  const B = (name: string) => (zh ? (MATRIX_BLOCK_ZH[name] ?? blockTitle(name)) : !fr ? (MATRIX_BLOCK_EN[name] ?? blockTitle(name)) : blockTitle(name));
+  const B = (name: string) =>
+    // Fournisseur : la palette est remplie par l'entrepôt JONAS, il ne voit que les cartons par conteneur
+    mode === 'supplier' && name === PALLET_BLOCK
+      ? t('mx.block.container')
+      : zh
+        ? (MATRIX_BLOCK_ZH[name] ?? blockTitle(name))
+        : !fr
+          ? (MATRIX_BLOCK_EN[name] ?? blockTitle(name))
+          : blockTitle(name);
   const canJonas = mode === 'jonas' && canEditProduct(u) && !isSupplier(u);
   const canSupplier = mode === 'supplier' && isSupplier(u) && u.supplierId === p.supplierId;
   const editable = (f: MatrixField) => f.who !== 'a' && (canJonas || (canSupplier && f.who !== 'j'));
