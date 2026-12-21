@@ -5,8 +5,7 @@ import { useNavigate, useSearchParams } from 'react-router-dom';
 import { ArrowUpDown, Calendar, Check, CheckCircle2, ChevronDown, ChevronRight, ChevronUp, Factory, LayoutGrid, List, PenLine, Rows3, Search } from 'lucide-react';
 import {
   byId,
-  containerEta,
-  realDeparture,
+  proformaDates,
   isReliquat,
   openReliquats,
   shipmentLabel,
@@ -587,14 +586,8 @@ function PackCell({ ok, total, done }: { ok: number; total: number; done: boolea
   );
 }
 
-/** Départ (ETD) et arrivée (ETA) : dates réelles ou révisées des conteneurs si connues, sinon celles de la proforma */
-function pfDates(state: State, p: Proforma) {
-  const cs = state.containers.filter((c) => c.allocations.some((x) => x.proformaId === p.id));
-  const etdReal = realDeparture(state, p);
-  const etas = cs.map((c) => containerEta(c)).sort();
-  const eta = etas.length ? etas[etas.length - 1] : p.eta;
-  return { etd: etdReal ?? p.etd, etdReal: !!etdReal, eta, etaChanged: eta !== p.eta, arrived: cs.length > 0 && cs.every((c) => !!c.etaReal) };
-}
+/** Départ (ETD) et arrivée (ETA) : même règle que le portail fournisseur (store) */
+const pfDates = proformaDates;
 
 function EtdEta({ p, state }: { p: Proforma; state: State }) {
   const d = pfDates(state, p);
