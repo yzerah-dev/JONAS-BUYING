@@ -679,7 +679,7 @@ export function PortalOrders() {
                   <th>
                     {t('portal.loadingDate')} → {l('eta')}
                   </th>
-                  <th>{l('progress')}</th>
+                  <th className="po-prod">{l('progress')}</th>
                   <th className="num">{l('amount')}</th>
                   <th>{l('nextAction')}</th>
                 </tr>
@@ -718,7 +718,7 @@ export function PortalOrders() {
                       <td className="small" style={{ whiteSpace: 'nowrap', color: late.has(o.id) ? 'var(--red)' : undefined }}>
                         {pd(o.etd)} → {pd(o.eta)}
                       </td>
-                      <td style={{ minWidth: 130 }}>
+                      <td className="po-prod" style={{ minWidth: 130 }}>
                         <ProdBar produced={Number(o.qty_produced) || 0} ordered={Number(o.qty_ordered) || 0} />
                       </td>
                       <td className="num po-amount">

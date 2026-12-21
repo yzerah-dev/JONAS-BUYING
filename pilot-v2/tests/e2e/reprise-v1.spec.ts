@@ -32,7 +32,11 @@ test('portail (chinois) : Mes commandes comme la liste interne, commandes concer
   await expect(page.locator('th', { hasText: '形式发票号' })).toBeHidden();
   await expect(row.locator('.po-nums-inline')).toBeVisible();
   const wrap = page.locator('.po-page .table-wrap');
-  expect(await wrap.evaluate((e) => e.scrollWidth <= e.clientWidth + 1)).toBe(true);
+  await expect.poll(() => wrap.evaluate((e) => e.scrollWidth <= e.clientWidth + 1)).toBe(true);
+  // Écran de 1200 px : pas de défilement horizontal non plus (colonne Production masquée, comme en V1)
+  await page.setViewportSize({ width: 1200, height: 800 });
+  await expect(page.locator('th.po-prod')).toBeHidden();
+  await expect.poll(() => wrap.evaluate((e) => e.scrollWidth <= e.clientWidth + 1)).toBe(true);
   // Grand écran : une colonne par numéro
   await page.setViewportSize({ width: 1600, height: 900 });
   for (const h of ['形式发票号', '贵方订单号', 'JONAS 订单号', '下一步']) await expect(page.locator('th', { hasText: h })).toBeVisible();

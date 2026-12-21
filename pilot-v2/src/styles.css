@@ -360,3 +360,5 @@ a.kan-card:hover { border-color: var(--primary); text-decoration: none; }
 :root[data-theme='dark'] .po-deposit { color: #fbbf24; }
 @media (prefers-color-scheme: dark) { :root:not([data-theme='light']) .po-deposit { color: #fbbf24; } }
 .po-total { white-space: nowrap; }
+/* Écran moins large (comme la V1) : la production se lit sur la page de la commande */
+@media (max-width: 1300px) { .po-table .po-prod { display: none; } }
