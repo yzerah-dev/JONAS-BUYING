@@ -17,7 +17,8 @@ export type Perm =
   | 'logistics.booking' // booking, départ, réception, révision ETA
   | 'users.manage' // gérer utilisateurs et rôles
   | 'pack.assign' // réaffecter un pack à un autre designer / une autre semaine
-  | 'logistics.correct'; // corriger un plan validé / un conteneur en transit, et les lignes d'une proforma partie
+  | 'logistics.correct' // corriger un plan validé / un conteneur en transit, et les lignes d'une proforma partie
+  | 'product.pallet'; // remplir la palette des produits (entrepôt) : type, cartons par couche, couches, hauteur, poids
 
 export interface RoleDef {
   label: string;
@@ -42,6 +43,7 @@ const ALL_PERMS: Perm[] = [
   'users.manage',
   'pack.assign',
   'logistics.correct',
+  'product.pallet',
 ];
 
 export const ROLE_DEFS: Record<Role, RoleDef> = {
@@ -55,13 +57,13 @@ export const ROLE_DEFS: Record<Role, RoleDef> = {
     label: 'Direction',
     description: 'Vision complète, signature des proformas, validation Direction des packs, consolidation et booking des conteneurs.',
     modules: ALL_MODULES,
-    perms: ['proforma.sign', 'finance.view', 'pack.reject', 'pack.legal', 'pack.assign', 'logistics.plan', 'logistics.booking', 'users.manage'],
+    perms: ['proforma.sign', 'finance.view', 'pack.reject', 'pack.legal', 'pack.assign', 'logistics.plan', 'logistics.booking', 'users.manage', 'product.pallet'],
   },
   acheteur: {
     label: 'Acheteur',
     description: 'Proformas, développement produit, consolidation des conteneurs.',
     modules: ['home', 'proformas', 'produits', 'developpement', 'design', 'conteneurs', 'booking', 'fournisseurs', 'parametres'],
-    perms: ['proforma.edit', 'finance.view', 'dev.advance', 'logistics.plan', 'pack.reject', 'pack.assign'],
+    perms: ['proforma.edit', 'finance.view', 'dev.advance', 'logistics.plan', 'pack.reject', 'pack.assign', 'product.pallet'],
   },
   designer: {
     label: 'Designer',
@@ -83,9 +85,9 @@ export const ROLE_DEFS: Record<Role, RoleDef> = {
   },
   logistique: {
     label: 'Logistique',
-    description: 'Plans de chargement, bookings, transit et réception.',
+    description: 'Plans de chargement, bookings, transit et réception ; palette des produits (entrepôt).',
     modules: ['home', 'proformas', 'produits', 'conteneurs', 'booking', 'fournisseurs', 'parametres'],
-    perms: ['logistics.plan', 'logistics.booking'],
+    perms: ['logistics.plan', 'logistics.booking', 'product.pallet'],
   },
   fournisseur: {
     label: 'Fournisseur',
@@ -137,6 +139,7 @@ export const PERM_LABELS: Record<Perm, string> = {
   'users.manage': 'Gérer les utilisateurs',
   'pack.assign': 'Réaffecter les packs (designer, semaine)',
   'logistics.correct': 'Corriger un plan validé / en transit et les lignes d’une proforma partie',
+  'product.pallet': 'Remplir la palette des produits (entrepôt)',
 };
 
 export const MODULE_LABELS: Record<Module, string> = {

@@ -63,7 +63,7 @@ import type {
 } from './types';
 import { MATRIX_CHECK_CODES, MATRIX_CODE_RX } from './matrixCodes';
 import { MATRIX_FIELDS } from './matrixData';
-import { LINKED_CARTON, isAutoCode, isJonasCode, matrixErrors } from './matrixRules';
+import { LINKED_CARTON, PALLET_CODES, isAutoCode, isJonasCode, matrixErrors } from './matrixRules';
 import { ROLE_DEFS, can, canSee, canValidateStep, isForwarder, isSupplier, type Module, type Perm } from './permissions';
 import { addCur, type CurSum } from '../lib/curr';
 import { CONTAINER_CAPACITY, DEV_STAGES, REAPPRO_TYPES, VALIDATION_LABELS, VALIDATION_STEPS, MOINARD_OFF } from './types';
@@ -785,7 +785,9 @@ export function isAllowed(s: State, a: Action): boolean {
       // Valeurs incohérentes (négatives, nulles, net > brut) : refusées, quel que soit l'écran
       if (matrixErrors(a.values, p.matrix?.values ?? {}).length) return false;
       if (isSupplier(u)) return p.supplierId === u.supplierId && codes.every((c) => !isJonasCode(c));
-      return canEditProduct(u);
+      if (canEditProduct(u)) return true;
+      // Entrepôt (Logistique) : seulement la palette
+      return can(u, 'product.pallet') && codes.every((c) => PALLET_CODES.has(c));
     }
     case 'addLot':
     case 'removeLot': {

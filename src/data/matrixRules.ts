@@ -34,6 +34,9 @@ export const WHO_OVERRIDE: Record<string, 'j' | 'f' | 'a'> = {
   CT10: 'a',
 };
 
+/** Palette : remplie par l'entrepôt JONAS (droit « Remplir la palette des produits », donné aussi à la Logistique) */
+export const PALLET_CODES = new Set(['PA01', 'PA02', 'PA03', 'PA05', 'PA06']);
+
 /** Champs du carton tenus par la fiche produit : une seule valeur, modifiable depuis la matrice (fournisseur compris) */
 export const LINKED_CARTON: Record<string, 'pcb' | 'cartonL' | 'cartonW' | 'cartonH' | 'cartonKg'> = {
   CT01: 'pcb',
