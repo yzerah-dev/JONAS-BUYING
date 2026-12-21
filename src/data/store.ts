@@ -347,8 +347,11 @@ export type Action =
   | { type: 'setProductPhoto'; productId: string; photo: ProductPhoto | null }
   /** Galerie complète d'un produit : la première photo est la principale */
   | { type: 'setProductPhotos'; productId: string; photos: ProductPhoto[] }
-  /** Import de photos en lot : ajoutées à la galerie de chaque produit (principale si le produit n'en a pas) */
-  | { type: 'addProductPhotos'; items: { productId: string; photos: ProductPhoto[] }[] }
+  /**
+   * Import de photos (en lot, depuis Google Drive) : ajoutées à la galerie de chaque produit, principale si le produit n'en a pas ;
+   * `main` : photo importée qui devient la principale (choisie d'après le nom du fichier, ex. « 34039$all.jpg »)
+   */
+  | { type: 'addProductPhotos'; items: { productId: string; photos: ProductPhoto[]; main?: string }[] }
   /** Visuels créés automatiquement (fond blanc + ambiance), ou échec de la création */
   | { type: 'setVisuals'; productId: string; visuals: ProductVisuals; photos?: ProductPhoto[] }
   | { type: 'setDesignations'; productId: string; designations: ProductDesignations }
@@ -763,7 +766,7 @@ export function isAllowed(s: State, a: Action): boolean {
     case 'setProductPhotos':
       return canEditPhotos(s, u, a.productId);
     case 'addProductPhotos':
-      return a.items.length > 0 && a.items.every((i) => canEditPhotos(s, u, i.productId));
+      return a.items.length > 0 && a.items.every((i) => canEditPhotos(s, u, i.productId) && (!i.main || i.photos.some((x) => x.fileId === i.main)));
     case 'setVisuals':
       return canEditPhotos(s, u, a.productId) && (a.photos ?? []).every((x) => !!x.kind);
     case 'setDesignations':
@@ -4107,8 +4110,17 @@ function applyTrusted(s: State, a: Action): State {
         return { ...p, photo: uniq[0], photos: uniq.length > 1 ? uniq.slice(1) : undefined, visuals: a.visuals };
       });
     case 'addProductPhotos': {
-      const add = new Map(a.items.map((i) => [i.productId, i.photos]));
-      return { ...s, products: s.products.map((p) => (add.has(p.id) ? withPhotos(p, [...allPhotos(p), ...add.get(p.id)!]) : p)) };
+      const add = new Map(a.items.map((i) => [i.productId, i]));
+      return {
+        ...s,
+        products: s.products.map((p) => {
+          const i = add.get(p.id);
+          if (!i) return p;
+          const list = [...allPhotos(p), ...i.photos];
+          const main = i.main ? list.find((x) => x.fileId === i.main) : undefined;
+          return withPhotos(p, main ? [main, ...list.filter((x) => x !== main)] : list);
+        }),
+      };
     }
     case 'setPackFilePreview':
       return mapP(s, a.productId, (p) => {
@@ -4420,7 +4432,11 @@ function describe(s: State, a: Action): { target?: string; text: string } | null
     }
     case 'addProductPhotos': {
       const n = a.items.reduce((t, i) => t + i.photos.length, 0);
-      return { target: a.items.length === 1 ? a.items[0].productId : undefined, text: `${n} photo(s) importée(s) pour ${a.items.length} produit(s)` };
+      const mains = a.items.filter((i) => i.main).length;
+      return {
+        target: a.items.length === 1 ? a.items[0].productId : undefined,
+        text: `${n} photo(s) importée(s) pour ${a.items.length} produit(s)${mains ? ` · photo principale choisie d’après le nom du fichier (${mains})` : ''}`,
+      };
     }
     case 'updateSupplier':
       return { target: a.supplier.id, text: `Fournisseur modifié : ${a.supplier.name}` };
