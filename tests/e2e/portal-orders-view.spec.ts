@@ -15,6 +15,21 @@ test.describe('Portail fournisseur : Mes commandes comme la liste Proformas', ()
     for (const col of ['Commande', 'N° proforma', 'Votre n° de commande', 'Commande JONAS', 'Packs', 'Statut', 'ETD → ETA', 'Montant', 'À faire']) await expect(head).toContainText(col);
     // Action de la ligne visible sans faire défiler le tableau
     await expect(main.locator('tr[data-pf] .po-go').first()).toBeInViewport({ ratio: 1 });
+    // Photo produit (vraie photo, pas un pictogramme) : reste dans sa vignette, ne recouvre jamais la page
+    const pic = await page.evaluate(() => {
+      const box = document.querySelector('main .po-pic')!;
+      const img = document.createElement('img');
+      img.className = 'product-pic';
+      img.width = 1200;
+      img.height = 900;
+      img.src = 'data:image/gif;base64,R0lGODlhAQABAAAAACw=';
+      box.appendChild(img);
+      const r = img.getBoundingClientRect();
+      const b = box.getBoundingClientRect();
+      return { w: r.width, inside: r.left >= b.left - 1 && r.right <= b.right + 1 && r.top >= b.top - 1 && r.bottom <= b.bottom + 1 };
+    });
+    expect(pic.inside, 'photo dans sa vignette').toBe(true);
+    expect(pic.w).toBeLessThanOrEqual(60);
     // Bandeau : nombre de commandes, m³, conteneurs, montant
     const band = main.locator('.pf-week-head');
     await expect(band).toContainText('Toutes les commandes');

@@ -19142,6 +19142,9 @@ a.br-chip:hover {
   width: 60px;
 }
 .po-page .po-pic {
+  /* Cadre de la photo produit (.product-pic remplit son cadre en position absolue) */
+  position: relative;
+  flex-shrink: 0;
   width: 52px;
   height: 52px;
   border-radius: 10px;
