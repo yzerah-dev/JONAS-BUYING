@@ -354,4 +354,4 @@ a.kan-card:hover { border-color: var(--primary); text-decoration: none; }
 .po-only-x:hover { background: var(--surface); }
 .po-page .po-pic { position: relative; flex-shrink: 0; }
 .po-nums-inline { display: none; }
-@media (max-width: 1100px) { .po-table .po-num { display: none; } .po-nums-inline { display: block; } }
+@media (max-width: 1400px) { .po-table .po-num { display: none; } .po-nums-inline { display: block; } }

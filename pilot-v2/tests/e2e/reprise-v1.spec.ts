@@ -27,8 +27,17 @@ test('portail (chinois) : Mes commandes comme la liste interne, commandes concer
   await go(page, '/portail/commandes');
   const row = page.locator('tr', { hasText: 'DEMO-PF-0001' });
   await expect(row).toBeVisible();
-  // Colonnes et pastilles de filtre avec compteurs
+  // Pastilles de filtre avec compteurs ; écran de portable : les 3 numéros regroupés sous la commande, sans défilement horizontal
+  await expect(page.locator('th', { hasText: '下一步' })).toBeVisible();
+  await expect(page.locator('th', { hasText: '形式发票号' })).toBeHidden();
+  await expect(row.locator('.po-nums-inline')).toBeVisible();
+  const wrap = page.locator('.po-page .table-wrap');
+  expect(await wrap.evaluate((e) => e.scrollWidth <= e.clientWidth + 1)).toBe(true);
+  // Grand écran : une colonne par numéro
+  await page.setViewportSize({ width: 1600, height: 900 });
   for (const h of ['形式发票号', '贵方订单号', 'JONAS 订单号', '下一步']) await expect(page.locator('th', { hasText: h })).toBeVisible();
+  await expect(row.locator('.po-nums-inline')).toBeHidden();
+  await page.setViewportSize({ width: 1360, height: 860 });
   await expect(page.locator('.chip', { hasText: '待我处理' })).toBeVisible();
   await expect(page.locator('.chip.on')).toContainText('进行中');
   // Photo du premier article : gardée dans sa vignette (pas de grande image qui recouvre la page)
