@@ -1,0 +1,283 @@
+# =============================================================================
+# Jonas Pilot V2 — règles d'alerte Prometheus
+# Sévérités : « critique » (action immédiate, rappel toutes les heures) et
+#             « avertissement » (à traiter dans la journée).
+# Les seuils sont des valeurs de départ : à ajuster après quelques semaines de beta.
+# =============================================================================
+groups:
+  # --------------------------------------------------------------------------
+  - name: hote
+    rules:
+      - alert: CibleInjoignable
+        expr: up == 0
+        for: 5m
+        labels:
+          severite: critique
+        annotations:
+          resume: "Collecte impossible : {{ $labels.job }} ({{ $labels.instance }})"
+          description: "Prometheus n'arrive plus à lire les métriques de {{ $labels.job }} depuis 5 minutes."
+
+      - alert: DisquePresquePlein
+        expr: |
+          node_filesystem_avail_bytes{fstype!~"tmpfs|overlay|squashfs|nsfs|ramfs"}
+            / node_filesystem_size_bytes{fstype!~"tmpfs|overlay|squashfs|nsfs|ramfs"} < 0.15
+        for: 10m
+        labels:
+          severite: avertissement
+        annotations:
+          resume: "Disque {{ $labels.mountpoint }} : moins de 15 % libres"
+          description: "Espace libre : {{ $value | humanizePercentage }}. Prévoir nettoyage ou extension."
+
+      - alert: DisqueCritique
+        expr: |
+          node_filesystem_avail_bytes{fstype!~"tmpfs|overlay|squashfs|nsfs|ramfs"}
+            / node_filesystem_size_bytes{fstype!~"tmpfs|overlay|squashfs|nsfs|ramfs"} < 0.05
+        for: 5m
+        labels:
+          severite: critique
+        annotations:
+          resume: "Disque {{ $labels.mountpoint }} : moins de 5 % libres"
+          description: "PostgreSQL et les dépôts de fichiers risquent de s'arrêter."
+
+      - alert: DisqueSaturationPrevue
+        expr: |
+          predict_linear(node_filesystem_avail_bytes{fstype!~"tmpfs|overlay|squashfs|nsfs|ramfs"}[6h], 24 * 3600) < 0
+        for: 30m
+        labels:
+          severite: avertissement
+        annotations:
+          resume: "Disque {{ $labels.mountpoint }} plein d'ici 24 h au rythme actuel"
+          description: "Tendance des 6 dernières heures. Vérifier une croissance anormale (WAL, journaux, imports)."
+
+      - alert: CPUSature
+        expr: 100 - (avg by (instance) (rate(node_cpu_seconds_total{mode="idle"}[5m])) * 100) > 90
+        for: 15m
+        labels:
+          severite: avertissement
+        annotations:
+          resume: "Processeur utilisé à plus de 90 % depuis 15 minutes"
+          description: "Utilisation : {{ $value | printf \"%.0f\" }} %."
+
+      - alert: MemoireFaible
+        expr: node_memory_MemAvailable_bytes / node_memory_MemTotal_bytes < 0.10
+        for: 10m
+        labels:
+          severite: avertissement
+        annotations:
+          resume: "Moins de 10 % de mémoire disponible"
+          description: "Mémoire disponible : {{ $value | humanizePercentage }}."
+
+      - alert: ConteneurRedemarreEnBoucle
+        expr: changes(container_start_time_seconds{name=~".+"}[15m]) > 2
+        labels:
+          severite: critique
+        annotations:
+          resume: "Le conteneur {{ $labels.name }} redémarre en boucle"
+          description: "Plus de 2 redémarrages en 15 minutes : consulter « pilot.sh <env> logs »."
+
+      - alert: ConteneurProcheLimiteMemoire
+        expr: |
+          container_memory_working_set_bytes{name=~".+"}
+            / (container_spec_memory_limit_bytes{name=~".+"} > 0) > 0.90
+        for: 10m
+        labels:
+          severite: avertissement
+        annotations:
+          resume: "{{ $labels.name }} utilise plus de 90 % de sa limite mémoire"
+          description: "Risque d'arrêt brutal (OOM). Ajuster la limite dans pilot.env ou analyser une fuite."
+
+  # --------------------------------------------------------------------------
+  - name: application
+    rules:
+      - alert: SiteInaccessible
+        expr: probe_success{job="https"} == 0
+        for: 3m
+        labels:
+          severite: critique
+        annotations:
+          resume: "{{ $labels.instance }} ne répond plus correctement"
+          description: "La sonde HTTPS échoue depuis 3 minutes (réseau, certificat, proxy ou API)."
+
+      - alert: CertificatExpireBientot
+        expr: (probe_ssl_earliest_cert_expiry{job="https"} - time()) / 86400 < 14
+        for: 1h
+        labels:
+          severite: avertissement
+        annotations:
+          resume: "Certificat TLS de {{ $labels.instance }} : expiration dans moins de 14 jours"
+          description: "Le renouvellement automatique Let's Encrypt devrait avoir eu lieu (30 j avant). Vérifier Caddy (ports 80/443, DNS)."
+
+      - alert: CertificatExpireTresBientot
+        expr: (probe_ssl_earliest_cert_expiry{job="https"} - time()) / 86400 < 5
+        for: 10m
+        labels:
+          severite: critique
+        annotations:
+          resume: "Certificat TLS de {{ $labels.instance }} : expiration dans moins de 5 jours"
+          description: "Intervention immédiate : journaux Caddy, DNS, accès sortant vers Let's Encrypt."
+
+      - alert: Erreurs5xx
+        expr: |
+          sum by (server) (rate(caddy_http_request_duration_seconds_count{code=~"5.."}[5m]))
+            / sum by (server) (rate(caddy_http_request_duration_seconds_count[5m])) > 0.05
+          and sum by (server) (rate(caddy_http_request_duration_seconds_count[5m])) > 0.05
+        for: 10m
+        labels:
+          severite: critique
+        annotations:
+          resume: "Plus de 5 % de réponses en erreur serveur (5xx)"
+          description: "Taux : {{ $value | humanizePercentage }}. Consulter les journaux de l'API."
+
+      - alert: EchecsAuthentificationEleves
+        expr: sum(increase(caddy_http_request_duration_seconds_count{code=~"401|403"}[10m])) > 100
+        labels:
+          severite: avertissement
+        annotations:
+          resume: "Plus de 100 refus d'accès (401/403) en 10 minutes"
+          description: "Tentatives d'accès répétées possibles : vérifier « cscli decisions list » (CrowdSec) et les journaux d'accès."
+
+      - alert: LimitationDebitDeclenchee
+        expr: sum(increase(caddy_http_request_duration_seconds_count{code="429"}[10m])) > 50
+        labels:
+          severite: avertissement
+        annotations:
+          resume: "Limitation de débit déclenchée plus de 50 fois en 10 minutes"
+          description: "Attaque par force brute probable ou usage légitime intensif (import) : vérifier les IP sources."
+
+      - alert: ApiLente
+        expr: |
+          histogram_quantile(0.95, sum by (le) (rate(caddy_http_response_duration_seconds_bucket{server="srv0"}[10m]))) > 2
+        for: 15m
+        labels:
+          severite: avertissement
+        annotations:
+          resume: "95 % des réponses en plus de 2 s depuis 15 minutes"
+          description: "Valeur : {{ $value | printf \"%.1f\" }} s. Vérifier la base (requêtes lentes) et la charge."
+
+  # --------------------------------------------------------------------------
+  - name: base-de-donnees
+    rules:
+      - alert: PostgresIndisponible
+        expr: pg_up == 0
+        for: 2m
+        labels:
+          severite: critique
+        annotations:
+          resume: "PostgreSQL ne répond plus"
+          description: "postgres_exporter ne peut plus se connecter à la base depuis 2 minutes."
+
+      - alert: PostgresConnexionsSaturees
+        expr: sum(pg_stat_activity_count) / max(pg_settings_max_connections) > 0.8
+        for: 10m
+        labels:
+          severite: avertissement
+        annotations:
+          resume: "Plus de 80 % des connexions PostgreSQL utilisées"
+          description: "Utilisation : {{ $value | humanizePercentage }}."
+
+      - alert: PostgresInterblocages
+        expr: increase(pg_stat_database_deadlocks{datname="pilot"}[1h]) > 5
+        labels:
+          severite: avertissement
+        annotations:
+          resume: "Interblocages répétés dans la base pilot"
+          description: "{{ $value | printf \"%.0f\" }} interblocages en 1 heure : à signaler à l'équipe applicative."
+
+      - alert: ArchivageWalEnEchec
+        expr: pilot_wal_dernier_echec_timestamp_seconds > pilot_wal_dernier_archivage_timestamp_seconds
+        for: 15m
+        labels:
+          severite: critique
+        annotations:
+          resume: "L'archivage continu des WAL échoue (restauration à un instant donné compromise)"
+          description: "Le dernier échec est plus récent que le dernier succès depuis 15 minutes. Vérifier l'accès S3 et « pgbackrest check »."
+
+      - alert: WalVolumineux
+        expr: pilot_wal_taille_octets > 4e9
+        for: 30m
+        labels:
+          severite: avertissement
+        annotations:
+          resume: "pg_wal dépasse 4 Go"
+          description: "Signe d'un archivage bloqué ou d'une écriture massive. Taille : {{ $value | humanize1024 }}o."
+
+      - alert: EtatWalNonMisAJour
+        expr: time() - pilot_tache_derniere_execution_timestamp_seconds{tache="etat-wal"} > 1800
+        labels:
+          severite: avertissement
+        annotations:
+          resume: "Le contrôle de l'archivage WAL ne s'exécute plus"
+          description: "Vérifier « systemctl status pilot-etat-wal@{{ $labels.env }}.timer »."
+
+  # --------------------------------------------------------------------------
+  - name: sauvegardes
+    rules:
+      - alert: TacheSauvegardeEnEchec
+        expr: pilot_tache_dernier_code_retour != 0
+        labels:
+          severite: critique
+        annotations:
+          resume: "Échec de la tâche {{ $labels.tache }} ({{ $labels.env }})"
+          description: "Code retour {{ $value }}. Journal : « journalctl -u pilot-{{ $labels.tache }}@{{ $labels.env }} -n 200 »."
+
+      - alert: SauvegardeBaseEnRetard
+        expr: |
+          time() - max by (env) (pilot_tache_derniere_reussite_timestamp_seconds{tache=~"base-complete|base-diff|base-incr"}) > 26 * 3600
+        labels:
+          severite: critique
+        annotations:
+          resume: "Aucune sauvegarde de la base réussie depuis plus de 26 h"
+          description: "Vérifier les timers pilot-base-*@{{ $labels.env }} et l'accès au bucket S3."
+
+      - alert: SauvegardeCompleteEnRetard
+        expr: time() - pilot_tache_derniere_reussite_timestamp_seconds{tache="base-complete"} > 8 * 86400
+        labels:
+          severite: avertissement
+        annotations:
+          resume: "Aucune sauvegarde complète de la base depuis plus de 8 jours"
+
+      - alert: SauvegardeFichiersEnRetard
+        expr: time() - pilot_tache_derniere_reussite_timestamp_seconds{tache="fichiers"} > 2.5 * 3600
+        labels:
+          severite: critique
+        annotations:
+          resume: "Aucune sauvegarde des fichiers réussie depuis plus de 2 h 30 (objectif RPO : 1 h)"
+
+      - alert: ExportLogiqueEnRetard
+        expr: time() - pilot_tache_derniere_reussite_timestamp_seconds{tache="export-logique"} > 26 * 3600
+        labels:
+          severite: avertissement
+        annotations:
+          resume: "Aucun export logique chiffré depuis plus de 26 h"
+
+      - alert: TestRestaurationEnEchec
+        expr: pilot_test_restauration_succes == 0
+        labels:
+          severite: critique
+        annotations:
+          resume: "Le dernier test de restauration a échoué"
+          description: "Rapport : /var/lib/pilot/{{ $labels.env }}/rapports/. Les sauvegardes ne sont pas prouvées restaurables."
+
+      - alert: TestRestaurationEnRetard
+        expr: time() - pilot_test_restauration_timestamp_seconds > 38 * 86400
+        labels:
+          severite: avertissement
+        annotations:
+          resume: "Aucun test de restauration depuis plus de 38 jours"
+
+      - alert: MetriquesSauvegardeAbsentes
+        expr: absent(pilot_tache_derniere_execution_timestamp_seconds{tache="fichiers"})
+        for: 3h
+        labels:
+          severite: avertissement
+        annotations:
+          resume: "Aucune métrique de sauvegarde publiée"
+          description: "Timers systemd non activés ou dossier /var/lib/pilot/<env>/metriques non monté dans node_exporter."
+
+      - alert: FichierMetriquesIllisible
+        expr: node_textfile_scrape_error == 1
+        for: 15m
+        labels:
+          severite: avertissement
+        annotations:
+          resume: "Un fichier de métriques de sauvegarde est illisible ou mal formé"

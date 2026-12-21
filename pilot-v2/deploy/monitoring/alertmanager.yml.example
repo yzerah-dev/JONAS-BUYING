@@ -1,0 +1,58 @@
+# =============================================================================
+# Jonas Pilot V2 — Alertmanager (EXEMPLE)
+# Copier vers /etc/pilot/<env>/supervision/alertmanager.yml (root:10001, 0640) et adapter.
+#
+# Envoi par le relais SMTP de Google Workspace (smtp-relay.gmail.com) :
+#   console d'administration Google > Applications > Google Workspace > Gmail >
+#   Routage > Service de relais SMTP : autoriser l'IP publique du serveur, exiger TLS.
+#   -> aucun mot de passe à stocker sur le serveur.
+# Variante avec compte d'envoi : décommenter smtp_auth_username / smtp_auth_password_file
+#   (fichier secret monté dans /etc/alertmanager/pilot/, jamais dans le dépôt).
+# =============================================================================
+global:
+  smtp_smarthost: "smtp-relay.gmail.com:587"
+  smtp_from: "Alertes Jonas Pilot <alertes-pilot@CHANGE_ME.fr>"
+  smtp_hello: "pilot.CHANGE_ME.fr"
+  smtp_require_tls: true
+  # smtp_auth_username: "alertes-pilot@CHANGE_ME.fr"
+  # smtp_auth_password_file: "/etc/alertmanager/pilot/smtp_password"
+  resolve_timeout: 5m
+
+route:
+  receiver: equipe-technique
+  group_by: ["alertname", "env"]
+  group_wait: 30s
+  group_interval: 5m
+  repeat_interval: 4h
+  routes:
+    - matchers:
+        - severite = "critique"
+      receiver: equipe-technique-critique
+      repeat_interval: 1h
+
+receivers:
+  - name: equipe-technique
+    email_configs:
+      - to: "equipe-technique@CHANGE_ME.fr"
+        send_resolved: true
+        headers:
+          Subject: '[Pilot {{ .CommonLabels.env }}] {{ .Status | toUpper }} {{ .CommonLabels.alertname }}'
+  - name: equipe-technique-critique
+    email_configs:
+      - to: "equipe-technique@CHANGE_ME.fr, astreinte@CHANGE_ME.fr"
+        send_resolved: true
+        headers:
+          Subject: '[Pilot {{ .CommonLabels.env }}] CRITIQUE {{ .Status | toUpper }} {{ .CommonLabels.alertname }}'
+
+inhibit_rules:
+  # Machine injoignable : inutile d'envoyer en plus toutes les alertes qui en découlent
+  - source_matchers:
+      - alertname = "SiteInaccessible"
+    target_matchers:
+      - alertname =~ "Erreurs5xx|ApiLente"
+    equal: ["env"]
+  - source_matchers:
+      - alertname = "PostgresIndisponible"
+    target_matchers:
+      - alertname =~ "PostgresConnexionsSaturees|ArchivageWalEnEchec"
+    equal: ["env"]

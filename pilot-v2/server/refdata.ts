@@ -1,0 +1,178 @@
+/**
+ * Données de référence (rôles, droits, types de documents, circuits de validation, règles de workflow,
+ * entrepôts, intégrations). Insérées une seule fois : les réglages faits ensuite par l'administrateur sont conservés.
+ */
+import type { Db } from './db';
+import { PERMISSIONS, ROLES, ROLE_PERMISSIONS } from '../shared/permissions';
+
+export const REFDATA_VERSION = '2026-12-20.1';
+
+export const DOCUMENT_TYPES: { code: string; label: string; family: string; confidentiality: string; expires?: boolean; circuit?: string }[] = [
+  { code: 'cotation', label: 'Cotation', family: 'achats', confidentiality: 'interne' },
+  { code: 'proforma', label: 'Proforma', family: 'achats', confidentiality: 'partenaire' },
+  { code: 'bon_commande', label: 'Bon de commande', family: 'achats', confidentiality: 'partenaire' },
+  { code: 'contrat_fournisseur', label: 'Contrat fournisseur', family: 'juridique', confidentiality: 'juridique', expires: true },
+  { code: 'confirmation_commande', label: 'Confirmation de commande', family: 'achats', confidentiality: 'partenaire' },
+  { code: 'charte', label: 'Charte graphique', family: 'marketing', confidentiality: 'interne' },
+  { code: 'bat', label: 'BAT', family: 'marketing', confidentiality: 'partenaire', circuit: 'bat' },
+  { code: 'fichier_source', label: 'Fichier source', family: 'marketing', confidentiality: 'interne' },
+  { code: 'notice', label: 'Notice', family: 'marketing', confidentiality: 'partenaire' },
+  { code: 'licence', label: 'Contrat de licence', family: 'juridique', confidentiality: 'juridique', expires: true },
+  { code: 'certificat', label: 'Certificat', family: 'juridique', confidentiality: 'partenaire', expires: true, circuit: 'conformite' },
+  { code: 'rapport_test', label: 'Rapport de test', family: 'juridique', confidentiality: 'partenaire', expires: true, circuit: 'conformite' },
+  { code: 'dip', label: 'DIP (dossier information produit)', family: 'juridique', confidentiality: 'interne', circuit: 'conformite' },
+  { code: 'fds', label: 'FDS (fiche de données de sécurité)', family: 'juridique', confidentiality: 'partenaire', expires: true, circuit: 'conformite' },
+  { code: 'declaration_conformite', label: 'Déclaration de conformité', family: 'juridique', confidentiality: 'partenaire', circuit: 'conformite' },
+  { code: 'facture', label: 'Facture', family: 'finance', confidentiality: 'finance' },
+  { code: 'justificatif_paiement', label: 'Justificatif de paiement', family: 'finance', confidentiality: 'finance' },
+  { code: 'avoir', label: 'Avoir', family: 'finance', confidentiality: 'finance' },
+  { code: 'audit_usine', label: "Audit d'usine", family: 'qualite', confidentiality: 'interne', expires: true },
+  { code: 'rapport_inspection', label: "Rapport d'inspection", family: 'qualite', confidentiality: 'partenaire' },
+  { code: 'reclamation', label: 'Réclamation', family: 'qualite', confidentiality: 'interne' },
+  { code: 'packing_list', label: 'Packing list', family: 'logistique', confidentiality: 'partenaire' },
+  { code: 'booking', label: 'Booking', family: 'logistique', confidentiality: 'partenaire' },
+  { code: 'bl', label: 'Bill of Lading', family: 'logistique', confidentiality: 'partenaire' },
+  { code: 'douane', label: 'Document douanier', family: 'logistique', confidentiality: 'interne' },
+  { code: 'facture_transport', label: 'Facture de transport', family: 'finance', confidentiality: 'finance' },
+  { code: 'bon_livraison', label: 'Bon de livraison', family: 'logistique', confidentiality: 'interne' },
+  { code: 'reception', label: 'Document de réception', family: 'logistique', confidentiality: 'interne' },
+  { code: 'autre', label: 'Autre', family: 'autre', confidentiality: 'interne' },
+];
+
+export const CIRCUITS = [
+  {
+    code: 'bat',
+    label: 'Validation BAT',
+    steps: [
+      { step: 1, label: 'Marketing : graphisme', roles: ['marketing', 'chef_produit', 'direction_generale'] },
+      { step: 2, label: 'Juridique / réglementaire : mentions', roles: ['juridique', 'reglementaire', 'direction_generale'] },
+      { step: 3, label: 'Acheteur : BAT final', roles: ['acheteur', 'direction_achats', 'direction_generale'] },
+    ],
+  },
+  { code: 'conformite', label: 'Validation conformité', steps: [{ step: 1, label: 'Réglementaire', roles: ['reglementaire', 'juridique', 'direction_generale'] }] },
+  {
+    code: 'commande',
+    label: 'Validation commande',
+    steps: [
+      { step: 1, label: 'Acheteur', roles: ['acheteur', 'direction_achats'] },
+      { step: 2, label: 'Direction (au-delà du seuil)', roles: ['direction_achats', 'direction_generale'] },
+    ],
+  },
+];
+
+/** Règles de workflow par défaut (modifiables par l'administrateur) */
+export const WORKFLOW_RULES = [
+  {
+    code: 'commande_validee',
+    label: 'Commande validée : lancer les équipes',
+    event: 'order.validated',
+    actions: [
+      { type: 'task', role: 'designer', title: 'Créer le packaging', due_days: 10, priority: 'haute', per: 'product' },
+      { type: 'task', role: 'reglementaire', title: 'Contrôler le dossier documentaire', due_days: 15, priority: 'normale' },
+      { type: 'task', role: 'finance', title: "Valider l'acompte", due_days: 5, priority: 'haute' },
+      { type: 'task', role: 'qualite', title: "Programmer l'inspection finale", due_days: 30, priority: 'normale' },
+      { type: 'task', role: 'logistique', title: 'Préparer le booking', due_days: 35, priority: 'normale' },
+      { type: 'notify_supplier', title: 'Commande à confirmer' },
+      { type: 'plan' },
+    ],
+  },
+  {
+    code: 'bat_a_valider',
+    label: 'BAT déposé : validation marketing',
+    event: 'design.submitted',
+    actions: [{ type: 'task', role: 'marketing', title: 'Valider le BAT', due_days: 3, priority: 'haute' }],
+  },
+  {
+    code: 'bat_valide_marketing',
+    label: 'BAT validé marketing : contrôle des mentions',
+    event: 'design.marketing_ok',
+    actions: [{ type: 'task', role: 'reglementaire', title: 'Contrôler les mentions du BAT', due_days: 3, priority: 'haute' }],
+  },
+  {
+    code: 'bat_a_corriger',
+    label: 'BAT à corriger : retour au designer',
+    event: 'design.correction',
+    actions: [{ type: 'task', role: 'designer', title: 'Corriger le BAT', due_days: 3, priority: 'haute', assign: 'designer' }],
+  },
+  {
+    code: 'document_fournisseur',
+    label: 'Document déposé par un fournisseur : à vérifier',
+    event: 'document.supplier_uploaded',
+    actions: [{ type: 'task', role: 'acheteur', title: 'Vérifier le document du fournisseur', due_days: 2, priority: 'normale', assign: 'buyer' }],
+  },
+  {
+    code: 'retard_production',
+    label: 'Retard signalé par le fournisseur',
+    event: 'production.delay',
+    actions: [{ type: 'task', role: 'acheteur', title: 'Traiter le retard de production', due_days: 1, priority: 'critique', assign: 'buyer' }],
+  },
+];
+
+export const INTEGRATIONS = [
+  { code: 'google_auth', label: 'Connexion Google Workspace' },
+  { code: 'google_drive', label: 'Google Drive (Drive partagés)' },
+  { code: 'gmail', label: 'Gmail' },
+  { code: 'google_calendar', label: 'Google Agenda' },
+  { code: 'google_sheets', label: 'Google Sheets' },
+  { code: 'tci', label: 'ERP TCI' },
+  { code: 'ia', label: 'Assistant IA' },
+];
+
+export const REAPPRO_TYPES = [
+  { code: 'D0', name: 'Discount par défaut', rav: '0' },
+  { code: 'DW', name: '20/80 FDR', rav: 'W' },
+  { code: 'DP', name: '80/20 FDR', rav: 'P' },
+  { code: 'DO', name: 'PUB', rav: 'O' },
+  { code: 'D4', name: 'DESTOCKAGE', rav: '4' },
+  { code: 'D5', name: 'EN SUPPRESSION', rav: '5' },
+  { code: 'DF', name: 'FIN DE VIE', rav: 'F' },
+  { code: 'D3', name: 'FDR LOCAL', rav: '3' },
+  { code: 'DM', name: 'MAXI 0.5', rav: 'M' },
+  { code: 'DX', name: 'MAXI 1', rav: '0' },
+  { code: 'DY', name: 'MAXI 1.5', rav: '0' },
+  { code: 'DZ', name: 'MAXI 2', rav: '0' },
+  { code: 'CROSS', name: 'CROSS MARKET', rav: '' },
+];
+
+export async function ensureRefData(db: Db): Promise<boolean> {
+  const cur = (await db.query<{ v: string }>("select v from schema_info where k = 'refdata_version'")).rows[0]?.v;
+  if (cur === REFDATA_VERSION) return false;
+  await db.tx(async (t) => {
+    for (const [i, r] of ROLES.entries()) {
+      await t.query('insert into roles (code, label, kind, description, sort) values ($1,$2,$3,$4,$5) on conflict (code) do nothing', [r.code, r.label, r.kind, r.description, i]);
+    }
+    for (const p of PERMISSIONS) {
+      await t.query('insert into permissions (code, module, label, sensitive) values ($1,$2,$3,$4) on conflict (code) do nothing', [p.code, p.module, p.label, !!p.sensitive]);
+    }
+    if (!cur) {
+      for (const [role, perms] of Object.entries(ROLE_PERMISSIONS)) {
+        for (const perm of perms) await t.query('insert into role_permissions values ($1,$2) on conflict do nothing', [role, perm]);
+      }
+    }
+    for (const d of DOCUMENT_TYPES) {
+      await t.query('insert into document_types (code, label, family, confidentiality, expires, circuit_code) values ($1,$2,$3,$4,$5,$6) on conflict (code) do nothing', [
+        d.code,
+        d.label,
+        d.family,
+        d.confidentiality,
+        !!d.expires,
+        d.circuit ?? null,
+      ]);
+    }
+    for (const c of CIRCUITS) await t.query('insert into validation_circuits (code, label, steps) values ($1,$2,$3) on conflict (code) do nothing', [c.code, c.label, JSON.stringify(c.steps)]);
+    for (const w of WORKFLOW_RULES)
+      await t.query('insert into workflow_rules (code, label, event, actions) values ($1,$2,$3,$4) on conflict (code) do nothing', [w.code, w.label, w.event, JSON.stringify(w.actions)]);
+    for (const i of INTEGRATIONS) await t.query('insert into integrations (code, label) values ($1,$2) on conflict (code) do nothing', [i.code, i.label]);
+    for (const r of REAPPRO_TYPES) await t.query('insert into reappro_types (code, name, rav) values ($1,$2,$3) on conflict (code) do nothing', [r.code, r.name, r.rav]);
+    for (const w of [
+      { code: 'MEAUX', name: 'Entrepôt de Meaux', city: 'Meaux' },
+      { code: 'PERONNE', name: 'Entrepôt de Péronne', city: 'Péronne' },
+    ])
+      await t.query('insert into warehouses (code, name, city) values ($1,$2,$3) on conflict (code) do nothing', [w.code, w.name, w.city]);
+    await t.query("insert into legal_entities (code, name, country) values ('JONAS_FR', 'JONAS FRANCE', 'FR') on conflict (code) do nothing");
+    const org = (await t.query<{ id: string }>("select id from organizations where kind = 'jonas' limit 1")).rows[0];
+    if (!org) await t.query("insert into organizations (kind, name, country) values ('jonas', 'JONAS FRANCE', 'FR')");
+    await t.query("insert into schema_info (k, v) values ('refdata_version', $1) on conflict (k) do update set v = excluded.v", [REFDATA_VERSION]);
+  });
+  return true;
+}

@@ -1,0 +1,14 @@
+# Jonas Pilot V2 — blackbox_exporter : sondes HTTPS (disponibilité + certificat TLS)
+modules:
+  http_2xx:
+    prober: http
+    timeout: 10s
+    http:
+      method: GET
+      valid_status_codes: [200]
+      preferred_ip_protocol: ip4
+      ip_protocol_fallback: true
+      fail_if_not_ssl: true
+      follow_redirects: false
+      tls_config:
+        insecure_skip_verify: false

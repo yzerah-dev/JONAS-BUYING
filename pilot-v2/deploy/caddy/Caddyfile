@@ -1,0 +1,153 @@
+# =============================================================================
+# Jonas Pilot V2 — Caddyfile (reverse proxy public)
+#
+# Variables (fournies par docker-compose.yml depuis /etc/pilot/<env>/pilot.env) :
+#   PILOT_DOMAINE           pilot.<domaine> (prod) | pilot-beta.<domaine> (beta) | localhost (dev)
+#   ACME_EMAIL              adresse de contact Let's Encrypt (équipe technique Jonas)
+#   PILOT_TAILLE_MAX_DEPOT  taille maximale d'une requête /api (dépôt de fichiers), ex. 250MB
+#   PILOT_IPS_AUTORISEES    plages IP autorisées (ex. beta réservée au bureau + VPN) ;
+#                           "0.0.0.0/0 ::/0" = tout le monde
+#
+# Principes :
+#   - TLS automatique (Let's Encrypt), HTTP -> HTTPS, HTTP/2 et HTTP/3
+#   - en-têtes de sécurité stricts sur toutes les réponses (HSTS, CSP, etc.)
+#   - /api/* -> api:8080 avec limitation de débit (plus stricte sur /api/auth/*)
+#   - front statique servi depuis /srv/pilot/web (lien symbolique vers la version active)
+#   - journal d'accès JSON (lu par CrowdSec sur l'hôte)
+#   - métriques Prometheus sur :9180, réseau interne uniquement (port jamais publié)
+# =============================================================================
+{
+	email {$ACME_EMAIL}
+	# L'API d'administration reste sur la boucle locale du conteneur (jamais exposée)
+	admin localhost:2019
+	# Le module rate_limit n'est pas standard : position dans la chaîne des directives
+	order rate_limit before basic_auth
+	metrics
+	servers {
+		protocols h1 h2 h3
+		timeouts {
+			read_header 10s
+			read_body 10m
+			write 10m
+			idle 2m
+		}
+		# Aucun proxy de confiance en amont : l'IP cliente est celle de la connexion TCP
+		# (ne jamais faire confiance à X-Forwarded-For envoyé par un client)
+	}
+}
+
+# --- Fragments réutilisables ---------------------------------------------------
+
+(entetes_securite) {
+	header {
+		Strict-Transport-Security "max-age=63072000; includeSubDomains"
+		X-Content-Type-Options "nosniff"
+		X-Frame-Options "DENY"
+		Referrer-Policy "strict-origin-when-cross-origin"
+		# camera=() : passer à camera=(self) si la lecture de codes-barres par la caméra est activée (réception entrepôt)
+		Permissions-Policy "accelerometer=(), autoplay=(), bluetooth=(), browsing-topics=(), camera=(), display-capture=(), geolocation=(), gyroscope=(), hid=(), magnetometer=(), microphone=(), midi=(), payment=(), serial=(), usb=()"
+		Cross-Origin-Opener-Policy "same-origin"
+		Cross-Origin-Resource-Policy "same-origin"
+		# CSP : aucune ressource tierce sauf photos de profil Google et redirection OAuth Google.
+		# 'unsafe-inline' limité aux styles (React / bibliothèques UI) ; aucun script inline autorisé.
+		Content-Security-Policy "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https://*.googleusercontent.com; font-src 'self' data:; connect-src 'self'; media-src 'self' blob:; frame-src 'self' blob:; worker-src 'self' blob:; manifest-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self' https://accounts.google.com; frame-ancestors 'none'; upgrade-insecure-requests"
+		-Server
+		-X-Powered-By
+		defer
+	}
+}
+
+# --- Site public -----------------------------------------------------------------
+
+{$PILOT_DOMAINE} {
+	import entetes_securite
+	encode zstd gzip
+
+	log {
+		output file /var/log/caddy/acces.log {
+			roll_size 50MiB
+			roll_keep 20
+			roll_keep_for 2160h
+		}
+		format json
+	}
+
+	# Filtrage optionnel par adresse IP (beta réservée, maintenance…)
+	@hors_liste not remote_ip {$PILOT_IPS_AUTORISEES}
+	handle @hors_liste {
+		respond "Accès réservé." 403
+	}
+
+	# Chemins internes de l'API jamais exposés publiquement
+	@interne path /api/metrics /api/metrics/* /api/interne/*
+	handle @interne {
+		respond 404
+	}
+
+	handle /api/* {
+		request_body {
+			max_size {$PILOT_TAILLE_MAX_DEPOT}
+		}
+		rate_limit {
+			# Connexion / authentification : 20 tentatives par minute et par IP
+			zone authentification {
+				match {
+					path /api/auth/*
+				}
+				key {remote_host}
+				events 20
+				window 1m
+			}
+			# Ensemble de l'API : 600 requêtes par minute et par IP (≈ 10/s)
+			zone api {
+				key {remote_host}
+				events 600
+				window 1m
+			}
+		}
+		header Cache-Control "no-store"
+		reverse_proxy api:8080 {
+			header_up X-Real-IP {remote_host}
+			# Délai long : imports, génération de documents, appels IA
+			transport http {
+				dial_timeout 5s
+				response_header_timeout 300s
+			}
+		}
+	}
+
+	# Ressources versionnées par Vite (nom avec empreinte) : cache long, pas de repli SPA
+	handle /assets/* {
+		root * /srv/pilot/web
+		header Cache-Control "public, max-age=31536000, immutable"
+		file_server
+	}
+
+	# Application monopage : toute autre route renvoie index.html
+	handle {
+		root * /srv/pilot/web
+		header Cache-Control "no-cache"
+		try_files {path} /index.html
+		file_server
+	}
+
+	handle_errors {
+		respond "{err.status_code} {err.status_text}"
+	}
+}
+
+# --- Métriques et santé (réseau Docker interne uniquement, port non publié) ------
+
+:9180 {
+	@prive remote_ip private_ranges
+	handle @prive {
+		handle /metrics {
+			metrics
+		}
+		handle /sante {
+			respond "ok" 200
+		}
+		respond 404
+	}
+	respond 403
+}

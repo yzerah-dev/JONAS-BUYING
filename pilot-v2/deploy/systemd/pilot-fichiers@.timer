@@ -1,0 +1,12 @@
+# Jonas Pilot V2 — planification : sauvegarde horaire des fichiers (restic, bucket immuable)
+[Unit]
+Description=Jonas Pilot V2 (%i) — planification : sauvegarde horaire des fichiers (restic, bucket immuable)
+
+[Timer]
+OnCalendar=*-*-* *:17:00
+# Rattrape une exécution manquée (serveur éteint à l'heure prévue)
+Persistent=true
+RandomizedDelaySec=2min
+
+[Install]
+WantedBy=timers.target

@@ -1,0 +1,10 @@
+# Jonas Pilot V2 — source de données Grafana (provisionnée, non modifiable depuis l'interface)
+apiVersion: 1
+datasources:
+  - name: Prometheus
+    type: prometheus
+    uid: prometheus-pilot
+    access: proxy
+    url: http://prometheus:9090
+    isDefault: true
+    editable: false

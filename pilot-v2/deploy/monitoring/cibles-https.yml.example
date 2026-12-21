@@ -1,0 +1,8 @@
+# Copier vers /etc/pilot/<env>/supervision/cibles-https.yml et adapter le domaine.
+# Beta filtrée par IP : ajouter l'IP publique du serveur lui-même à PILOT_IPS_AUTORISEES,
+# sinon la sonde reçoit 403 (la requête ressort et revient par l'IP publique).
+- targets:
+    - https://pilot.CHANGE_ME.fr/api/health
+    - https://pilot.CHANGE_ME.fr/
+  labels:
+    service: pilot

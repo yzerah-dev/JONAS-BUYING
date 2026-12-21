@@ -1,0 +1,17 @@
+# Jonas Pilot V2 — rétention et contrôle du dépôt de fichiers (restic)
+# Instance = environnement : systemctl enable --now pilot-fichiers-menage@prod.timer
+[Unit]
+Description=Jonas Pilot V2 (%i) — rétention et contrôle du dépôt de fichiers (restic)
+Documentation=file:///opt/pilot/%i/courant/pilot-v2/docs/06-sauvegarde-restauration.md
+Requires=docker.service
+After=docker.service network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+ExecStart=/opt/pilot/%i/courant/pilot-v2/deploy/backup/lancer-tache.sh %i fichiers-menage
+SyslogIdentifier=pilot-%i-fichiers-menage
+TimeoutStartSec=4h
+Nice=10
+IOSchedulingClass=best-effort
+IOSchedulingPriority=7

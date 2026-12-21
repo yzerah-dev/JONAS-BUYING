@@ -1,0 +1,55 @@
+# =============================================================================
+# Jonas Pilot V2 — paramètres de deploy/ovh/durcissement.sh (exemple, AUCUN secret)
+#
+# Copier en /root/pilot-durcissement/durcissement.conf (root:root, 0600), adapter,
+# puis lancer :  sudo ./durcissement.sh --conf /root/pilot-durcissement/durcissement.conf
+# (simulation par défaut : rien n'est modifié tant que --appliquer n'est pas donné).
+#
+# Ce fichier est lu (« source ») par bash en root : il ne doit contenir que des affectations.
+# =============================================================================
+
+# Environnements hébergés sur CETTE machine : "beta", "prod" ou "beta prod".
+# Recommandé : beta et prod sur deux machines distinctes.
+PILOT_ENVS="beta"
+
+# Comptes administrateurs nominatifs (jamais de compte partagé). Un compte par personne.
+# Pour chaque compte, déposer sa ou ses clés PUBLIQUES SSH dans CLES_ADMINS_DIR/<compte>.pub
+# (ed25519 ou clé matérielle sk-* recommandées ; RSA < 3072 bits et DSA refusées).
+ADMINS="CHANGE_ME_prenom.nom"
+CLES_ADMINS_DIR="/root/pilot-durcissement/cles-admins"
+
+# SSH : port d'écoute (22 conseillé : il n'est de toute façon joignable que par le VPN).
+SSH_PORT=22
+
+# WireGuard (VPN d'administration). Plage privée cohérente avec PILOT_IPS_AUTORISEES (beta).
+WG_INTERFACE="wg0"
+WG_PORT=51820
+WG_ADRESSE="10.66.66.1/24"
+# Fichier des postes administrateurs : blocs [Peer] avec UNIQUEMENT PublicKey, AllowedIPs,
+# PersistentKeepalive et commentaires (toute autre ligne est refusée). Exemple :
+#   # Poste de prenom.nom
+#   [Peer]
+#   PublicKey = <clé publique du poste, générée SUR le poste>
+#   AllowedIPs = 10.66.66.10/32
+WG_PAIRS_FICHIER="/root/pilot-durcissement/wireguard-pairs.conf"
+
+# Accès SSH de secours hors VPN (IP fixe du bureau Jonas), optionnel. Vide = VPN uniquement.
+# Plusieurs valeurs séparées par des espaces ; IPv4 ou IPv6, notation CIDR acceptée.
+IP_SECOURS_SSH=""
+
+# IP de confiance jamais bannies par CrowdSec (bureau, VPN). Espaces entre les valeurs.
+IPS_LISTE_BLANCHE="CHANGE_ME_IP_BUREAU 10.66.66.0/24"
+
+# Fuseau horaire du serveur (les minuteries de sauvegarde sont exprimées dans ce fuseau).
+FUSEAU="Europe/Paris"
+
+# Mises à jour de sécurité : redémarrage automatique si le noyau l'exige ("oui"/"non").
+# "non" par défaut : l'alerte « redémarrage requis » est traitée par un administrateur.
+REDEMARRAGE_AUTO="non"
+HEURE_REDEMARRAGE="04:45"
+
+# CrowdSec (détection d'attaques + blocage au pare-feu) : "oui"/"non".
+INSTALLER_CROWDSEC="oui"
+
+# Délai (secondes) avant annulation automatique des règles de pare-feu non confirmées.
+DELAI_ANNULATION_PAREFEU=180

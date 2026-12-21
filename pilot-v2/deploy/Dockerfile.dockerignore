@@ -1,0 +1,33 @@
+# Exclusions du contexte de construction (BuildKit lit <Dockerfile>.dockerignore placé à côté du Dockerfile)
+# Objectif : image reproductible, aucun secret ni artefact local embarqué.
+**/node_modules
+dist
+dist-api
+dist-preview
+test-results
+playwright-report
+coverage
+.git
+.vscode
+.idea
+**/*.log
+**/.DS_Store
+
+# Secrets et configurations locales : ne doivent JAMAIS entrer dans une image
+**/.env
+**/.env.*
+!**/.env.example
+**/*.pem
+**/*.key
+**/*.p12
+**/secrets
+**/secrets/**
+deploy/env/*.env
+deploy/**/*.local
+
+# Documentation et scripts d'exploitation inutiles à l'exécution
+docs
+deploy/ovh
+deploy/systemd
+deploy/monitoring
+deploy/backup

@@ -1,0 +1,68 @@
+# =============================================================================
+# Jonas Pilot V2 — Prometheus (profil compose « monitoring »)
+# Une instance par machine/environnement ; l'étiquette « env » est ajoutée à toutes
+# les séries et alertes (variable PILOT_ENV du conteneur).
+# Cibles HTTPS sondées : /etc/pilot/<env>/supervision/cibles-https.yml (hors dépôt,
+# modèle : monitoring/cibles-https.yml.example).
+# =============================================================================
+global:
+  scrape_interval: 30s
+  scrape_timeout: 10s
+  evaluation_interval: 30s
+  external_labels:
+    plateforme: jonas-pilot
+    env: ${PILOT_ENV}
+
+rule_files:
+  - regles/*.yml
+
+alerting:
+  alertmanagers:
+    - static_configs:
+        - targets: ["alertmanager:9093"]
+
+scrape_configs:
+  - job_name: prometheus
+    static_configs:
+      - targets: ["localhost:9090"]
+
+  - job_name: alertmanager
+    static_configs:
+      - targets: ["alertmanager:9093"]
+
+  # Hôte : CPU, mémoire, disques + métriques des sauvegardes (collecteur textfile)
+  - job_name: noeud
+    static_configs:
+      - targets: ["node-exporter:9100"]
+
+  # Conteneurs : consommation, redémarrages
+  - job_name: conteneurs
+    scrape_interval: 60s
+    static_configs:
+      - targets: ["cadvisor:8080"]
+
+  - job_name: postgres
+    static_configs:
+      - targets: ["postgres-exporter:9187"]
+
+  # Reverse proxy : requêtes, codes HTTP (5xx, 401/403, 429), latences
+  - job_name: caddy
+    static_configs:
+      - targets: ["caddy:9180"]
+
+  # Sondes externes : disponibilité HTTPS et date d'expiration des certificats
+  - job_name: https
+    metrics_path: /probe
+    params:
+      module: [http_2xx]
+    file_sd_configs:
+      - files:
+          - pilot/cibles-https.yml
+        refresh_interval: 5m
+    relabel_configs:
+      - source_labels: [__address__]
+        target_label: __param_target
+      - source_labels: [__param_target]
+        target_label: instance
+      - target_label: __address__
+        replacement: blackbox:9115

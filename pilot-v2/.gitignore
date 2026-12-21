@@ -1,0 +1,10 @@
+# Constructions (régénérées par npm run build / build:preview)
+dist-api/
+dist-preview/
+preview/generated/
+*.tsbuildinfo
+
+# Données locales de développement : jamais dans le dépôt
+dev-fichiers/
+.env
+.env.*

@@ -1,0 +1,47 @@
+{
+  "name": "jonas-pilot-v2",
+  "private": true,
+  "version": "2.0.0-beta.1",
+  "type": "module",
+  "description": "Jonas Pilot V2 — plateforme achats, PIM, DAM, GED (auto-hébergeable)",
+  "scripts": {
+    "dev:web": "vite",
+    "dev:api": "tsx watch server/server.ts",
+    "build": "tsc -b && vite build && npm run build:api",
+    "build:api": "esbuild server/server.ts --bundle --platform=node --format=esm --target=node22 --packages=external --outfile=dist-api/server.mjs",
+    "build:preview": "node preview/prepare-fs-bundle.mjs && tsc -b && vite build --mode preview --outDir dist-preview",
+    "typecheck": "tsc -b",
+    "test:api": "tsx --test tests/api/*.test.ts",
+    "test:e2e": "playwright test",
+    "db:migrate": "tsx server/cli/migrate.ts",
+    "db:seed-demo": "tsx server/cli/seed-demo.ts",
+    "migrate:v1": "tsx migration/v1-vers-v2.ts"
+  },
+  "engines": {
+    "node": ">=22"
+  },
+  "dependencies": {
+    "@fontsource-variable/inter": "^5.3.2",
+    "@hono/node-server": "^2.1.13",
+    "hono": "^4.13.27",
+    "lucide-react": "^1.94.0",
+    "pg": "^8.23.1",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "react-router-dom": "^7.18.8",
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "@electric-sql/pglite": "^0.6.3",
+    "@playwright/test": "^1.63.0",
+    "@types/node": "^24.19.5",
+    "@types/pg": "^8.23.1",
+    "@types/react": "^19.3.4",
+    "@types/react-dom": "^19.3.0",
+    "@vitejs/plugin-react": "^6.3.1",
+    "esbuild": "^0.28.2",
+    "tsx": "^4.23.16",
+    "typescript": "~7.0.2",
+    "vite": "^8.4.4"
+  }
+}

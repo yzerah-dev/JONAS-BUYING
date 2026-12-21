@@ -1,0 +1,12 @@
+# Jonas Pilot V2 — planification : contrôle de l'archivage continu des WAL
+[Unit]
+Description=Jonas Pilot V2 (%i) — planification : contrôle de l'archivage continu des WAL
+
+[Timer]
+OnCalendar=*:0/5
+# Rattrape une exécution manquée (serveur éteint à l'heure prévue)
+Persistent=true
+RandomizedDelaySec=30s
+
+[Install]
+WantedBy=timers.target

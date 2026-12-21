@@ -1,0 +1,17 @@
+# Jonas Pilot V2 — sauvegarde horaire des fichiers (restic, bucket immuable)
+# Instance = environnement : systemctl enable --now pilot-fichiers@prod.timer
+[Unit]
+Description=Jonas Pilot V2 (%i) — sauvegarde horaire des fichiers (restic, bucket immuable)
+Documentation=file:///opt/pilot/%i/courant/pilot-v2/docs/06-sauvegarde-restauration.md
+Requires=docker.service
+After=docker.service network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+ExecStart=/opt/pilot/%i/courant/pilot-v2/deploy/backup/lancer-tache.sh %i fichiers
+SyslogIdentifier=pilot-%i-fichiers
+TimeoutStartSec=55min
+Nice=10
+IOSchedulingClass=best-effort
+IOSchedulingPriority=7

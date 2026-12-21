@@ -1,0 +1,12 @@
+# Jonas Pilot V2 — planification : sauvegarde complète de la base (pgBackRest)
+[Unit]
+Description=Jonas Pilot V2 (%i) — planification : sauvegarde complète de la base (pgBackRest)
+
+[Timer]
+OnCalendar=Sun *-*-* 01:30:00
+# Rattrape une exécution manquée (serveur éteint à l'heure prévue)
+Persistent=true
+RandomizedDelaySec=5min
+
+[Install]
+WantedBy=timers.target

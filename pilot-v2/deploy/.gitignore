@@ -1,0 +1,4 @@
+# Fichiers d'environnement réels et données locales : jamais dans le dépôt
+env/*.env
+dev-local/
+*.local

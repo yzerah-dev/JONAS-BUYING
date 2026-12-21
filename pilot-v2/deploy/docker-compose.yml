@@ -1,0 +1,778 @@
+# =============================================================================
+# Jonas Pilot V2 — pile d'exécution (un projet compose PAR environnement)
+#
+# Toujours utiliser l'enveloppe :  ./pilot.sh <dev|beta|prod> <commande compose>
+#   ex. ./pilot.sh beta ps     ./pilot.sh beta logs -f api     ./pilot.sh prod up -d
+# Elle impose le bon fichier d'environnement (/etc/pilot/<env>/pilot.env), le nom de
+# projet (pilot-<env>) et la version active (lien /opt/pilot/<env>/courant).
+#
+# Profils :
+#   (aucun)       caddy, api, worker, postgres, clamav           -> service rendu
+#   sauvegarde    backup            (conteneurs jetables lancés par les timers systemd)
+#   restauration  restauration, postgres-cote                    (procédures de reprise)
+#   outils        migration                                      (lancé par deployer.sh)
+#   monitoring    prometheus, alertmanager, grafana, node-exporter, cadvisor,
+#                 postgres-exporter, blackbox
+#
+# Réseaux (moindre privilège) :
+#   edge         caddy <-> api ; seul réseau avec des ports publics (80/443)
+#   interne      réseau interne sans accès Internet : postgres, api, worker, sauvegardes
+#   antivirus    réseau interne sans accès Internet : api/worker -> clamav
+#   sortie       accès Internet sortant : worker (Google, IA), clamav (signatures),
+#                sauvegardes (S3), supervision (e-mail, sondes)
+#   sortie_base  accès sortant réservé à PostgreSQL (archivage WAL vers S3)
+#   supervision  réseau interne sans accès Internet : collecte des métriques
+# Aucun port de base de données, de métriques ou d'administration n'est publié
+# (les interfaces de supervision sont liées à 127.0.0.1 : tunnel SSH via WireGuard).
+# =============================================================================
+
+name: pilot-${PILOT_ENV:?PILOT_ENV manquant (dev|beta|prod)}
+
+# --- Fragments communs --------------------------------------------------------------
+
+x-journaux: &journaux
+  driver: local
+  options:
+    max-size: "20m"
+    max-file: "5"
+
+x-env-pgbackrest: &env-pgbackrest
+  PGBACKREST_REPO1_S3_BUCKET: ${PGBACKREST_S3_BUCKET:-non-configure}
+  PGBACKREST_REPO1_S3_ENDPOINT: ${PGBACKREST_S3_ENDPOINT:-non-configure}
+  PGBACKREST_REPO1_S3_REGION: ${PGBACKREST_S3_REGION:-non-configure}
+  PGBACKREST_REPO1_PATH: /pilot-${PILOT_ENV}
+  TZ: Europe/Paris
+
+x-env-sauvegarde: &env-sauvegarde
+  <<: *env-pgbackrest
+  PILOT_ENV: ${PILOT_ENV}
+  RESTIC_REPOSITORY: ${RESTIC_REPOSITORY:-non-configure}
+  RESTIC_CACHE_DIR: /cache/restic
+  RESTIC_COMPRESSION: auto
+  AGE_DESTINATAIRES: ${AGE_DESTINATAIRES:-}
+  EXPORT_RETENTION_JOURS: ${EXPORT_RETENTION_JOURS:-7}
+  PILOT_TEST_TOLERANCE_PCT: ${PILOT_TEST_TOLERANCE_PCT:-2}
+  PILOT_TEST_ECHANTILLON_FICHIERS: ${PILOT_TEST_ECHANTILLON_FICHIERS:-20}
+
+x-env-api: &env-api
+  NODE_ENV: production
+  PILOT_ENV: ${PILOT_ENV}
+  PUBLIC_URL: https://${PILOT_DOMAINE:?PILOT_DOMAINE manquant}
+  # Sans mot de passe : lancer.mjs l'ajoute depuis le secret pg_app_password
+  DATABASE_URL: postgres://pilot_app@postgres:5432/pilot
+  DATABASE_PASSWORD_FILE: /run/secrets/pg_app_password
+  FILES_DIR: /data/fichiers
+  SESSION_SECRET_FILE: /run/secrets/session_secret
+  GOOGLE_CLIENT_ID: ${GOOGLE_CLIENT_ID:?GOOGLE_CLIENT_ID manquant}
+  GOOGLE_CLIENT_SECRET_FILE: /run/secrets/google_client_secret
+  # Vide = fonctions IA désactivées ; sinon /run/secrets/anthropic_api_key
+  ANTHROPIC_API_KEY_FILE: ${ANTHROPIC_API_KEY_FILE:-}
+  CLAMAV_HOST: clamav
+  CLAMAV_PORT: "3310"
+  PORT: "8080"
+  TZ: Europe/Paris
+
+x-api-commun: &api-commun
+  image: ${PILOT_IMAGE_API:-jonas-pilot-api}:${PILOT_VERSION:?PILOT_VERSION manquant (lien /opt/pilot/<env>/courant)}
+  init: true
+  restart: unless-stopped
+  user: "65532:65532"
+  group_add:
+    - "${PILOT_GID_SECRETS:-10001}"
+  read_only: true
+  tmpfs:
+    - /tmp:size=256m,mode=1777
+  security_opt:
+    - no-new-privileges:true
+  cap_drop:
+    - ALL
+  secrets:
+    - pg_app_password
+    - session_secret
+    - google_client_secret
+    - anthropic_api_key
+  volumes:
+    - fichiers:/data/fichiers
+  logging: *journaux
+
+x-image-pg: &image-pg
+  image: jonas-pilot-postgres:${PILOT_IMAGE_PG_TAG:-16-r1}
+
+services:
+
+  # ===================================================================================
+  # Service rendu
+  # ===================================================================================
+
+  caddy:
+    image: jonas-pilot-caddy:${PILOT_IMAGE_CADDY_TAG:-2.11-r1}
+    build:
+      context: ./caddy
+    restart: unless-stopped
+    read_only: true
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    cap_add:
+      - NET_BIND_SERVICE
+    ports:
+      - "${PILOT_IP_PUBLIQUE:+${PILOT_IP_PUBLIQUE}:}80:80"
+      - "${PILOT_IP_PUBLIQUE:+${PILOT_IP_PUBLIQUE}:}443:443"
+      - "${PILOT_IP_PUBLIQUE:+${PILOT_IP_PUBLIQUE}:}443:443/udp"
+    environment:
+      PILOT_DOMAINE: ${PILOT_DOMAINE}
+      ACME_EMAIL: ${ACME_EMAIL:?ACME_EMAIL manquant}
+      PILOT_TAILLE_MAX_DEPOT: ${PILOT_TAILLE_MAX_DEPOT:-250MB}
+      PILOT_IPS_AUTORISEES: ${PILOT_IPS_AUTORISEES:-0.0.0.0/0 ::/0}
+    volumes:
+      - ./caddy/Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+      # /srv/pilot/<env>/web -> versions/<version> (lien relatif, bascule atomique)
+      - ${PILOT_DIR_WEB:?PILOT_DIR_WEB manquant}:/srv/pilot:ro
+      - ${PILOT_DIR_JOURNAUX:?PILOT_DIR_JOURNAUX manquant}/caddy:/var/log/caddy
+    tmpfs:
+      - /tmp:size=16m
+    networks:
+      - edge
+      - supervision
+    depends_on:
+      api:
+        condition: service_started
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:9180/sante"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 20s
+    deploy:
+      resources:
+        limits:
+          cpus: "1.0"
+          memory: 256M
+          pids: 200
+    logging: *journaux
+
+  api:
+    <<: *api-commun
+    build:
+      context: ..
+      dockerfile: deploy/Dockerfile
+      target: execution
+      args:
+        PILOT_VERSION: ${PILOT_VERSION}
+    command: ["lancer.mjs"]
+    environment:
+      <<: *env-api
+    networks:
+      - edge
+      - interne
+      - antivirus
+    depends_on:
+      postgres:
+        condition: service_healthy
+      clamav:
+        condition: service_started
+    healthcheck:
+      test: ["CMD", "/nodejs/bin/node", "-e", "fetch('http://127.0.0.1:8080/api/health').then(r=>process.exit(r.ok?0:1),()=>process.exit(1))"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 40s
+    deploy:
+      resources:
+        limits:
+          cpus: "${API_CPUS:-2.0}"
+          memory: ${API_MEMOIRE:-1G}
+          pids: 512
+
+  worker:
+    <<: *api-commun
+    command: ["lancer.mjs", "--worker"]
+    environment:
+      <<: *env-api
+      PILOT_ROLE: worker
+    networks:
+      - interne
+      - antivirus
+      - sortie
+    depends_on:
+      postgres:
+        condition: service_healthy
+    # Pas de point HTTP connu côté worker : contrôle de santé désactivé (à ajouter
+    # quand l'application exposera un signal de vie, ex. fichier battement de cœur).
+    healthcheck:
+      disable: true
+    deploy:
+      resources:
+        limits:
+          cpus: "${WORKER_CPUS:-1.5}"
+          memory: ${WORKER_MEMOIRE:-1G}
+          pids: 512
+
+  postgres:
+    <<: *image-pg
+    build:
+      context: ./postgres
+    restart: unless-stopped
+    # Utilisateur postgres de l'image (999) dès le départ : aucun privilège root
+    user: "999:999"
+    group_add:
+      - "${PILOT_GID_SECRETS:-10001}"
+    read_only: true
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    shm_size: 512m
+    stop_grace_period: 90s
+    command:
+      - postgres
+      - -c
+      - config_file=/etc/postgresql/postgresql.conf
+      - -c
+      - shared_buffers=${PG_SHARED_BUFFERS:-1GB}
+      - -c
+      - effective_cache_size=${PG_EFFECTIVE_CACHE_SIZE:-3GB}
+      - -c
+      - work_mem=${PG_WORK_MEM:-16MB}
+      - -c
+      - maintenance_work_mem=${PG_MAINTENANCE_WORK_MEM:-256MB}
+      - -c
+      - archive_mode=${PG_ARCHIVE_MODE:-on}
+    environment:
+      <<: *env-pgbackrest
+      POSTGRES_USER: postgres
+      POSTGRES_DB: postgres
+      POSTGRES_PASSWORD_FILE: /run/secrets/pg_superuser_password
+      # Sommes de contrôle des pages (détection de corruption) + collation française ICU
+      POSTGRES_INITDB_ARGS: "--data-checksums --encoding=UTF8 --locale-provider=icu --icu-locale=fr-FR"
+      PGDATA: /var/lib/postgresql/data
+    secrets:
+      - pg_superuser_password
+      - pg_app_password
+      - pg_supervision_password
+      - pgbackrest_s3_key
+      - pgbackrest_s3_key_secret
+      - pgbackrest_cipher_pass
+    volumes:
+      - pg_data:/var/lib/postgresql/data
+      - pg_socket:/var/run/postgresql
+      - pg_spool:/var/spool/pgbackrest
+      - ./postgres/postgresql.conf:/etc/postgresql/postgresql.conf:ro
+      - ./postgres/pg_hba.conf:/etc/postgresql/pg_hba.conf:ro
+      - ./postgres/initdb:/docker-entrypoint-initdb.d:ro
+      - ./backup/pgbackrest.conf:/etc/pgbackrest/pgbackrest.conf:ro
+    tmpfs:
+      - /tmp:size=64m,mode=1777
+    networks:
+      - interne
+      - sortie_base
+    healthcheck:
+      test: ["CMD", "pg_isready", "-h", "/var/run/postgresql", "-U", "postgres", "-d", "postgres"]
+      interval: 10s
+      timeout: 5s
+      retries: 6
+      start_period: 60s
+    deploy:
+      resources:
+        limits:
+          cpus: "${PG_CPUS:-2.0}"
+          memory: ${PG_MEMOIRE:-3G}
+          pids: 300
+    logging: *journaux
+
+  clamav:
+    image: clamav/clamav:1.5
+    restart: unless-stopped
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    # L'image démarre en root puis bascule sur l'utilisateur clamav (droits strictement nécessaires)
+    cap_add:
+      - CHOWN
+      - SETUID
+      - SETGID
+      - DAC_OVERRIDE
+      - FOWNER
+    environment:
+      CLAMAV_NO_MILTERD: "true"
+      TZ: Europe/Paris
+    volumes:
+      - clamav_db:/var/lib/clamav
+    networks:
+      - antivirus
+      - sortie
+    healthcheck:
+      test: ["CMD", "clamdcheck.sh"]
+      interval: 60s
+      timeout: 10s
+      retries: 3
+      # chargement initial des signatures : plusieurs minutes
+      start_period: 300s
+    deploy:
+      resources:
+        limits:
+          cpus: "1.0"
+          memory: ${CLAMAV_MEMOIRE:-3G}
+          pids: 200
+    logging: *journaux
+
+  # ===================================================================================
+  # Sauvegarde et restauration (conteneurs jetables : ./pilot.sh <env> run --rm ...)
+  # ===================================================================================
+
+  backup:
+    <<: *image-pg
+    profiles: ["sauvegarde"]
+    hostname: pilot-${PILOT_ENV}-sauvegarde
+    # root aux capacités limitées : lecture de tous les fichiers (DAC_READ_SEARCH),
+    # bascule vers postgres pour pgBackRest/pg_dump (SETUID/SETGID), préparation du
+    # dossier de test de restauration (CHOWN/DAC_OVERRIDE/FOWNER). Les données de
+    # production (pg_data, fichiers) restent montées en LECTURE SEULE.
+    user: "0:0"
+    read_only: true
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    cap_add:
+      - CHOWN
+      - DAC_OVERRIDE
+      - DAC_READ_SEARCH
+      - FOWNER
+      - SETUID
+      - SETGID
+    shm_size: 512m
+    command: ["/opt/pilot/sauvegarde/sauvegarde-base.sh", "info"]
+    environment:
+      <<: *env-sauvegarde
+    secrets:
+      - pgbackrest_s3_key
+      - pgbackrest_s3_key_secret
+      - pgbackrest_cipher_pass
+      - restic_password
+      - restic_s3_key
+      - restic_s3_key_secret
+    volumes:
+      - pg_data:/var/lib/postgresql/data:ro
+      - pg_socket:/var/run/postgresql
+      - fichiers:/donnees/fichiers:ro
+      - ${PILOT_DIR_DONNEES:?PILOT_DIR_DONNEES manquant}/exports:/donnees/exports
+      - ${PILOT_DIR_DONNEES}/metriques:/metriques
+      - ${PILOT_DIR_DONNEES}/rapports:/rapports
+      - cache_restic:/cache/restic
+      - test_restauration:/restauration-test
+      - ./backup:/opt/pilot/sauvegarde:ro
+      - ./backup/pgbackrest.conf:/etc/pgbackrest/pgbackrest.conf:ro
+    tmpfs:
+      - /tmp:size=256m,mode=1777
+    networks:
+      - interne
+      - sortie
+    logging: *journaux
+
+  restauration:
+    <<: *image-pg
+    profiles: ["restauration"]
+    hostname: pilot-${PILOT_ENV}-sauvegarde
+    user: "0:0"
+    read_only: true
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    # écriture dans les volumes de données en conservant propriétaires et droits
+    cap_add:
+      - CHOWN
+      - DAC_OVERRIDE
+      - DAC_READ_SEARCH
+      - FOWNER
+      - SETUID
+      - SETGID
+    command: ["restic", "snapshots"]
+    environment:
+      <<: *env-sauvegarde
+    secrets:
+      - pgbackrest_s3_key
+      - pgbackrest_s3_key_secret
+      - pgbackrest_cipher_pass
+      - restic_password
+      - restic_s3_key
+      - restic_s3_key_secret
+    volumes:
+      - pg_data:/var/lib/postgresql/data
+      - pg_cote:/var/lib/postgresql/cote
+      - fichiers:/donnees/fichiers
+      - ${PILOT_DIR_DONNEES}/restauration:/restauration
+      - cache_restic:/cache/restic
+      - ./backup:/opt/pilot/sauvegarde:ro
+      - ./backup/pgbackrest.conf:/etc/pgbackrest/pgbackrest.conf:ro
+    tmpfs:
+      - /tmp:size=256m,mode=1777
+    networks:
+      - interne
+      - sortie
+    logging: *journaux
+
+  # Instance PostgreSQL « à côté » : copie restaurée à un instant donné, pour extraire
+  # des données supprimées par erreur sans toucher la production. Archivage désactivé.
+  postgres-cote:
+    <<: *image-pg
+    profiles: ["restauration"]
+    user: "999:999"
+    read_only: true
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    shm_size: 256m
+    command:
+      - postgres
+      - -c
+      - config_file=/etc/postgresql/postgresql.conf
+      - -c
+      - archive_mode=off
+      - -c
+      - shared_buffers=256MB
+      - -c
+      - unix_socket_directories=/tmp
+    environment:
+      <<: *env-pgbackrest
+      PGDATA: /var/lib/postgresql/cote
+      PGBACKREST_SPOOL_PATH: /tmp/pgbackrest-spool
+    secrets:
+      - pgbackrest_s3_key
+      - pgbackrest_s3_key_secret
+      - pgbackrest_cipher_pass
+    volumes:
+      - pg_cote:/var/lib/postgresql/cote
+      - ./postgres/postgresql.conf:/etc/postgresql/postgresql.conf:ro
+      - ./postgres/pg_hba.conf:/etc/postgresql/pg_hba.conf:ro
+      - ./backup/pgbackrest.conf:/etc/pgbackrest/pgbackrest.conf:ro
+    tmpfs:
+      - /tmp:size=512m,mode=1777
+    networks:
+      - interne
+      - sortie_base
+    healthcheck:
+      test: ["CMD", "pg_isready", "-h", "/tmp", "-U", "postgres", "-d", "postgres"]
+      interval: 10s
+      timeout: 5s
+      retries: 360
+    logging: *journaux
+
+  # Migrations de schéma (lancé par deployer.sh avant la bascule de version)
+  migration:
+    <<: *api-commun
+    profiles: ["outils"]
+    restart: "no"
+    command: ["lancer.mjs"]
+    environment:
+      <<: *env-api
+      PILOT_POINT_ENTREE: dist-api/migrate.mjs
+    networks:
+      - interne
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+  # ===================================================================================
+  # Supervision (profil "monitoring") — interfaces sur 127.0.0.1 uniquement
+  # ===================================================================================
+
+  prometheus:
+    image: prom/prometheus:v3.9.0
+    profiles: ["monitoring"]
+    restart: unless-stopped
+    user: "65534:65534"
+    read_only: true
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    command:
+      - --config.file=/etc/prometheus/prometheus.yml
+      - --storage.tsdb.path=/prometheus
+      - --storage.tsdb.retention.time=${PROMETHEUS_RETENTION:-30d}
+      - --web.listen-address=:9090
+      - --web.external-url=http://localhost:9090/
+    environment:
+      PILOT_ENV: ${PILOT_ENV}
+    volumes:
+      - ./monitoring/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - ./monitoring/regles:/etc/prometheus/regles:ro
+      - ${PILOT_CONF_DIR:?PILOT_CONF_DIR manquant}/supervision:/etc/prometheus/pilot:ro
+      - prometheus_data:/prometheus
+    ports:
+      - "${ADMIN_BIND_IP:-127.0.0.1}:9090:9090"
+    networks:
+      - supervision
+      - sortie
+    deploy:
+      resources:
+        limits:
+          cpus: "1.0"
+          memory: 1G
+    logging: *journaux
+
+  alertmanager:
+    image: prom/alertmanager:v0.30.0
+    profiles: ["monitoring"]
+    restart: unless-stopped
+    user: "65534:65534"
+    group_add:
+      - "${PILOT_GID_SECRETS:-10001}"
+    read_only: true
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    command:
+      - --config.file=/etc/alertmanager/pilot/alertmanager.yml
+      - --storage.path=/alertmanager
+      - --web.external-url=http://localhost:9093/
+    volumes:
+      - ${PILOT_CONF_DIR}/supervision:/etc/alertmanager/pilot:ro
+      - alertmanager_data:/alertmanager
+    ports:
+      - "${ADMIN_BIND_IP:-127.0.0.1}:9093:9093"
+    networks:
+      - supervision
+      - sortie
+    deploy:
+      resources:
+        limits:
+          cpus: "0.5"
+          memory: 128M
+    logging: *journaux
+
+  grafana:
+    image: grafana/grafana-oss:12.1.0
+    profiles: ["monitoring"]
+    restart: unless-stopped
+    user: "472:0"
+    group_add:
+      - "${PILOT_GID_SECRETS:-10001}"
+    read_only: true
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    environment:
+      GF_SECURITY_ADMIN_USER: admin
+      GF_SECURITY_ADMIN_PASSWORD__FILE: /run/secrets/grafana_admin_password
+      GF_SERVER_ROOT_URL: http://localhost:3000/
+      GF_USERS_ALLOW_SIGN_UP: "false"
+      GF_AUTH_ANONYMOUS_ENABLED: "false"
+      GF_ANALYTICS_REPORTING_ENABLED: "false"
+      GF_ANALYTICS_CHECK_FOR_UPDATES: "false"
+      GF_ANALYTICS_CHECK_FOR_PLUGIN_UPDATES: "false"
+      GF_NEWS_NEWS_FEED_ENABLED: "false"
+      GF_SECURITY_COOKIE_SECURE: "false"
+      GF_SECURITY_DISABLE_GRAVATAR: "true"
+      GF_PATHS_PROVISIONING: /etc/grafana/provisioning
+    secrets:
+      - grafana_admin_password
+    volumes:
+      - ./monitoring/grafana/provisioning:/etc/grafana/provisioning:ro
+      - grafana_data:/var/lib/grafana
+    tmpfs:
+      - /tmp:size=64m
+    ports:
+      - "${ADMIN_BIND_IP:-127.0.0.1}:3000:3000"
+    networks:
+      - supervision
+      - sortie
+    deploy:
+      resources:
+        limits:
+          cpus: "1.0"
+          memory: 512M
+    logging: *journaux
+
+  node-exporter:
+    image: prom/node-exporter:v1.10.2
+    profiles: ["monitoring"]
+    restart: unless-stopped
+    user: "65534:65534"
+    read_only: true
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    # Processus de l'hôte visibles ; les compteurs réseau restent ceux du conteneur
+    pid: host
+    command:
+      - --path.rootfs=/host
+      - --collector.textfile.directory=/textfile
+      - --collector.filesystem.mount-points-exclude=^/(dev|proc|sys|run|var/lib/docker/.+)($|/)
+    volumes:
+      - /:/host:ro,rslave
+      - ${PILOT_DIR_DONNEES}/metriques:/textfile:ro
+    networks:
+      - supervision
+    deploy:
+      resources:
+        limits:
+          cpus: "0.5"
+          memory: 128M
+    logging: *journaux
+
+  cadvisor:
+    image: gcr.io/cadvisor/cadvisor:v0.52.1
+    profiles: ["monitoring"]
+    restart: unless-stopped
+    # ATTENTION : l'accès en lecture au socket Docker équivaut à des droits root sur
+    # l'hôte. Conteneur limité au réseau de supervision (aucun accès Internet).
+    read_only: true
+    security_opt:
+      - no-new-privileges:true
+    command:
+      - --docker_only=true
+      - --housekeeping_interval=30s
+      - --store_container_labels=false
+      - --disable_metrics=percpu,sched,tcp,udp,hugetlb,referenced_memory,cpu_topology,resctrl,advtcp
+    devices:
+      - /dev/kmsg
+    volumes:
+      - /:/rootfs:ro
+      - /var/run/docker.sock:/var/run/docker.sock:ro
+      - /sys:/sys:ro
+      - /var/lib/docker/:/var/lib/docker:ro
+      - /dev/disk/:/dev/disk:ro
+    networks:
+      - supervision
+    deploy:
+      resources:
+        limits:
+          cpus: "0.5"
+          memory: 256M
+    logging: *journaux
+
+  postgres-exporter:
+    image: quay.io/prometheuscommunity/postgres-exporter:v0.18.1
+    profiles: ["monitoring"]
+    restart: unless-stopped
+    user: "65534:65534"
+    group_add:
+      - "${PILOT_GID_SECRETS:-10001}"
+    read_only: true
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    environment:
+      DATA_SOURCE_URI: "postgres:5432/postgres?sslmode=disable"
+      DATA_SOURCE_USER: pilot_supervision
+      DATA_SOURCE_PASS_FILE: /run/secrets/pg_supervision_password
+    secrets:
+      - pg_supervision_password
+    networks:
+      - interne
+      - supervision
+    deploy:
+      resources:
+        limits:
+          cpus: "0.25"
+          memory: 64M
+    logging: *journaux
+
+  blackbox:
+    image: prom/blackbox-exporter:v0.27.0
+    profiles: ["monitoring"]
+    restart: unless-stopped
+    user: "65534:65534"
+    read_only: true
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    command:
+      - --config.file=/etc/blackbox/blackbox.yml
+    volumes:
+      - ./monitoring/blackbox.yml:/etc/blackbox/blackbox.yml:ro
+    networks:
+      - supervision
+      - sortie
+    deploy:
+      resources:
+        limits:
+          cpus: "0.25"
+          memory: 64M
+    logging: *journaux
+
+# --- Réseaux ----------------------------------------------------------------------
+
+networks:
+  edge:
+    driver: bridge
+  interne:
+    driver: bridge
+    internal: true
+  antivirus:
+    driver: bridge
+    internal: true
+  sortie:
+    driver: bridge
+  sortie_base:
+    driver: bridge
+  supervision:
+    driver: bridge
+    internal: true
+
+# --- Volumes (préfixés pilot-<env>_ par compose : isolés par environnement) ------------
+
+volumes:
+  pg_data:
+  pg_socket:
+  pg_spool:
+  pg_cote:
+  caddy_data:
+  caddy_config:
+  clamav_db:
+  cache_restic:
+  test_restauration:
+  prometheus_data:
+  alertmanager_data:
+  grafana_data:
+  # Fichiers déposés (DAM/GED) : dossier de l'hôte, idéalement sur un disque dédié.
+  # Doit appartenir à 65532:65532 (utilisateur de l'API), cf. docs/05-deploiement.md.
+  fichiers:
+    driver: local
+    driver_opts:
+      type: none
+      o: bind
+      device: ${PILOT_DIR_FICHIERS:?PILOT_DIR_FICHIERS manquant}
+
+# --- Secrets (fichiers hors dépôt : /etc/pilot/<env>/secrets, root:10001, mode 0440) ---
+
+secrets:
+  pg_superuser_password:
+    file: ${PILOT_SECRETS_DIR:?PILOT_SECRETS_DIR manquant}/pg_superuser_password
+  pg_app_password:
+    file: ${PILOT_SECRETS_DIR}/pg_app_password
+  pg_supervision_password:
+    file: ${PILOT_SECRETS_DIR}/pg_supervision_password
+  session_secret:
+    file: ${PILOT_SECRETS_DIR}/session_secret
+  google_client_secret:
+    file: ${PILOT_SECRETS_DIR}/google_client_secret
+  anthropic_api_key:
+    file: ${PILOT_SECRETS_DIR}/anthropic_api_key
+  pgbackrest_s3_key:
+    file: ${PILOT_SECRETS_DIR}/pgbackrest_s3_key
+  pgbackrest_s3_key_secret:
+    file: ${PILOT_SECRETS_DIR}/pgbackrest_s3_key_secret
+  pgbackrest_cipher_pass:
+    file: ${PILOT_SECRETS_DIR}/pgbackrest_cipher_pass
+  restic_password:
+    file: ${PILOT_SECRETS_DIR}/restic_password
+  restic_s3_key:
+    file: ${PILOT_SECRETS_DIR}/restic_s3_key
+  restic_s3_key_secret:
+    file: ${PILOT_SECRETS_DIR}/restic_s3_key_secret
+  grafana_admin_password:
+    file: ${PILOT_SECRETS_DIR}/grafana_admin_password

@@ -1,0 +1,12 @@
+# Jonas Pilot V2 — planification : rétention et contrôle du dépôt de fichiers (restic)
+[Unit]
+Description=Jonas Pilot V2 (%i) — planification : rétention et contrôle du dépôt de fichiers (restic)
+
+[Timer]
+OnCalendar=Sun *-*-* 04:30:00
+# Rattrape une exécution manquée (serveur éteint à l'heure prévue)
+Persistent=true
+RandomizedDelaySec=10min
+
+[Install]
+WantedBy=timers.target

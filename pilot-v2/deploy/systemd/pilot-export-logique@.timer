@@ -1,0 +1,12 @@
+# Jonas Pilot V2 — planification : export logique chiffré de la base (pg_dump + age)
+[Unit]
+Description=Jonas Pilot V2 (%i) — planification : export logique chiffré de la base (pg_dump + age)
+
+[Timer]
+OnCalendar=*-*-* 02:45:00
+# Rattrape une exécution manquée (serveur éteint à l'heure prévue)
+Persistent=true
+RandomizedDelaySec=5min
+
+[Install]
+WantedBy=timers.target
