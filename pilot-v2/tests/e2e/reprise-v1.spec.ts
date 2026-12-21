@@ -46,7 +46,12 @@ test('portail (chinois) : Mes commandes comme la liste interne, commandes concer
   const box = await pic.boundingBox();
   expect(box!.width).toBeLessThanOrEqual(48);
   expect(box!.height).toBeLessThanOrEqual(48);
-  expect(await page.locator('main').innerText()).not.toMatch(/[€$]/);
+  // Montant de SA commande dans sa devise (USD), jamais converti en € ; acompte déjà payé → pas de rappel dans la liste
+  await expect(row.locator('.po-amount')).toContainText('12 760');
+  await expect(row.locator('.po-amount')).toContainText('$');
+  await expect(row.locator('.po-deposit')).toHaveCount(0);
+  await expect(page.locator('.po-total')).toContainText('12 760');
+  expect(await page.locator('main').innerText()).not.toMatch(/€/);
 
   // Lien d'une action groupée : seulement les commandes concernées
   const href = await row.getByRole('link', { name: 'DEMO-PF-0001' }).getAttribute('href');
@@ -97,4 +102,26 @@ test('médias : plusieurs photos déposées ensemble, la principale suit le nom 
   await page.getByRole('button', { name: 'Déposer 2 fichiers' }).click();
   await expect(page.getByText(`2 médias ajoutés. · photo principale : ${ref}$all.jpg`)).toBeVisible();
   expect(errors).toEqual([]);
+});
+
+test('portail (anglais) : acompte à venir dans la liste, payé ou à venir sur la commande', async ({ page }) => {
+  const errors = await login(page, /Ana Costa/);
+  await go(page, '/portail/commandes');
+  const row = page.locator('tr', { hasText: 'DEMO-PF-0004' });
+  await expect(row.locator('.po-deposit')).toHaveText('Deposit 30 %: upcoming');
+  // Commande en EUR : montant en EUR (devise de la commande)
+  await expect(row.locator('.po-amount')).toContainText('€');
+  await row.getByRole('link', { name: 'DEMO-PF-0004' }).click();
+  await expect(page.locator('.po-amount-head')).toContainText('Amount');
+  await expect(page.locator('.pill', { hasText: 'Deposit 30 %: upcoming' })).toBeVisible();
+  expect(errors).toEqual([]);
+});
+
+test('portail (chinois) : acompte payé affiché sur la commande', async ({ page }) => {
+  await login(page, /Wang Lei/);
+  await go(page, '/portail/commandes');
+  await page.locator('tr', { hasText: 'DEMO-PF-0001' }).getByRole('link', { name: 'DEMO-PF-0001' }).click();
+  await expect(page.locator('.po-amount-head')).toContainText('12 760');
+  await expect(page.locator('.pill', { hasText: '定金 30%：已付' })).toBeVisible();
+  expect(await page.locator('main').innerText()).not.toMatch(/€/);
 });

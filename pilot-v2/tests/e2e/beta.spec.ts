@@ -88,14 +88,16 @@ test('tâches : une tâche confiée à un collègue apparaît dans « Créées p
   await expect(page.getByText('Relancer le transitaire pour DEMO-CTN-002')).toBeVisible();
 });
 
-test('portail fournisseur (chinois) : ses commandes seulement, aucun brouillon, aucun montant', async ({ page }) => {
+// Décision de la direction du 21/12/2026 : comme en V1, le fournisseur voit le montant et l'acompte de SES commandes,
+// dans la devise de la commande ; jamais un montant converti en € (ses commandes sont ici en USD).
+test('portail fournisseur (chinois) : ses commandes seulement, aucun brouillon, montants dans sa devise (jamais convertis en €)', async ({ page }) => {
   await login(page, /Wang Lei/);
   await expect(page.getByRole('link', { name: '我的订单' })).toBeVisible();
   await go(page, '/portail/commandes');
   await expect(page.getByText('DEMO-PF-0001').first()).toBeVisible();
   const text = await page.locator('main').innerText();
   for (const other of ['DEMO-PF-0002', 'DEMO-PF-0005', 'DEMO-PF-0007']) expect(text).not.toContain(other);
-  expect(text).not.toMatch(/[€$]/);
+  expect(text).not.toMatch(/€/);
   // Pas d'accès aux écrans internes
   await go(page, '/catalogue');
   await expect(page).toHaveURL(/#\/portail/);

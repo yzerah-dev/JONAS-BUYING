@@ -86,3 +86,57 @@ test('API : « Mes commandes » du fournisseur — numéros, volume, photo offic
   assert.notEqual(again.photo_file_id, o1.photo_file_id);
   if (again.photo_file_id) assert.equal((await nb.get(`/files/${again.photo_file_id}`)).status, 200);
 });
+
+test('acompte vu par le fournisseur : aucun, à venir, payé (règle partagée)', async () => {
+  const { depositState } = await import('../../shared/portal');
+  assert.equal(depositState({ deposit_pct: null, deposit_amount: null }), null);
+  assert.equal(depositState({ deposit_pct: 0, deposit_amount: 0, deposit_paid: true }), null);
+  assert.equal(depositState({ deposit_pct: '30.00', deposit_paid: false }), 'a_venir');
+  assert.equal(depositState({ deposit_pct: 30, deposit_paid: true }), 'paye');
+  assert.equal(depositState({ deposit_amount: 1500 }), 'a_venir');
+});
+
+test('API : le fournisseur voit le montant et l’acompte de SES commandes, dans leur devise, jamais converti en € (décision du 21/12/2026)', async () => {
+  const env = await demoEnv();
+  const nb = await env.login('nb.fournisseur');
+  const o1 = ((await nb.get('/orders')).body as Record<string, unknown>[]).find((r) => r.code === 'DEMO-PF-0001')!;
+  // 6000 × 0,62 + 3000 × 0,64 + 4000 × 0,85 + 1200 × 3,10
+  assert.equal(o1.amount, 12760);
+  assert.equal(o1.currency, 'USD');
+  assert.equal(Number(o1.deposit_pct), 30);
+  assert.equal(o1.deposit_paid, true, 'acompte confirmé par la Finance dans la démo');
+  assert.equal(o1.amount_eur, null, 'conversion JONAS jamais envoyée au fournisseur');
+  // Fiche commande : même montant, acompte payé ; ni conversion € ni liste des paiements internes
+  const id = await env.idOf('purchase_orders', 'code', 'DEMO-PF-0001');
+  const det = (await nb.get(`/orders/${id}`)).body;
+  assert.equal(det.totals.amount, 12760);
+  assert.equal(det.totals.currency, 'USD');
+  assert.equal(det.totals.deposit_pct, 30);
+  assert.equal(det.totals.deposit, 3828);
+  assert.equal(det.totals.deposit_paid, true);
+  assert.equal(det.totals.amount_eur, null);
+  assert.deepEqual(det.payments, []);
+
+  // Acompte pas encore payé (paiement seulement validé, pas confirmé) : « à venir »
+  const pt = (await env.db.query<{ email: string }>("select u.email from users u join organizations g on g.id = u.org_id join suppliers s on s.id = g.supplier_id where s.code = 'DEMO-PT' limit 1")).rows[0];
+  const ana = await env.login(pt.email);
+  const o4 = ((await ana.get('/orders')).body as Record<string, unknown>[]).find((r) => r.code === 'DEMO-PF-0004')!;
+  assert.equal(o4.deposit_paid, false);
+  assert.equal(Number(o4.deposit_pct), 30);
+  // Paiement de l'acompte confirmé → « payé »
+  const o4id = await env.idOf('purchase_orders', 'code', 'DEMO-PF-0004');
+  await env.db.query("insert into payments (order_id, kind, amount, currency, status) values ($1, 'acompte', 100, 'EUR', 'valide')", [o4id]);
+  assert.equal(((await ana.get(`/orders/${o4id}`)).body.totals.deposit_paid), false, 'validé mais pas encore payé');
+  await env.db.query("update payments set status = 'paye' where order_id = $1 and kind = 'acompte'", [o4id]);
+  assert.equal(((await ana.get(`/orders/${o4id}`)).body.totals.deposit_paid), true);
+
+  // Côté JONAS, la conversion en € reste disponible pour qui voit les prix d'achat
+  const lea = await env.login('lea.');
+  const mine = ((await lea.get('/orders')).body as Record<string, unknown>[]).find((r) => r.code === 'DEMO-PF-0001')!;
+  assert.equal(typeof mine.amount_eur, 'number');
+  // Et toujours rien pour qui ne voit pas les prix (logistique)
+  const karim = await env.login('karim.');
+  const kr = ((await karim.get('/orders')).body as Record<string, unknown>[]).find((r) => r.code === 'DEMO-PF-0001')!;
+  assert.equal(kr.amount, null);
+  assert.ok(!('deposit_pct' in kr));
+});

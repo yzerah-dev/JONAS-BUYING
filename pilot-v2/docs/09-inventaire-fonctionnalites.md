@@ -84,7 +84,8 @@ Tests cités : `tests/api/*.test.ts` (API sur PostgreSQL) et `tests/e2e/beta.spe
 | Confirmation de commande, avancement de production (plafonné), retard → tâche critique à l'acheteur | Fait | circuits |
 | Dépôt de documents (packing list, certificats), offres en réponse à une demande de prix | Fait | circuits |
 | BAT à exécuter, échanges « partenaire » uniquement | Fait | droits |
-| « Mes commandes » comme la liste interne : pastilles avec compteurs (À moi, En cours, Tous, chaque statut), n° proforma / votre n° / commande JONAS, photo du premier article dans sa vignette, dates (retard en rouge), production, prochaine action ; jamais de montant (V1 du 21/12/2026) | Fait | portail-commandes, e2e portail |
+| « Mes commandes » comme la liste interne : pastilles avec compteurs (À moi, En cours, Tous, chaque statut), n° proforma / votre n° / commande JONAS, photo du premier article dans sa vignette, dates (retard en rouge), production, prochaine action (V1 du 21/12/2026) | Fait | portail-commandes, e2e portail |
+| Montant et acompte de ses commandes, comme en V1 (décision de la direction du 21/12/2026) : montant dans la devise de la commande (« Manquant » si un prix manque), total par devise ; « Acompte 30 % : à venir » dans la liste tant qu'il reste à payer ; sur la commande, acompte « payé » ou « à venir » (payé = paiement confirmé par la Finance) ; jamais de conversion en €, ni la liste des paiements internes | Fait | portail-commandes, e2e portail |
 | Dates de chargement dépassées : une seule action « Mettre à jour les dates » ; son lien n'ouvre que les commandes concernées (« Commandes concernées », « Tout afficher ») | Fait | portail-commandes, e2e portail |
 | Transitaire : ses conteneurs, dates modifiables, réception interdite, pas de coûts | Fait | droits, e2e transitaire |
 | Messages d'erreur du serveur traduits | **Non fait** : ils restent en français | — |

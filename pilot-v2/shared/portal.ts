@@ -32,3 +32,16 @@ export function portalActionLink(a: Pick<PortalAction, 'kind' | 'id' | 'ids'>): 
   if (ids.length > 1) return `/portail/commandes?ids=${encodeURIComponent(ids.join(','))}&k=${a.kind}`;
   return `/portail/commandes/${ids[0] ?? a.id}`;
 }
+
+export type DepositState = 'paye' | 'a_venir';
+
+/**
+ * Acompte d'une commande vu par le fournisseur (V1 : « Acompte 30 % : À venir » / « Payé ») :
+ * aucun si la commande ne prévoit pas d'acompte ; « payé » seulement quand la Finance a confirmé le paiement.
+ */
+export function depositState(o: { deposit_pct?: number | string | null; deposit_amount?: number | string | null; deposit_paid?: boolean | null }): DepositState | null {
+  const pct = Number(o.deposit_pct ?? 0);
+  const amount = Number(o.deposit_amount ?? 0);
+  if (!(pct > 0) && !(amount > 0)) return null;
+  return o.deposit_paid ? 'paye' : 'a_venir';
+}

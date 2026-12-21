@@ -355,3 +355,8 @@ a.kan-card:hover { border-color: var(--primary); text-decoration: none; }
 .po-page .po-pic { position: relative; flex-shrink: 0; }
 .po-nums-inline { display: none; }
 @media (max-width: 1400px) { .po-table .po-num { display: none; } .po-nums-inline { display: block; } }
+.po-amount strong { white-space: nowrap; }
+.po-deposit { color: #a16207; white-space: nowrap; font-weight: 600; }
+:root[data-theme='dark'] .po-deposit { color: #fbbf24; }
+@media (prefers-color-scheme: dark) { :root:not([data-theme='light']) .po-deposit { color: #fbbf24; } }
+.po-total { white-space: nowrap; }

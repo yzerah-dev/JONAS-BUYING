@@ -77,7 +77,8 @@ export function orderRoutes() {
               join media_versions mv on mv.asset_id = ma.id and mv.version = ma.current_version
              where l.order_id = o.id and ma.status <> 'corbeille' ${p.external ? 'and ma.is_official' : ''} order by l.sort_order, (ml.role = 'principale') desc limit 1) as photo_file_id,
            (select json_agg(json_build_object('code', ps.code, 'label', ps.label, 'status', ps.status, 'planned_on', ps.planned_on, 'actual_on', ps.actual_on) order by ps.sort_order) from production_steps ps where ps.order_id = o.id) as steps
-           ${showAmounts ? ', (select sum(l.qty_ordered * l.unit_price) from order_lines l where l.order_id = o.id) as amount, (select bool_or(l.unit_price is null) from order_lines l where l.order_id = o.id) as amount_incomplete' : ''}
+           ${showAmounts ? `, (select sum(l.qty_ordered * l.unit_price) from order_lines l where l.order_id = o.id) as amount, (select bool_or(l.unit_price is null) from order_lines l where l.order_id = o.id) as amount_incomplete,
+              o.deposit_pct, o.deposit_amount, exists (select 1 from payments py where py.order_id = o.id and py.kind = 'acompte' and py.status = 'paye') as deposit_paid` : ''}
          from purchase_orders o join suppliers s on s.id = o.supplier_id left join users u on u.id = o.buyer_id
          where ${where.join(' and ')} order by coalesce(o.etd, o.order_date, o.created_at::date) desc limit 500`,
         params,
@@ -95,7 +96,8 @@ export function orderRoutes() {
           steps: undefined,
           status_label: ORDER_STATUS_LABEL[o.status as string],
           amount,
-          amount_eur: amount == null ? null : (toEur(amount, o.currency as string, fx) ?? null),
+          // Conversion en € aux taux de référence JONAS : information interne, jamais envoyée à un partenaire
+          amount_eur: amount == null || p.external ? null : (toEur(amount, o.currency as string, fx) ?? null),
           next_step: next ? { label: next.label, planned_on: next.planned_on } : null,
           late_steps: late.map((s) => s.label),
           progress: steps.length ? Math.round((steps.filter((s) => s.actual_on || s.status === 'fait').length / steps.length) * 100) : null,
@@ -135,7 +137,15 @@ export function orderRoutes() {
       containers,
       payments,
       totals: showPa
-        ? { amount: total ?? null, currency: o.currency, amount_eur: total == null ? null : (toEur(total, o.currency as string, fx) ?? null), deposit: depositDue(total, o.deposit_pct as number | null, o.deposit_amount == null ? null : Number(o.deposit_amount)) ?? null }
+        ? {
+            amount: total ?? null,
+            currency: o.currency,
+            amount_eur: total == null || p.external ? null : (toEur(total, o.currency as string, fx) ?? null),
+            deposit: depositDue(total, o.deposit_pct as number | null, o.deposit_amount == null ? null : Number(o.deposit_amount)) ?? null,
+            deposit_pct: o.deposit_pct == null ? null : Number(o.deposit_pct),
+            // Acompte payé = paiement « acompte » confirmé par la Finance
+            deposit_paid: (await db.query("select 1 from payments where order_id = $1 and kind = 'acompte' and status = 'paye' limit 1", [o.id])).rows.length > 0,
+          }
         : null,
       history,
       perms: { validate: can(p, 'commandes.validate') && !p.external, planning: can(p, 'production.write') && !p.external, requestPayment: can(p, 'paiements.request'), approvePayment: can(p, 'paiements.approve'), confirmPayment: can(p, 'paiements.confirm') },

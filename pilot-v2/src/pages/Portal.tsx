@@ -1,7 +1,7 @@
 /**
  * Portail partenaire (fournisseurs) en français, anglais et chinois simplifié.
- * Le fournisseur ne voit que ses propres dossiers, et jamais un prix d'achat ni un montant Jonas
- * (même si l'API lui renvoie le prix de sa propre commande, rien n'est affiché ici).
+ * Le fournisseur ne voit que ses propres dossiers. Il voit le montant et l'acompte de SES commandes, dans la devise
+ * de la commande, comme en V1 (décision de la direction du 21/12/2026) ; jamais un montant converti en € ni un prix interne JONAS.
  */
 import { useEffect, useMemo, useState } from 'react';
 import { Link, useParams, useSearchParams } from 'react-router-dom';
@@ -9,11 +9,11 @@ import { AlertTriangle, CheckCircle2, Download, ExternalLink, FileText, Package,
 import { api } from '../api';
 import { useAuth } from '../auth';
 import { useT } from '../i18n';
-import { CONTAINER_STATUS, DOC_STATUS, ORDER_STATUS, STEP_STATUS, daysFromToday, fmtDate, fmtNum, todayParis } from '../format';
+import { CONTAINER_STATUS, DOC_STATUS, ORDER_STATUS, STEP_STATUS, daysFromToday, fmtDate, fmtMoney, fmtNum, todayParis } from '../format';
 import { ApiImage, Bar, Card, Empty, ErrorBox, Field, Loading, Modal, Pill, useAction, useApi, useToast } from '../ui';
 import { openFile } from './Design';
 import { fmtSize, type DocType } from './Documents';
-import { lateOrders, portalActionLink, type PortalAction } from '../../shared/portal';
+import { depositState, lateOrders, portalActionLink, type PortalAction } from '../../shared/portal';
 
 // =====================================================================
 // Textes propres au portail (en complément de src/i18n.ts)
@@ -130,6 +130,10 @@ const D = {
   nextAction: { fr: 'Prochaine action', en: 'Next action', zh: '下一步' },
   nothingToDo: { fr: 'Rien à faire', en: 'Nothing to do', zh: '无待办' },
   late: { fr: 'En retard', en: 'Late', zh: '已延误' },
+  amount: { fr: 'Montant', en: 'Amount', zh: '金额' },
+  depositWord: { fr: 'Acompte', en: 'Deposit', zh: '定金' },
+  upcoming: { fr: 'à venir', en: 'upcoming', zh: '即将到期' },
+  paid: { fr: 'payé', en: 'paid', zh: '已付' },
 } satisfies Record<string, Tr>;
 type DKey = keyof typeof D;
 
@@ -212,7 +216,15 @@ function useL() {
   const lang: Lang = me?.locale ?? 'fr';
   const l = (k: DKey) => D[k][lang] ?? D[k].fr;
   const m = (map: Record<string, Tr>, k: string | null | undefined) => (k ? (map[k]?.[lang] ?? k) : '—');
-  return { l, m, lang };
+  /** « Acompte 30 % : à venir » / « Deposit 30 %: paid » / « 定金 30%：已付 » (shared/portal.ts : depositState) */
+  const deposit = (o: { deposit_pct?: number | string | null; deposit_amount?: number | string | null; deposit_paid?: boolean | null }, currency: string) => {
+    const st = depositState(o);
+    if (!st) return null;
+    const what = Number(o.deposit_pct) > 0 ? `${fmtNum(o.deposit_pct, 1)}${lang === 'zh' ? '%' : ' %'}` : fmtMoney(o.deposit_amount, currency);
+    const state = st === 'paye' ? l('paid') : l('upcoming');
+    return { state: st, text: lang === 'zh' ? `${l('depositWord')} ${what}：${state}` : `${l('depositWord')} ${what}${lang === 'en' ? ':' : ' :'} ${state}` };
+  };
+  return { l, m, lang, deposit };
 }
 /** Dates numériques (JJ/MM/AAAA), lisibles dans les trois langues, à l'heure de Paris */
 const pd = (d?: string | null) => fmtDate(d, { day: '2-digit', month: '2-digit', year: 'numeric' });
@@ -245,12 +257,18 @@ interface OrderRow {
   tci_order: string | null;
   cbm: number | string | null;
   photo_file_id: string | null;
+  currency: string;
+  amount?: number | null;
+  deposit_pct?: number | string | null;
+  deposit_amount?: number | string | null;
+  deposit_paid?: boolean;
 }
 interface OrderDetail {
   order: { id: string; code: string; title: string | null; status: string; etd: string | null; eta: string | null; incoterm: string | null; pi_number: string | null };
   lines: { id: string; product_id: string; ref: string | null; ean: string | null; name: string; qty_ordered: number; qty_produced: number; qty_shipped: number | null; photo_file_id: string | null }[];
   steps: { id: string; code: string; label: string; planned_on: string | null; actual_on: string | null; status: string; delay_reason: string | null }[];
   containers: { id: string; code: string; number: string | null; size: string | null; status: string; etd: string | null; eta: string | null; pod: string | null; booking_no: string | null; carrier: string | null }[];
+  totals: { amount: number | null; currency: string; deposit: number | null; deposit_pct: number | null; deposit_paid: boolean } | null;
 }
 interface PDoc {
   id: string;
@@ -573,7 +591,7 @@ function OfferModal({ rfq, onClose, onDone }: { rfq: HomeData['rfqs'][number]; o
 // =====================================================================
 export function PortalOrders() {
   const t = useT();
-  const { l, m } = useL();
+  const { l, m, deposit } = useL();
   const { data, error, loading, reload } = useApi<OrderRow[]>('/orders');
   // Actions du fournisseur (même règle que l'accueil) : « À moi » et « Prochaine action » de chaque commande
   const home = useApi<HomeData>('/portal/home');
@@ -608,13 +626,22 @@ export function PortalOrders() {
   const produced = rows.reduce((n, o) => n + (Number(o.qty_produced) || 0), 0);
   const vols = rows.map((o) => (o.cbm == null ? null : Number(o.cbm)));
   const cbm = vols.some((v) => v == null) ? null : vols.reduce<number>((n, v) => n + (v ?? 0), 0);
+  // Montant total par devise (jamais converti) ; « Manquant » si un prix manque sur une commande
+  const byCur = new Map<string, number>();
+  for (const o of rows) if (o.amount != null) byCur.set(o.currency, (byCur.get(o.currency) ?? 0) + Number(o.amount));
+  const amountMissing = rows.some((o) => o.amount == null);
   return (
     <div className="page po-page">
       <div className="page-head">
         <div>
           <h1>{t('portal.orders')}</h1>
           <div className="sub po-summary">
-            {rows.length} {l('ordersN')} · {fmtNum(qty)} {l('pcs2')} · {fmtNum(produced)} {l('produced')} · {l('volume')} {cbm == null ? <span className="muted">{l('missing')}</span> : `${fmtNum(cbm, 1)} m³`}
+            {rows.length} {l('ordersN')} · {fmtNum(qty)} {l('pcs2')} · {fmtNum(produced)} {l('produced')} · {l('volume')} {cbm == null ? <span className="muted">{l('missing')}</span> : `${fmtNum(cbm, 1)} m³`} ·{' '}
+            <span className="po-total">
+              {l('amount')}{' '}
+              {[...byCur].map(([cur, v]) => fmtMoney(v, cur)).join(' + ') || null}
+              {amountMissing && <span className="muted"> {byCur.size ? `+ ${l('missing')}` : l('missing')}</span>}
+            </span>
           </div>
         </div>
       </div>
@@ -653,12 +680,14 @@ export function PortalOrders() {
                     {t('portal.loadingDate')} → {l('eta')}
                   </th>
                   <th>{l('progress')}</th>
+                  <th className="num">{l('amount')}</th>
                   <th>{l('nextAction')}</th>
                 </tr>
               </thead>
               <tbody>
                 {rows.map((o) => {
                   const next = actionsOf(o.id)[0];
+                  const dep = deposit(o, o.currency);
                   return (
                     <tr key={o.id}>
                       <td>
@@ -692,6 +721,11 @@ export function PortalOrders() {
                       <td style={{ minWidth: 130 }}>
                         <ProdBar produced={Number(o.qty_produced) || 0} ordered={Number(o.qty_ordered) || 0} />
                       </td>
+                      <td className="num po-amount">
+                        {o.amount == null ? <span className="muted">{l('missing')}</span> : <strong>{fmtMoney(o.amount, o.currency)}</strong>}
+                        {/* Comme en V1 : l'acompte s'affiche tant qu'il reste à payer */}
+                        {dep?.state === 'a_venir' && <div className="small po-deposit">{dep.text}</div>}
+                      </td>
                       <td>
                         {next ? (
                           <Link className={`btn sm ${next.level === 'urgent' ? 'primary' : ''} po-go`} to={`/portail/commandes/${o.id}`}>
@@ -716,7 +750,7 @@ export function PortalOrders() {
 export function PortalOrder() {
   const { id = '' } = useParams();
   const t = useT();
-  const { l, m } = useL();
+  const { l, m, deposit } = useL();
   const { data, error, loading, reload } = useApi<OrderDetail>(`/orders/${id}`, [id]);
   if (loading && !data) return <div className="page"><Loading rows={8} /></div>;
   if (!data)
@@ -727,6 +761,7 @@ export function PortalOrder() {
       </div>
     );
   const o = data.order;
+  const dep = data.totals ? deposit({ deposit_pct: data.totals.deposit_pct, deposit_amount: data.totals.deposit, deposit_paid: data.totals.deposit_paid }, data.totals.currency) : null;
   const toConfirm = ['valide', 'envoye'].includes(o.status);
   const canProduce = ['confirme', 'en_production', 'pret'].includes(o.status);
   return (
@@ -752,6 +787,12 @@ export function PortalOrder() {
                 </span>
               )}
               {o.incoterm && <Pill>{o.incoterm}</Pill>}
+              {data.totals && (
+                <span className="po-amount-head">
+                  {l('amount')} : {data.totals.amount == null ? <span className="muted">{l('missing')}</span> : <strong>{fmtMoney(data.totals.amount, data.totals.currency)}</strong>}
+                </span>
+              )}
+              {data.totals && dep && <Pill tone={dep.state === 'paye' ? 'green' : 'amber'}>{dep.text}</Pill>}
             </div>
           </div>
         </div>
