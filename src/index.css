@@ -19290,3 +19290,23 @@ a.br-chip:hover {
     border-right: 0;
   }
 }
+
+/* Portail › Mes commandes : filtre « Commandes concernées » (lien depuis À faire), avec sa croix pour tout afficher */
+.po-page .po-only {
+  gap: 8px;
+}
+.po-page .po-only-x {
+  display: inline-grid;
+  place-items: center;
+  width: 22px;
+  height: 22px;
+  margin-right: -4px;
+  border: 0;
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.25);
+  color: inherit;
+  cursor: pointer;
+}
+.po-page .po-only-x:hover {
+  background: rgba(255, 255, 255, 0.4);
+}

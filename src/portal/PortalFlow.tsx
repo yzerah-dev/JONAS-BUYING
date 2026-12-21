@@ -1,7 +1,7 @@
 import { useState, type MouseEvent } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
+import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { NewProformaButton } from '../components/NewProforma';
-import { Calendar, Check, ChevronDown, ChevronRight, ChevronUp, Package, Rows3, Search } from 'lucide-react';
+import { Calendar, Check, ChevronDown, ChevronRight, ChevronUp, Package, Rows3, Search, X } from 'lucide-react';
 import { useT } from '../i18n';
 import type { Key } from '../i18n/dict';
 import { usePortal } from './usePortal';
@@ -46,8 +46,21 @@ export default function PortalOrders() {
   const { t, fmt } = useT();
   const [q, setQ] = useState('');
   const navigate = useNavigate();
-  const rows: Row[] = proformas.map((pf) => ({ pf, st: pfStage(state, pf), mine: actions.filter((a) => a.pfIds.includes(pf.id)) }));
+  // Depuis « À faire » (ex. « Mettre à jour les dates ») : seulement les commandes concernées (?pfs=id1,id2…)
+  const [params, setParams] = useSearchParams();
+  const only = (params.get('pfs') ?? '').split(',').filter(Boolean);
+  const focus = only.length ? params.get('k') : null;
+  const rows: Row[] = proformas.map((pf) => {
+    const mine = actions.filter((a) => a.pfIds.includes(pf.id));
+    // La tâche qui a mené ici (ex. dates à mettre à jour) devient l'action de la ligne
+    return { pf, st: pfStage(state, pf), mine: focus ? [...mine.filter((a) => a.kind === focus), ...mine.filter((a) => a.kind !== focus)] : mine };
+  });
   const matches = (r: Row, f: Filter) => f === 'all' || (f === 'mine' ? r.mine.length > 0 : r.st.stage === f);
+  const inScope = (r: Row) => (only.length ? only.includes(r.pf.id) : matches(r, filter));
+  const showAll = (f?: Filter) => {
+    setParams({}, { replace: true });
+    if (f) setFilter(f);
+  };
   const count = (f: Filter) => rows.filter((r) => matches(r, f)).length;
   const [filter, setFilter] = useState<Filter>(() => (count('mine') ? 'mine' : 'all'));
   const [view, setViewState] = useState<View>(() => {
@@ -69,7 +82,7 @@ export default function PortalOrders() {
 
   const needle = q.trim().toLowerCase();
   const list = rows
-    .filter((r) => matches(r, filter))
+    .filter(inScope)
     .filter((r) => {
       if (!needle) return true;
       const refs = r.pf.lines.map((l) => state.products.find((p) => p.id === l.productId)?.ref ?? '').join(' ');
@@ -86,11 +99,11 @@ export default function PortalOrders() {
   const current = weekKey(TODAY);
   const byWeek = new Map<string, Row[]>();
   for (const r of [...list].sort((a, b) => a.pf.etd.localeCompare(b.pf.etd))) byWeek.set(weekKey(r.pf.etd), [...(byWeek.get(weekKey(r.pf.etd)) ?? []), r]);
-  const hidePast = view === 'semaine' && filter === 'all' && !showPast;
-  const pastWeeks = view === 'semaine' && filter === 'all' ? [...byWeek.keys()].filter((k) => k < current).length : 0;
+  const hidePast = view === 'semaine' && filter === 'all' && !only.length && !showPast;
+  const pastWeeks = view === 'semaine' && filter === 'all' && !only.length ? [...byWeek.keys()].filter((k) => k < current).length : 0;
   const groups =
     view === 'liste'
-      ? [{ key: 'all', title: t('orders.allTitle'), sub: t('orders.count', { n: list.length }), items: list }]
+      ? [{ key: 'all', title: only.length ? t('orders.only') : t('orders.allTitle'), sub: t('orders.count', { n: list.length }), items: list }]
       : [...byWeek.entries()]
           .filter(([k]) => !hidePast || k >= current)
           .map(([k, items]) => {
@@ -131,10 +144,24 @@ export default function PortalOrders() {
       </div>
 
       <div className="pfx-chips po-filters-x" role="group" aria-label={t('orders.filter')}>
+        {only.length > 0 && (
+          <span className="pfx-chip on po-only">
+            {t('orders.only')} <b>{list.length}</b>
+            <button type="button" className="po-only-x" aria-label={t('orders.showAll')} title={t('orders.showAll')} onClick={() => showAll()}>
+              <X size={14} />
+            </button>
+          </span>
+        )}
         {chips
           .filter(([f, , n]) => n > 0 || f === filter || f === 'all' || f === 'mine')
           .map(([f, label, n]) => (
-            <button key={f} type="button" aria-pressed={filter === f} className={`pfx-chip ${f === 'mine' || f === 'all' ? f : STAGE_CLASS[f]} ${filter === f ? 'on' : ''}`} onClick={() => setFilter(f)}>
+            <button
+              key={f}
+              type="button"
+              aria-pressed={!only.length && filter === f}
+              className={`pfx-chip ${f === 'mine' || f === 'all' ? f : STAGE_CLASS[f]} ${!only.length && filter === f ? 'on' : ''}`}
+              onClick={() => (only.length ? showAll(f) : setFilter(f))}
+            >
               {f !== 'mine' && f !== 'all' && <i />}
               {label} <b>{n}</b>
             </button>
@@ -142,7 +169,7 @@ export default function PortalOrders() {
       </div>
 
       {!list.length && <div className="card pad empty">{t('flow.none')}</div>}
-      {list.length > 0 && groups.map((g) => <Group key={g.key + view + filter} title={g.title} sub={g.sub} rows={g.items} state={state} />)}
+      {list.length > 0 && groups.map((g) => <Group key={g.key + view + filter + only.join()} title={g.title} sub={g.sub} rows={g.items} state={state} />)}
       {pastWeeks > 0 && (
         <button type="button" className="pfx-past" onClick={() => setShowPast(!showPast)}>
           {showPast ? t('orders.pastHide') : t('orders.pastShow', { n: pastWeeks })}

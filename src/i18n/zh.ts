@@ -875,6 +875,8 @@ export const zh: Record<Key, string> = {
   'orders.pk.ok': 'OK',
   'orders.f.partial': '部分已出运',
   'orders.fold': '折叠或展开：{title}',
+  'orders.only': '相关订单',
+  'orders.showAll': '显示全部',
   'orders.col.numbers': '单号',
   'orders.num.four': '贵司单号',
   'home.kpi.todo': '待办事项',
