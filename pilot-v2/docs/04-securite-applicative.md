@@ -52,7 +52,7 @@ Circuits de validation : l'étape 1 du BAT (graphisme) est ouverte à la Directi
 Écarts assumés, imposés par une règle de la V2 :
 - **Paiements à trois personnes.** En V1, la Finance enregistre seule un paiement. En V2, une personne demande (Acheteur ou Finance), une autre valide (Direction ou Pilote), une troisième confirme (Finance ou Pilote).
 - **Corrections logistiques.** La V2 ne distingue pas encore « corriger un plan validé ou un conteneur en transit » de la consolidation. Le droit V1 en plus d'Appro (`logistics.correct`) est donc déjà couvert par son rôle.
-- **Tâches automatiques sans destinataire.** Avec les rôles V1, plusieurs tâches automatiques visent des rôles sans compte : 2 pour Réglementaire, 1 pour Marketing, 1 pour Qualité. Il faut leur choisir un destinataire.
+- **Tâches automatiques des métiers sans compte** (décision de la direction du 21/12/2026). Aucun compte V1 n'a les rôles Réglementaire, Marketing ou Qualité. Leurs tâches automatiques vont donc à « Validation pack » (contrôle du dossier documentaire, contrôle des mentions du BAT) et à « Direction » (validation marketing du BAT, programmation de l'inspection finale). Les responsables des étapes du planning de commande suivent la même règle. Le dossier documentaire est contrôlé **article par article** : en V1, « Validation pack » ouvre les fiches produit mais pas les commandes. Sur une base déjà installée, seules les règles restées telles qu'à l'origine sont modifiées ; les délais et priorités réglés par l'administrateur sont gardés.
 - **Périmètres (ABAC)** : un compte peut être limité à des marques, des branches de classification, des fournisseurs. Chaque liste et chaque fiche applique le périmètre côté serveur (`productScopeSql`, `orderScopeSql`, `containerScopeSql`, `documentScopeSql`, `mediaScopeSql`).
 - **Comptes externes** (fournisseur, usine, transitaire, laboratoire…) : ils ne gardent que les permissions `portail.*`, quel que soit le rôle attribué par erreur. Un fournisseur ne voit que ses commandes, jamais les brouillons ni celles en attente de validation interne, et jamais les commandes des autres.
 - **Élément invisible = introuvable** : un élément hors périmètre répond 404 (pas 403), pour ne pas révéler son existence.
@@ -94,8 +94,8 @@ Les règles d'argent, de droits et de dates sont couvertes par `tests/api/` :
 - `liens.test.ts` : 4 tests (aucun lien mort dans les notifications, le cockpit et la recherche ; filtre des paiements réservé).
 - `circuits.test.ts` : 10 tests (validation de commande, portail fournisseur, circuit BAT, projet validé non réouvrable, paiements à trois personnes, conflit de version et EAN, prix d'achat interdit au designer, contrôle du type de fichier et doublon, tâche automatique sur certificat, tâches jamais confiées à un externe).
 - `migration.test.ts` : 10 tests de la reprise V1 (dont rôles V1, droit en plus et accès temporaire).
-- `roles-v1.test.ts` : 6 tests (matrice identique au fichier V1, droits de chaque rôle V1, fin d'accès temporaire, signature réservée à la Direction, partie légale du BAT, ajout des rôles sur une base déjà installée).
+- `roles-v1.test.ts` : 9 tests (matrice identique au fichier V1, droits de chaque rôle V1, fin d'accès temporaire, signature réservée à la Direction, partie légale du BAT, ajout des rôles sur une base déjà installée, aucune tâche automatique sans destinataire, tâches réglementaires reçues et ouvertes par « Validation pack », changement d'équipe sur une base déjà installée).
 - `socle.test.ts` (4) et `seed.test.ts` (1) : schéma et référentiels, classification V1 identique et protégée, valeurs V1 d'un article résolues sans rien inventer, jeu de démonstration fictif et refusé en production.
 - Tests des écrans : `tests/e2e/beta.spec.ts`, 9 parcours (Playwright, sur l'aperçu).
 
-Total au 21/12/2026 : **60 tests d'API et 9 parcours d'écran, tous au vert.**
+Total au 21/12/2026 : **63 tests d'API et 9 parcours d'écran, tous au vert.**

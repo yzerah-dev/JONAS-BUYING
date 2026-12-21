@@ -5,7 +5,7 @@
 import type { Db } from './db';
 import { PERMISSIONS, ROLES, ROLE_PERMISSIONS } from '../shared/permissions';
 
-export const REFDATA_VERSION = '2026-12-21.1';
+export const REFDATA_VERSION = '2026-12-21.2';
 
 export const DOCUMENT_TYPES: { code: string; label: string; family: string; confidentiality: string; expires?: boolean; circuit?: string }[] = [
   { code: 'cotation', label: 'Cotation', family: 'achats', confidentiality: 'interne' },
@@ -70,9 +70,9 @@ export const WORKFLOW_RULES = [
     event: 'order.validated',
     actions: [
       { type: 'task', role: 'designer', title: 'Créer le packaging', due_days: 10, priority: 'haute', per: 'product' },
-      { type: 'task', role: 'reglementaire', title: 'Contrôler le dossier documentaire', due_days: 15, priority: 'normale' },
+      { type: 'task', role: 'validateur', title: 'Contrôler le dossier documentaire', due_days: 15, priority: 'normale', per: 'product' },
       { type: 'task', role: 'finance', title: "Valider l'acompte", due_days: 5, priority: 'haute' },
-      { type: 'task', role: 'qualite', title: "Programmer l'inspection finale", due_days: 30, priority: 'normale' },
+      { type: 'task', role: 'direction', title: "Programmer l'inspection finale", due_days: 30, priority: 'normale' },
       { type: 'task', role: 'logistique', title: 'Préparer le booking', due_days: 35, priority: 'normale' },
       { type: 'notify_supplier', title: 'Commande à confirmer' },
       { type: 'plan' },
@@ -82,13 +82,13 @@ export const WORKFLOW_RULES = [
     code: 'bat_a_valider',
     label: 'BAT déposé : validation marketing',
     event: 'design.submitted',
-    actions: [{ type: 'task', role: 'marketing', title: 'Valider le BAT', due_days: 3, priority: 'haute' }],
+    actions: [{ type: 'task', role: 'direction', title: 'Valider le BAT', due_days: 3, priority: 'haute' }],
   },
   {
     code: 'bat_valide_marketing',
     label: 'BAT validé marketing : contrôle des mentions',
     event: 'design.marketing_ok',
-    actions: [{ type: 'task', role: 'reglementaire', title: 'Contrôler les mentions du BAT', due_days: 3, priority: 'haute' }],
+    actions: [{ type: 'task', role: 'validateur', title: 'Contrôler les mentions du BAT', due_days: 3, priority: 'haute' }],
   },
   {
     code: 'bat_a_corriger',
@@ -108,6 +108,26 @@ export const WORKFLOW_RULES = [
     event: 'production.delay',
     actions: [{ type: 'task', role: 'acheteur', title: 'Traiter le retard de production', due_days: 1, priority: 'critique', assign: 'buyer' }],
   },
+];
+
+/**
+ * Décision de la direction du 21/12/2026 : aucun compte V1 n'a les rôles Réglementaire, Marketing ou Qualité.
+ * Leurs tâches automatiques vont à « Validation pack » (réglementaire) et à « Direction » (marketing, qualité).
+ * Le dossier documentaire est contrôlé article par article : « Validation pack » ouvre les fiches produit, pas les commandes (comme en V1).
+ * Sur une base existante, une action n'est remplacée que si elle est restée telle qu'à l'origine (réglages de l'administrateur conservés).
+ */
+export const TASK_ROLE_CHANGES: { rule: string; title: string; from: string; to: string }[] = [
+  { rule: 'commande_validee', title: 'Contrôler le dossier documentaire', from: 'reglementaire', to: 'validateur' },
+  { rule: 'commande_validee', title: "Programmer l'inspection finale", from: 'qualite', to: 'direction' },
+  { rule: 'bat_a_valider', title: 'Valider le BAT', from: 'marketing', to: 'direction' },
+  { rule: 'bat_valide_marketing', title: 'Contrôler les mentions du BAT', from: 'reglementaire', to: 'validateur' },
+];
+
+/** Même décision pour les responsables des étapes du rétroplanning (affichage « équipe … » sur la commande) */
+export const PLAN_OWNER_CHANGES: { step: string; from: string; to: string }[] = [
+  { step: 'bat', from: 'marketing', to: 'direction' },
+  { step: 'conformite', from: 'reglementaire', to: 'validateur' },
+  { step: 'inspection', from: 'qualite', to: 'direction' },
 ];
 
 export const INTEGRATIONS = [
@@ -176,6 +196,32 @@ export async function ensureRefData(db: Db): Promise<boolean> {
         !!d.expires,
         d.circuit ?? null,
       ]);
+    }
+    // Base existante : tâches automatiques et étapes des métiers sans compte V1 (décision du 21/12/2026)
+    if (cur) {
+      for (const ch of TASK_ROLE_CHANGES) {
+        const row = (await t.query<{ actions: Record<string, unknown>[] }>('select actions from workflow_rules where code = $1', [ch.rule])).rows[0];
+        const def = WORKFLOW_RULES.find((w) => w.code === ch.rule)?.actions.find((a) => a.title === ch.title);
+        if (row && def) {
+          let changed = false;
+          const actions = row.actions.map((a) => {
+            if (a.type !== 'task' || a.title !== ch.title || a.role !== ch.from) return a;
+            changed = true;
+            // Seuls l'équipe (et le découpage par article) changent : délai et priorité réglés par l'administrateur sont gardés
+            return { ...a, role: ch.to, ...('per' in def && def.per ? { per: def.per } : {}) };
+          });
+          if (changed) await t.query('update workflow_rules set actions = $2 where code = $1', [ch.rule, JSON.stringify(actions)]);
+        }
+        // Tâches ouvertes non attribuées sur le même type d'élément : elles changent d'équipe
+        const perProduct = !!def && 'per' in def && def.per === 'product';
+        await t.query(
+          `update tasks set role_code = $3 where rule_code = $1 and role_code = $2 and assignee_id is null and status not in ('fait','annule')
+             and ($4::boolean = false or entity_type = 'product')`,
+          [ch.rule, ch.from, ch.to, perProduct],
+        );
+      }
+      for (const ch of PLAN_OWNER_CHANGES)
+        await t.query("update production_steps set owner_role = $3 where code = $1 and owner_role = $2 and status <> 'fait'", [ch.step, ch.from, ch.to]);
     }
     for (const c of CIRCUITS) await t.query('insert into validation_circuits (code, label, steps) values ($1,$2,$3) on conflict (code) do nothing', [c.code, c.label, JSON.stringify(c.steps)]);
     for (const w of WORKFLOW_RULES)

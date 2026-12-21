@@ -23,6 +23,7 @@ import {
   timeAgo,
   todayParis,
 } from '../format';
+import { ROLES } from '../../shared/permissions';
 import { ApiImage, Bar, Card, Empty, ErrorBox, Field, Loading, Missing, Modal, Money, Pill, Reserved, StatusPill, Tabs, V, useAction, useApi, useToast } from '../ui';
 
 // ====================================================================================================
@@ -759,7 +760,7 @@ function PlanningCard({ orderId, steps, canEdit, onChanged }: { orderId: string;
                     Prévu {fmtDate(s.planned_on)}
                     {done && s.actual_on ? ` · fait le ${fmtDate(s.actual_on)}` : ''}
                     {!done && delay != null ? ` · ${delay < 0 ? `${-delay} j de retard` : relDays(s.planned_on)}` : ''}
-                    {s.owner_name ? ` · ${s.owner_name}` : s.owner_role ? ` · équipe ${s.owner_role}` : ''}
+                    {s.owner_name ? ` · ${s.owner_name}` : s.owner_role ? ` · ${ROLES.find((r) => r.code === s.owner_role)?.label ?? s.owner_role}` : ''}
                   </span>
                   {s.delay_reason && <span className="small" style={{ color: 'var(--red)' }}>Motif : {s.delay_reason}</span>}
                 </div>
