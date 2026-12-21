@@ -8,6 +8,7 @@ import { principal, type AppEnv, type Ctx } from '../app';
 import { assertUuid, audit, badRequest, can, conflict, documentScopeSql, forbidden, HttpError, mediaScopeSql, notFound, requirePerm, type Principal } from '../core';
 import type { Db } from '../db';
 import { INLINE_MIME, storeFile } from '../files';
+import { becomesMainPhoto } from '../../shared/photos';
 import { emit, notifyUsers, usersWithRole } from '../workflow';
 import { visibleProduct } from './products';
 import { syncDesignFromValidation } from './design';
@@ -119,14 +120,34 @@ export function assetRoutes() {
         ])
       ).rows[0];
       await t.query('insert into media_versions (asset_id, version, file_id, created_by) values ($1, 1, $2, $3)', [a.id, f.id, p.userId]);
+      let main = false;
+      let mainByName = false;
       if (linkType && fields.entity_id) {
-        const hasMain = linkType === 'product' && (await t.query("select 1 from media_links where entity_type = 'product' and entity_id = $1 and role = 'principale'", [fields.entity_id])).rows.length > 0;
-        const role = fields.role === 'principale' || (linkType === 'product' && !hasMain && ['photo', 'packshot', 'detouree'].includes(kind)) ? 'principale' : kind === 'packaging' || kind === 'bat' ? 'packaging' : 'galerie';
+        // Photo d'un article : principale si demandée, si l'article n'en a pas, ou si son nom désigne mieux l'article
+        // (« 34039$all.jpg » > « 34039.jpg » > autre ; même règle que la V1, shared/photos.ts)
+        if (fields.role === 'principale') main = true;
+        else if (linkType === 'product' && ['photo', 'packshot', 'detouree'].includes(kind)) {
+          const ids = (
+            await t.query<{ id: string }>(
+              `select unnest(array[p.ref, p.ean, p.tci_ref] || coalesce((select array_agg(ps.supplier_ref) from product_suppliers ps where ps.product_id = p.id), '{}')) as id from products p where p.id = $1`,
+              [fields.entity_id],
+            )
+          ).rows.map((x) => x.id);
+          const cur = (
+            await t.query<{ original_name: string }>(
+              `select f.original_name from media_links l join media_assets m on m.id = l.asset_id join media_versions v on v.asset_id = m.id and v.version = m.current_version join files f on f.id = v.file_id
+               where l.entity_type = 'product' and l.entity_id = $1 and l.role = 'principale' limit 1`,
+              [fields.entity_id],
+            )
+          ).rows[0];
+          ({ main, byName: mainByName } = becomesMainPhoto({ asked: false, name: file.name, currentMainName: cur ? cur.original_name : null, ids }));
+        }
+        const role = main ? 'principale' : kind === 'packaging' || kind === 'bat' ? 'packaging' : 'galerie';
         if (role === 'principale') await t.query("update media_links set role = 'galerie' where entity_type = $1 and entity_id = $2 and role = 'principale'", [linkType, fields.entity_id]);
         await t.query('insert into media_links (asset_id, entity_type, entity_id, role) values ($1,$2,$3,$4)', [a.id, linkType, fields.entity_id, role]);
       }
-      await audit(t, p, 'media.depot', { type: linkType ?? 'media', id: fields.entity_id || a.id, label: fields.title || file.name }, { media: a.id, type: kind, doublon: f.duplicate });
-      return { id: a.id, fileId: f.id, duplicate: f.duplicate };
+      await audit(t, p, 'media.depot', { type: linkType ?? 'media', id: fields.entity_id || a.id, label: fields.title || file.name }, { media: a.id, type: kind, doublon: f.duplicate, ...(main ? { principale: mainByName ? 'choisie d’après le nom du fichier' : 'oui' } : {}) });
+      return { id: a.id, fileId: f.id, duplicate: f.duplicate, main, mainByName };
     });
     return c.json(out, 201);
   });

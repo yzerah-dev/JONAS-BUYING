@@ -64,13 +64,18 @@ export function orderRoutes() {
     const showAmounts = sees(p, 'prix_achat') || isSupplierSide(p);
     const rows = (
       await db.query<Record<string, unknown>>(
-        `select o.id, o.code, o.title, o.status, o.currency, o.incoterm, o.order_date::text, o.etd::text, o.eta::text, o.pi_number, o.is_demo, s.id as supplier_id, s.name as supplier_name, s.country as supplier_country,
+        `select o.id, o.code, o.title, o.status, o.currency, o.incoterm, o.order_date::text, o.etd::text, o.eta::text, o.pi_number, o.supplier_order, o.tci_order, o.is_demo, s.id as supplier_id, s.name as supplier_name, s.country as supplier_country,
            u.display_name as buyer_name,
            (select coalesce(sum(qty_ordered),0)::int from order_lines l where l.order_id = o.id) as qty_ordered,
            (select coalesce(sum(qty_produced),0)::int from order_lines l where l.order_id = o.id) as qty_produced,
            (select coalesce(sum(qty_shipped),0)::int from order_lines l where l.order_id = o.id) as qty_shipped,
            (select coalesce(sum(qty_received),0)::int from order_lines l where l.order_id = o.id) as qty_received,
            (select count(*)::int from order_lines l where l.order_id = o.id) as lines,
+           (select case when bool_or(l.cbm is null) then null else sum(l.cbm) end from order_lines l where l.order_id = o.id) as cbm,
+           -- Photo du premier article (visuel principal ; côté fournisseur, seulement un visuel officiel, comme pour le fichier lui-même)
+           (select mv.file_id from order_lines l join media_links ml on ml.entity_type = 'product' and ml.entity_id = l.product_id join media_assets ma on ma.id = ml.asset_id
+              join media_versions mv on mv.asset_id = ma.id and mv.version = ma.current_version
+             where l.order_id = o.id and ma.status <> 'corbeille' ${p.external ? 'and ma.is_official' : ''} order by l.sort_order, (ml.role = 'principale') desc limit 1) as photo_file_id,
            (select json_agg(json_build_object('code', ps.code, 'label', ps.label, 'status', ps.status, 'planned_on', ps.planned_on, 'actual_on', ps.actual_on) order by ps.sort_order) from production_steps ps where ps.order_id = o.id) as steps
            ${showAmounts ? ', (select sum(l.qty_ordered * l.unit_price) from order_lines l where l.order_id = o.id) as amount, (select bool_or(l.unit_price is null) from order_lines l where l.order_id = o.id) as amount_incomplete' : ''}
          from purchase_orders o join suppliers s on s.id = o.supplier_id left join users u on u.id = o.buyer_id

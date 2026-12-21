@@ -5,7 +5,7 @@
 import type { Db } from './db';
 import { PERMISSIONS, ROLES, ROLE_PERMISSIONS } from '../shared/permissions';
 
-export const REFDATA_VERSION = '2026-12-21.2';
+export const REFDATA_VERSION = '2026-12-21.3';
 
 export const DOCUMENT_TYPES: { code: string; label: string; family: string; confidentiality: string; expires?: boolean; circuit?: string }[] = [
   { code: 'cotation', label: 'Cotation', family: 'achats', confidentiality: 'interne' },
@@ -167,12 +167,16 @@ export async function ensureRefData(db: Db): Promise<boolean> {
       const ins = await t.query('insert into roles (code, label, kind, description, sort) values ($1,$2,$3,$4,$5) on conflict (code) do nothing returning code', [r.code, r.label, r.kind, r.description, i]);
       if (ins.rows.length) newRoles.add(r.code);
     }
+    // Droit ajouté depuis (ex. « Remplir la palette des produits », 21/12/2026) : il n'a jamais pu être réglé par
+    // l'administrateur, il est donc donné aux rôles qui l'ont par défaut ; les autres droits ne bougent pas.
+    const newPerms = new Set<string>();
     for (const p of PERMISSIONS) {
-      await t.query('insert into permissions (code, module, label, sensitive) values ($1,$2,$3,$4) on conflict (code) do nothing', [p.code, p.module, p.label, !!p.sensitive]);
+      const ins = await t.query('insert into permissions (code, module, label, sensitive) values ($1,$2,$3,$4) on conflict (code) do nothing returning code', [p.code, p.module, p.label, !!p.sensitive]);
+      if (ins.rows.length) newPerms.add(p.code);
     }
     for (const [role, perms] of Object.entries(ROLE_PERMISSIONS)) {
-      if (!newRoles.has(role)) continue;
-      for (const perm of perms) await t.query('insert into role_permissions values ($1,$2) on conflict do nothing', [role, perm]);
+      const grant = newRoles.has(role) ? perms : cur ? perms.filter((x) => newPerms.has(x)) : [];
+      for (const perm of grant) await t.query('insert into role_permissions values ($1,$2) on conflict do nothing', [role, perm]);
     }
     // Circuits déjà en base : on y ajoute seulement les nouveaux rôles prévus par défaut à chaque étape
     if (cur && newRoles.size) {

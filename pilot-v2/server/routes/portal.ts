@@ -8,6 +8,7 @@ import { principal, type AppEnv } from '../app';
 import { assertUuid, audit, badRequest, conflict, forbidden, isSupplierSide, notFound, type Principal } from '../core';
 import { emit, notifyUsers } from '../workflow';
 import { todayParis } from '../../shared/calc';
+import { lateOrders, type PortalAction } from '../../shared/portal';
 import { visibleOrder, ORDER_STATUS_LABEL } from './orders';
 
 function requireSupplier(p: Principal) {
@@ -50,7 +51,19 @@ export function portalRoutes() {
     // Documents attendus : packing list pour les commandes prêtes / chargées, facture pour les commandes chargées
     const docs = (await db.query<{ order_id: string; type_code: string }>("select l.entity_id as order_id, d.type_code from documents d join document_links l on l.document_id = d.id and l.entity_type = 'order' where d.supplier_id = any($1::uuid[]) and d.deleted_at is null", [sup])).rows;
     const today = todayParis();
-    const actions: { kind: string; label: string; order?: string; id: string; due?: string | null; level: 'urgent' | 'normal' }[] = [];
+    const actions: PortalAction[] = [];
+    // Dates de chargement dépassées : une seule action pour toutes les commandes concernées (V1, 21/12/2026)
+    const late = lateOrders(orders, today);
+    if (late.length)
+      actions.push({
+        kind: 'dates',
+        label: late.length > 1 ? `Mettre à jour les dates (${late.length} commandes)` : `Mettre à jour la date de chargement ${late[0].code}`,
+        id: late[0].id,
+        ids: late.map((o) => o.id),
+        order: late.length === 1 ? late[0].code : undefined,
+        due: late[0].etd,
+        level: 'urgent',
+      });
     for (const o of orders) {
       if (!o.confirmed) actions.push({ kind: 'confirmer', label: `Confirmer la commande ${o.code}`, id: o.id, order: o.code, due: null, level: 'urgent' });
       if (['en_production', 'confirme'].includes(o.status) && o.etd && o.etd >= today) actions.push({ kind: 'production', label: `Mettre à jour la production ${o.code}`, id: o.id, order: o.code, due: o.etd, level: 'normal' });

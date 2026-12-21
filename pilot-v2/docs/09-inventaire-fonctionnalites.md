@@ -39,6 +39,7 @@ Tests cités : `tests/api/*.test.ts` (API sur PostgreSQL) et `tests/e2e/beta.spe
 | Prix de revient détaillé (fret au m³, approche, douane, antidumping) ; « Manquant » si une donnée manque | Fait | droits (finance) |
 | Prix d'achat, revient et marge masqués sans droit (onglet absent) | Fait | droits, e2e designer |
 | Modification concurrente refusée (409) avec rechargement proposé | Fait | circuits |
+| Palette remplie par l'entrepôt : la Logistique modifie le niveau « palette » et rien d'autre ; fournisseur ni écriture ni lecture (V1 du 21/12/2026) | Fait | palette, e2e logistique |
 | Ajout de composants, prix « client », champs licence / réappro / marchés modifiables | **Non fait** (lecture seule) | — |
 
 ## 4. Médiathèque (DAM)
@@ -47,6 +48,7 @@ Tests cités : `tests/api/*.test.ts` (API sur PostgreSQL) et `tests/e2e/beta.spe
 |---|---|---|
 | Grille, recherche, type, mots-clés, « officiels uniquement », badge « Exemple » | Fait | e2e (parcours) |
 | Dépôt avec contrôle du type réel, empreinte et doublon ; versions ; association à un article ; archivage | Fait | circuits (fichiers) |
+| Fiche article : plusieurs photos déposées ensemble ; photo principale choisie d'après le nom du fichier (« RÉF$all » puis « RÉF »), annoncée avant le dépôt (V1 du 21/12/2026) | Fait | photo-principale, e2e médias |
 | Filtres mots-clés et « officiels » appliqués côté écran sur 300 médias au plus | Partiel | — |
 | Rendus (miniatures redimensionnées), recadrage | **Non fait** | — |
 
@@ -82,6 +84,8 @@ Tests cités : `tests/api/*.test.ts` (API sur PostgreSQL) et `tests/e2e/beta.spe
 | Confirmation de commande, avancement de production (plafonné), retard → tâche critique à l'acheteur | Fait | circuits |
 | Dépôt de documents (packing list, certificats), offres en réponse à une demande de prix | Fait | circuits |
 | BAT à exécuter, échanges « partenaire » uniquement | Fait | droits |
+| « Mes commandes » comme la liste interne : pastilles avec compteurs (À moi, En cours, Tous, chaque statut), n° proforma / votre n° / commande JONAS, photo du premier article dans sa vignette, dates (retard en rouge), production, prochaine action ; jamais de montant (V1 du 21/12/2026) | Fait | portail-commandes, e2e portail |
+| Dates de chargement dépassées : une seule action « Mettre à jour les dates » ; son lien n'ouvre que les commandes concernées (« Commandes concernées », « Tout afficher ») | Fait | portail-commandes, e2e portail |
 | Transitaire : ses conteneurs, dates modifiables, réception interdite, pas de coûts | Fait | droits, e2e transitaire |
 | Messages d'erreur du serveur traduits | **Non fait** : ils restent en français | — |
 

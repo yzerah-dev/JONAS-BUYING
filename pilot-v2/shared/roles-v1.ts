@@ -22,7 +22,8 @@ export type V1Perm =
   | 'logistics.booking'
   | 'users.manage'
   | 'pack.assign'
-  | 'logistics.correct';
+  | 'logistics.correct'
+  | 'product.pallet';
 export type V1Role = 'pilote' | 'direction' | 'acheteur' | 'designer' | 'validateur' | 'finance' | 'logistique' | 'fournisseur' | 'transitaire';
 
 export interface V1RoleDef {
@@ -48,6 +49,7 @@ const ALL_PERMS: V1Perm[] = [
   'users.manage',
   'pack.assign',
   'logistics.correct',
+  'product.pallet',
 ];
 
 /** Copie exacte de ROLE_DEFS (V1) */
@@ -62,13 +64,13 @@ export const V1_ROLE_DEFS: Record<V1Role, V1RoleDef> = {
     label: 'Direction',
     description: 'Vision complète, signature des proformas, validation Direction des packs, consolidation et booking des conteneurs.',
     modules: ALL_MODULES,
-    perms: ['proforma.sign', 'finance.view', 'pack.reject', 'pack.legal', 'pack.assign', 'logistics.plan', 'logistics.booking', 'users.manage'],
+    perms: ['proforma.sign', 'finance.view', 'pack.reject', 'pack.legal', 'pack.assign', 'logistics.plan', 'logistics.booking', 'users.manage', 'product.pallet'],
   },
   acheteur: {
     label: 'Acheteur',
     description: 'Proformas, développement produit, consolidation des conteneurs.',
     modules: ['home', 'proformas', 'produits', 'developpement', 'design', 'conteneurs', 'booking', 'fournisseurs', 'parametres'],
-    perms: ['proforma.edit', 'finance.view', 'dev.advance', 'logistics.plan', 'pack.reject', 'pack.assign'],
+    perms: ['proforma.edit', 'finance.view', 'dev.advance', 'logistics.plan', 'pack.reject', 'pack.assign', 'product.pallet'],
   },
   designer: {
     label: 'Designer',
@@ -90,9 +92,9 @@ export const V1_ROLE_DEFS: Record<V1Role, V1RoleDef> = {
   },
   logistique: {
     label: 'Logistique',
-    description: 'Plans de chargement, bookings, transit et réception.',
+    description: 'Plans de chargement, bookings, transit et réception ; palette des produits (entrepôt).',
     modules: ['home', 'proformas', 'produits', 'conteneurs', 'booking', 'fournisseurs', 'parametres'],
-    perms: ['logistics.plan', 'logistics.booking'],
+    perms: ['logistics.plan', 'logistics.booking', 'product.pallet'],
   },
   fournisseur: {
     label: 'Fournisseur',
@@ -146,6 +148,8 @@ export const V1_PERM_TO_V2: Record<V1Perm, string[]> = {
   'logistics.booking': ['logistique.write'],
   'logistics.correct': ['logistique.write'],
   'users.manage': ['admin.users'],
+  // Palette des produits remplie par l'entrepôt JONAS, plus par le fournisseur (V1, 21/12/2026)
+  'product.pallet': ['pim.palette.write'],
 };
 
 /** Toute l'équipe V1 : fichiers lus et déposés (0002, règle 104), fonctions IA (api/_membre.ts, règle 103) */

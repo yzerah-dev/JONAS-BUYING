@@ -342,3 +342,16 @@ a.kan-card:hover { border-color: var(--primary); text-decoration: none; }
 .profile:hover { border-color: var(--primary); }
 @media (max-width: 900px) { .login-wrap { grid-template-columns: 1fr; } .login-side { display: none; } .login-main { padding: 20px 16px; } }
 @keyframes spin { to { transform: rotate(360deg); } }
+
+/* Portail › Mes commandes (comme la liste interne, V1 du 21/12/2026) : pastilles de filtre avec compteurs, commandes concernées */
+.chips { display: flex; flex-wrap: wrap; gap: 6px; margin: 0 0 12px; }
+.chip { display: inline-flex; align-items: center; gap: 6px; border: 1px solid var(--border-strong); background: var(--surface); color: var(--text-2); border-radius: 999px; padding: 5px 11px; font: inherit; font-size: 13px; cursor: pointer; }
+.chip .n { font-size: 12px; font-weight: 600; color: var(--muted); }
+.chip.on { background: var(--primary-soft); color: var(--primary); border-color: transparent; font-weight: 600; }
+.chip.on .n { color: var(--primary); }
+.po-only { gap: 8px; cursor: default; }
+.po-only-x { display: inline-grid; place-items: center; width: 22px; height: 22px; border-radius: 50%; border: 0; background: transparent; color: inherit; cursor: pointer; }
+.po-only-x:hover { background: var(--surface); }
+.po-page .po-pic { position: relative; flex-shrink: 0; }
+.po-nums-inline { display: none; }
+@media (max-width: 1100px) { .po-table .po-num { display: none; } .po-nums-inline { display: block; } }

@@ -102,7 +102,8 @@ export function designRoutes() {
         [dp.product_id],
       )
     ).rows[0] as Record<string, unknown>;
-    const packaging = (await db.query('select level, length_cm, width_cm, height_cm, units_per, gross_kg, barcode from packaging_levels where product_id = $1', [dp.product_id])).rows;
+    // La palette est l'affaire de l'entrepôt JONAS : elle n'est ni demandée ni montrée au fournisseur
+    const packaging = (await db.query(`select level, length_cm, width_cm, height_cm, units_per, gross_kg, barcode from packaging_levels where product_id = $1${p.external ? " and level <> 'palette'" : ''}`, [dp.product_id])).rows;
     const bat = (
       await db.query<{ id: string; current_version: number; status: string }>(
         "select d.id, d.title, d.current_version, d.status from document_links l join documents d on d.id = l.document_id where l.entity_type = 'design_project' and l.entity_id = $1 and d.type_code = 'bat' and d.deleted_at is null order by d.created_at desc limit 1",

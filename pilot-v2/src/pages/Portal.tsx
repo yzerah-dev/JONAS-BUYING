@@ -4,8 +4,8 @@
  * (même si l'API lui renvoie le prix de sa propre commande, rien n'est affiché ici).
  */
 import { useEffect, useMemo, useState } from 'react';
-import { Link, useParams } from 'react-router-dom';
-import { AlertTriangle, CheckCircle2, Download, ExternalLink, FileText, Package, Send, Ship, Upload } from 'lucide-react';
+import { Link, useParams, useSearchParams } from 'react-router-dom';
+import { AlertTriangle, CheckCircle2, Download, ExternalLink, FileText, Package, Send, Ship, Upload, X } from 'lucide-react';
 import { api } from '../api';
 import { useAuth } from '../auth';
 import { useT } from '../i18n';
@@ -13,6 +13,7 @@ import { CONTAINER_STATUS, DOC_STATUS, ORDER_STATUS, STEP_STATUS, daysFromToday,
 import { ApiImage, Bar, Card, Empty, ErrorBox, Field, Loading, Modal, Pill, useAction, useApi, useToast } from '../ui';
 import { openFile } from './Design';
 import { fmtSize, type DocType } from './Documents';
+import { lateOrders, portalActionLink, type PortalAction } from '../../shared/portal';
 
 // =====================================================================
 // Textes propres au portail (en complément de src/i18n.ts)
@@ -115,6 +116,20 @@ const D = {
   all: { fr: 'Tous', en: 'All', zh: '全部' },
   pending: { fr: 'En cours', en: 'In progress', zh: '进行中' },
   noAccess: { fr: 'Cet espace est réservé aux fournisseurs.', en: 'This area is for suppliers only.', zh: '此区域仅供供应商使用。' },
+  mine: { fr: 'À moi', en: 'For me', zh: '待我处理' },
+  concerned: { fr: 'Commandes concernées', en: 'Orders concerned', zh: '相关订单' },
+  showAll: { fr: 'Tout afficher', en: 'Show all', zh: '显示全部' },
+  ordersN: { fr: 'commandes', en: 'orders', zh: '个订单' },
+  pcs2: { fr: 'pièces', en: 'pcs', zh: '件' },
+  produced: { fr: 'produites', en: 'produced', zh: '已生产' },
+  volume: { fr: 'Volume', en: 'Volume', zh: '体积' },
+  missing: { fr: 'Manquant', en: 'Missing', zh: '缺失' },
+  piNo: { fr: 'N° proforma', en: 'Proforma no.', zh: '形式发票号' },
+  yourOrder: { fr: 'Votre n° de commande', en: 'Your order no.', zh: '贵方订单号' },
+  jonasOrder: { fr: 'Commande JONAS', en: 'JONAS order', zh: 'JONAS 订单号' },
+  nextAction: { fr: 'Prochaine action', en: 'Next action', zh: '下一步' },
+  nothingToDo: { fr: 'Rien à faire', en: 'Nothing to do', zh: '无待办' },
+  late: { fr: 'En retard', en: 'Late', zh: '已延误' },
 } satisfies Record<string, Tr>;
 type DKey = keyof typeof D;
 
@@ -124,6 +139,7 @@ const ACTION_TEXT: Record<string, Tr> = {
   document: { fr: 'Déposer la packing list', en: 'Upload the packing list', zh: '上传装箱单' },
   rfq: { fr: 'Répondre à la demande de prix', en: 'Answer the request for quotation', zh: '回复询价' },
   bat: { fr: 'Appliquer et confirmer le BAT', en: 'Apply and confirm the artwork', zh: '执行并确认印刷稿' },
+  dates: { fr: 'Mettre à jour les dates', en: 'Update the dates', zh: '更新日期' },
 };
 const ORDER_ST: Record<string, Tr> = {
   brouillon: { fr: 'Brouillon', en: 'Draft', zh: '草稿' },
@@ -208,7 +224,7 @@ const partnerTypes = (types: DocType[]) => types.filter((t) => !['finance', 'jur
 // ---------- Types ----------
 interface HomeData {
   supplier: { id: string; name: string; country: string | null } | null;
-  actions: { kind: string; label: string; id: string; order?: string; due?: string | null; level: 'urgent' | 'normal' }[];
+  actions: PortalAction[];
   orders: { id: string; code: string; title: string | null; status: string; etd: string | null; eta: string | null; qty_ordered: number; qty_produced: number; lines: number; confirmed: boolean }[];
   rfqs: { id: string; status: string; due_on: string | null; title: string | null; target_qty: number | null }[];
   bats: { id: string; code: string; title: string; status: string; ref: string | null; name: string }[];
@@ -224,6 +240,11 @@ interface OrderRow {
   qty_ordered: number;
   qty_produced: number;
   lines: number;
+  pi_number: string | null;
+  supplier_order: string | null;
+  tci_order: string | null;
+  cbm: number | string | null;
+  photo_file_id: string | null;
 }
 interface OrderDetail {
   order: { id: string; code: string; title: string | null; status: string; etd: string | null; eta: string | null; incoterm: string | null; pi_number: string | null };
@@ -295,10 +316,12 @@ function SupplierHome() {
   if (!data) return <div className="page"><ErrorBox error={error} retry={reload} /></div>;
   const actionText = (a: HomeData['actions'][number]) => {
     const base = ACTION_TEXT[a.kind] ? m(ACTION_TEXT, a.kind) : a.label;
-    const extra = a.order ?? (a.kind === 'rfq' ? data.rfqs.find((r) => r.id === a.id)?.title : a.kind === 'bat' ? data.bats.find((b) => b.id === a.id)?.title : null);
+    const many = (a.ids?.length ?? 0) > 1 ? `${a.ids!.length} ${l('ordersN')}` : null;
+    const extra = a.order ?? many ?? (a.kind === 'rfq' ? data.rfqs.find((r) => r.id === a.id)?.title : a.kind === 'bat' ? data.bats.find((b) => b.id === a.id)?.title : null);
     return extra ? `${base} · ${extra}` : base;
   };
-  const actionLink = (a: HomeData['actions'][number]) => (a.kind === 'bat' ? `/portail/bat/${a.id}` : a.kind === 'rfq' ? null : `/portail/commandes/${a.id}`);
+  // Une action qui regroupe plusieurs commandes n'ouvre que les commandes concernées (shared/portal.ts)
+  const actionLink = portalActionLink;
 
   return (
     <div className="page">
@@ -552,24 +575,63 @@ export function PortalOrders() {
   const t = useT();
   const { l, m } = useL();
   const { data, error, loading, reload } = useApi<OrderRow[]>('/orders');
-  const [filter, setFilter] = useState<'open' | 'all'>('open');
-  const rows = (data ?? []).filter((o) => filter === 'all' || !['cloture', 'annule', 'receptionne'].includes(o.status));
+  // Actions du fournisseur (même règle que l'accueil) : « À moi » et « Prochaine action » de chaque commande
+  const home = useApi<HomeData>('/portal/home');
+  const [params, setParams] = useSearchParams();
+  // Lien d'une action groupée (ex. « Mettre à jour les dates ») : seulement les commandes concernées
+  const only = (params.get('ids') ?? '').split(',').filter(Boolean);
+  const focus = only.length ? params.get('k') : null;
+  const [filter, setFilter] = useState<string>('open');
+  const all = data ?? [];
+  const actions = home.data?.actions ?? [];
+  const today = todayParis();
+  const late = new Set(lateOrders(all, today).map((o) => o.id));
+  const actionsOf = (id: string) => {
+    const own = actions.filter((a) => a.kind !== 'rfq' && a.kind !== 'bat' && (a.ids ? a.ids.includes(id) : a.id === id));
+    return focus ? [...own.filter((a) => a.kind === focus), ...own.filter((a) => a.kind !== focus)] : own;
+  };
+  const closed = (o: OrderRow) => ['cloture', 'annule', 'receptionne'].includes(o.status);
+  const match = (o: OrderRow, f: string) => (f === 'all' ? true : f === 'open' ? !closed(o) : f === 'mine' ? actionsOf(o.id).length > 0 : o.status === f);
+  const statuses = [...new Set(all.map((o) => o.status))];
+  const chips: { key: string; label: string }[] = [
+    { key: 'mine', label: l('mine') },
+    { key: 'open', label: l('pending') },
+    { key: 'all', label: l('all') },
+    ...statuses.map((st) => ({ key: st, label: m(ORDER_ST, st) })),
+  ];
+  const rows = only.length ? all.filter((o) => only.includes(o.id)) : all.filter((o) => match(o, filter));
+  const showAll = (f?: string) => {
+    setParams({}, { replace: true });
+    if (f) setFilter(f);
+  };
+  const qty = rows.reduce((n, o) => n + (Number(o.qty_ordered) || 0), 0);
+  const produced = rows.reduce((n, o) => n + (Number(o.qty_produced) || 0), 0);
+  const vols = rows.map((o) => (o.cbm == null ? null : Number(o.cbm)));
+  const cbm = vols.some((v) => v == null) ? null : vols.reduce<number>((n, v) => n + (v ?? 0), 0);
   return (
-    <div className="page">
+    <div className="page po-page">
       <div className="page-head">
         <div>
           <h1>{t('portal.orders')}</h1>
-        </div>
-        <div className="actions">
-          <div className="seg" role="group" aria-label={t('portal.status')}>
-            <button className={filter === 'open' ? 'on' : ''} onClick={() => setFilter('open')}>
-              {l('pending')}
-            </button>
-            <button className={filter === 'all' ? 'on' : ''} onClick={() => setFilter('all')}>
-              {l('all')}
-            </button>
+          <div className="sub po-summary">
+            {rows.length} {l('ordersN')} · {fmtNum(qty)} {l('pcs2')} · {fmtNum(produced)} {l('produced')} · {l('volume')} {cbm == null ? <span className="muted">{l('missing')}</span> : `${fmtNum(cbm, 1)} m³`}
           </div>
         </div>
+      </div>
+      <div className="chips" role="group" aria-label={t('portal.status')}>
+        {only.length > 0 && (
+          <span className="chip on po-only">
+            {l('concerned')} <b className="n">{rows.length}</b>
+            <button className="po-only-x" onClick={() => showAll()} aria-label={l('showAll')} title={l('showAll')}>
+              <X size={13} />
+            </button>
+          </span>
+        )}
+        {chips.map((c) => (
+          <button key={c.key} className={`chip ${!only.length && filter === c.key ? 'on' : ''}`} onClick={() => (only.length ? showAll(c.key) : setFilter(c.key))}>
+            {c.label} <span className="n">{all.filter((o) => match(o, c.key)).length}</span>
+          </button>
+        ))}
       </div>
       <ErrorBox error={error} retry={reload} />
       {loading && !data ? (
@@ -579,39 +641,69 @@ export function PortalOrders() {
       ) : (
         <div className="card">
           <div className="table-wrap">
-            <table className="tbl">
+            <table className="tbl po-table">
               <thead>
                 <tr>
                   <th>{l('code')}</th>
+                  <th className="po-num">{l('piNo')}</th>
+                  <th className="po-num">{l('yourOrder')}</th>
+                  <th className="po-num">{l('jonasOrder')}</th>
                   <th>{t('portal.status')}</th>
-                  <th>{l('incoterm')}</th>
-                  <th>{t('portal.loadingDate')}</th>
-                  <th>{l('eta')}</th>
-                  <th className="num">{l('lines')}</th>
+                  <th>
+                    {t('portal.loadingDate')} → {l('eta')}
+                  </th>
                   <th>{l('progress')}</th>
+                  <th>{l('nextAction')}</th>
                 </tr>
               </thead>
               <tbody>
-                {rows.map((o) => (
-                  <tr key={o.id}>
-                    <td>
-                      <Link to={`/portail/commandes/${o.id}`} className="strong mono">
-                        {o.code}
-                      </Link>
-                      {o.title && <div className="muted small ellipsis" style={{ maxWidth: 260 }}>{o.title}</div>}
-                    </td>
-                    <td>
-                      <Pill tone={ORDER_STATUS[o.status]?.tone}>{m(ORDER_ST, o.status)}</Pill>
-                    </td>
-                    <td>{o.incoterm ?? '—'}</td>
-                    <td>{pd(o.etd)}</td>
-                    <td>{pd(o.eta)}</td>
-                    <td className="num">{o.lines}</td>
-                    <td style={{ minWidth: 140 }}>
-                      <ProdBar produced={Number(o.qty_produced) || 0} ordered={Number(o.qty_ordered) || 0} />
-                    </td>
-                  </tr>
-                ))}
+                {rows.map((o) => {
+                  const next = actionsOf(o.id)[0];
+                  return (
+                    <tr key={o.id}>
+                      <td>
+                        <div className="row" style={{ gap: 10, alignItems: 'center', flexWrap: 'nowrap' }}>
+                          <ApiImage fileId={o.photo_file_id} alt={o.title ?? o.code} className="thumb po-pic" />
+                          <div className="col" style={{ gap: 0, minWidth: 0 }}>
+                            <Link to={`/portail/commandes/${o.id}`} className="strong mono">
+                              {o.code}
+                            </Link>
+                            {o.title && <div className="muted small ellipsis" style={{ maxWidth: 240 }}>{o.title}</div>}
+                            <div className="muted small po-nums-inline">
+                              {[o.pi_number, o.supplier_order, o.tci_order].map((x) => x ?? '—').join(' · ')}
+                            </div>
+                          </div>
+                        </div>
+                      </td>
+                      <td className="po-num mono small">{o.pi_number ?? '—'}</td>
+                      <td className="po-num mono small">{o.supplier_order ?? '—'}</td>
+                      <td className="po-num mono small">{o.tci_order ?? '—'}</td>
+                      <td>
+                        <Pill tone={ORDER_STATUS[o.status]?.tone}>{m(ORDER_ST, o.status)}</Pill>
+                        {late.has(o.id) && (
+                          <div>
+                            <Pill tone="red">{l('late')}</Pill>
+                          </div>
+                        )}
+                      </td>
+                      <td className="small" style={{ whiteSpace: 'nowrap', color: late.has(o.id) ? 'var(--red)' : undefined }}>
+                        {pd(o.etd)} → {pd(o.eta)}
+                      </td>
+                      <td style={{ minWidth: 130 }}>
+                        <ProdBar produced={Number(o.qty_produced) || 0} ordered={Number(o.qty_ordered) || 0} />
+                      </td>
+                      <td>
+                        {next ? (
+                          <Link className={`btn sm ${next.level === 'urgent' ? 'primary' : ''} po-go`} to={`/portail/commandes/${o.id}`}>
+                            {m(ACTION_TEXT, next.kind)}
+                          </Link>
+                        ) : (
+                          <span className="muted small">{l('nothingToDo')}</span>
+                        )}
+                      </td>
+                    </tr>
+                  );
+                })}
               </tbody>
             </table>
           </div>

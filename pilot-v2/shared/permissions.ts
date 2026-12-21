@@ -54,6 +54,7 @@ export const PERMISSIONS: PermDef[] = [
   { code: 'reporting.view', module: 'pilotage', label: 'Reporting' },
   { code: 'pim.read', module: 'pim', label: 'Consulter les articles' },
   { code: 'pim.write', module: 'pim', label: 'Modifier les articles' },
+  { code: 'pim.palette.write', module: 'pim', label: 'Remplir la palette des produits (entrepôt)' },
   { code: 'pim.import', module: 'pim', label: 'Importer / modifier en masse' },
   { code: 'pim.export', module: 'pim', label: 'Exporter' },
   { code: 'pim.classification.admin', module: 'pim', label: 'Enrichir la classification et les attributs' },
@@ -175,4 +176,14 @@ export function rolePermissions(roles: string[], table: Record<string, string[]>
   const out = new Set<string>();
   for (const r of roles) for (const p of table[r] ?? []) out.add(p);
   return out;
+}
+
+/**
+ * Niveau de conditionnement modifiable par une personne (règle unique, écran et serveur) :
+ * tous les niveaux avec « Modifier les articles » ; la palette aussi avec « Remplir la palette des produits »
+ * (entrepôt JONAS, donné à la Logistique). Jamais un partenaire externe : la palette n'est plus demandée au fournisseur.
+ */
+export function canWritePackaging(has: (perm: string) => boolean, level: string, external = false): boolean {
+  if (external) return false;
+  return has('pim.write') || (level === 'palette' && has('pim.palette.write'));
 }

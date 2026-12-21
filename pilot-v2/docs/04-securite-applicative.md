@@ -44,6 +44,7 @@ Ce document décrit ce que **le code** garantit. La sécurité du serveur (pare-
 | Faire avancer le développement | modifier les articles |
 | Consolidation, bookings, corrections | bookings, conteneurs, réceptions |
 | Gérer les utilisateurs | gérer les utilisateurs et les droits |
+| Remplir la palette des produits (entrepôt ; Logistique, Direction, Acheteur — V1 du 21/12/2026) | remplir la palette des produits (`pim.palette.write`) : niveau « palette » seulement |
 | Modifier une fiche produit (Pilote, Direction, Acheteur) | modifier, importer, exporter les articles, déposer des médias, saisir les prix de vente |
 | Pilote | tous les droits internes (accès complet) |
 
@@ -55,6 +56,8 @@ Circuits de validation : l'étape 1 du BAT (graphisme) est ouverte à la Directi
 - **Tâches automatiques des métiers sans compte** (décision de la direction du 21/12/2026). Aucun compte V1 n'a les rôles Réglementaire, Marketing ou Qualité. Leurs tâches automatiques vont donc à « Validation pack » (contrôle du dossier documentaire, contrôle des mentions du BAT) et à « Direction » (validation marketing du BAT, programmation de l'inspection finale). Les responsables des étapes du planning de commande suivent la même règle. Le dossier documentaire est contrôlé **article par article** : en V1, « Validation pack » ouvre les fiches produit mais pas les commandes. Sur une base déjà installée, seules les règles restées telles qu'à l'origine sont modifiées ; les délais et priorités réglés par l'administrateur sont gardés.
 - **Périmètres (ABAC)** : un compte peut être limité à des marques, des branches de classification, des fournisseurs. Chaque liste et chaque fiche applique le périmètre côté serveur (`productScopeSql`, `orderScopeSql`, `containerScopeSql`, `documentScopeSql`, `mediaScopeSql`).
 - **Comptes externes** (fournisseur, usine, transitaire, laboratoire…) : ils ne gardent que les permissions `portail.*`, quel que soit le rôle attribué par erreur. Un fournisseur ne voit que ses commandes, jamais les brouillons ni celles en attente de validation interne, et jamais les commandes des autres.
+- **Palette des produits** (V1 du 21/12/2026) : remplie par l'entrepôt JONAS, plus demandée au fournisseur. Une seule règle pour l'écran et le serveur (`canWritePackaging`, `shared/permissions.ts`) : « Modifier les articles » ouvre tous les niveaux de conditionnement ; « Remplir la palette des produits » ouvre la palette seule ; un compte externe n'écrit jamais. Le niveau palette n'est renvoyé ni sur la fiche article ni sur le BAT d'un compte externe. Sur une base déjà installée, un droit nouveau est donné aux rôles qui l'ont par défaut ; les droits réglés par l'administrateur ne bougent pas.
+- **Photo principale d'un article** (V1 du 21/12/2026) : choisie par le serveur au dépôt (`shared/photos.ts`) : demandée explicitement, ou premier visuel de l'article, ou nom de fichier qui désigne mieux l'article (« RÉF$all » > « RÉF », réf. JONAS, EAN, réf. TCI ou fournisseur). Le choix est tracé dans le journal.
 - **Élément invisible = introuvable** : un élément hors périmètre répond 404 (pas 403), pour ne pas révéler son existence.
 - **Masquage des champs** : prix d'achat, prix de revient, marge, coordonnées bancaires (affichées « •••• 1234 ») ne sortent de l'API que pour les permissions correspondantes. Le journal retire aussi ces champs.
 

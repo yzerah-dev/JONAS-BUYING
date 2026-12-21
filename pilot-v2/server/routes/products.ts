@@ -26,6 +26,7 @@ import {
   type Principal,
 } from '../core';
 import type { Db } from '../db';
+import { canWritePackaging } from '../../shared/permissions';
 import { cbmFromDims, completeness, isValidEan13, landedCost, markupRate, marginOnCost, qtyPerContainer, todayParis } from '../../shared/calc';
 
 const STATUSES = ['idee', 'sourcing', 'developpement', 'actif', 'arrete', 'archive'] as const;
@@ -315,7 +316,8 @@ export function productRoutes() {
     const components = (
       await db.query('select c.qty, p.id, p.ref, p.name, p.ean from product_components c join products p on p.id = c.component_product_id where c.parent_product_id = $1', [id])
     ).rows;
-    const packaging = (await db.query<Record<string, number | string | null>>('select * from packaging_levels where product_id = $1', [id])).rows.map((l): Record<string, number | string | null> => ({
+    // Palette : remplie par l'entrepôt JONAS, ni demandée ni montrée au fournisseur
+    const packaging = (await db.query<Record<string, number | string | null>>(`select * from packaging_levels where product_id = $1${p.external ? " and level <> 'palette'" : ''}`, [id])).rows.map((l): Record<string, number | string | null> => ({
       ...l,
       cbm: cbmFromDims(Number(l.length_cm), Number(l.width_cm), Number(l.height_cm)) ?? null,
     }));
@@ -555,7 +557,7 @@ export function productRoutes() {
         qtyReceived: (orders as { qty_received: number }[]).reduce((s, o) => s + o.qty_received, 0),
       },
       tabs,
-      perms: { edit: can(p, 'pim.write'), dam: can(p, 'dam.write'), ged: can(p, 'ged.write'), prixAchatWrite: can(p, 'prix.achat.write'), prixVenteWrite: can(p, 'prix.vente.write') },
+      perms: { edit: can(p, 'pim.write'), packaging: ['unite', 'inner', 'master', 'display', 'palette'].filter((lv) => canWritePackaging((x) => can(p, x), lv, p.external)), dam: can(p, 'dam.write'), ged: can(p, 'ged.write'), prixAchatWrite: can(p, 'prix.achat.write'), prixVenteWrite: can(p, 'prix.vente.write') },
     });
   });
 
@@ -659,10 +661,12 @@ export function productRoutes() {
   // ---- Conditionnement (unité, inner, master, display, palette) ----
   r.put('/products/:id/packaging/:level', async (c) => {
     const p = principal(c);
-    requirePerm(p, 'pim.write');
+    const level = z.enum(['unite', 'inner', 'master', 'display', 'palette']).parse(c.req.param('level'));
+    // La palette est remplie par l'entrepôt JONAS (droit « Remplir la palette des produits », donné à la Logistique) ;
+    // les autres niveaux restent réservés à ceux qui modifient les articles. Jamais par le fournisseur.
+    if (!canWritePackaging((x) => can(p, x), level, p.external)) throw forbidden(level === 'palette' ? 'La palette est remplie par l’entrepôt JONAS (droit « Remplir la palette des produits »).' : "Vous n'avez pas le droit de modifier les articles.");
     const { db } = c.get('deps');
     const prod = await visibleProduct(db, p, c.req.param('id'));
-    const level = z.enum(['unite', 'inner', 'master', 'display', 'palette']).parse(c.req.param('level'));
     const num = z.number().min(0).max(100000).nullable().optional();
     const b = z
       .object({ length_cm: num, width_cm: num, height_cm: num, gross_kg: num, net_kg: num, units_per: z.number().int().min(0).max(1_000_000).nullable().optional(), barcode: z.string().max(40).nullable().optional(), per_layer: z.number().int().min(0).nullable().optional(), layers: z.number().int().min(0).nullable().optional(), stackable: z.boolean().nullable().optional(), constraints: z.string().max(500).nullable().optional() })

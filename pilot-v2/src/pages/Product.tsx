@@ -8,6 +8,7 @@ import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { AlertTriangle, ArrowLeft, CalendarClock, FileText, History, Image as ImageIcon, MessageSquare, Package, Pencil, Plus, Save, Star, Upload } from 'lucide-react';
 import { api, ApiError } from '../api';
 import { useAuth } from '../auth';
+import { pickMainPhoto, type ProductIds } from '../../shared/photos';
 import { CONTAINER_STATUS, DESIGN_STATUS, DOC_STATUS, fmtDate, fmtDateTime, fmtMoney, fmtNum, fmtPct, ORDER_STATUS, PRIORITY, PRODUCT_STATUS, relDays, TASK_STATUS, timeAgo, todayParis } from '../format';
 import { ApiImage, Bar, Card, Empty, ErrorBox, Field, Loading, Missing, Modal, Pill, Reserved, Ring, StatusPill, Tabs, useAction, useApi, useToast } from '../ui';
 import { cbmPerPiece, isValidEan13, qtyPerContainer } from '../../shared/calc';
@@ -108,7 +109,8 @@ interface Detail {
   };
   counts: { media: number; documents: number; documentsMissing: number; packagingValidated: { title: string; status: string; approved_version: number | null } | null; ordersActive: number; validationsPending: number; shipments: number; qtyOrdered: number; qtyReceived: number };
   tabs: string[];
-  perms: { edit: boolean; dam: boolean; ged: boolean; prixAchatWrite: boolean; prixVenteWrite: boolean };
+  /** packaging : niveaux de conditionnement modifiables (la Logistique remplit seulement la palette) */
+  perms: { edit: boolean; packaging: string[]; dam: boolean; ged: boolean; prixAchatWrite: boolean; prixVenteWrite: boolean };
 }
 interface Refs {
   brands: { id: string; code: string; name: string }[];
@@ -1008,51 +1010,72 @@ function MediaTab({ d, reload }: { d: Detail; reload: () => void }) {
           ))}
         </div>
       )}
-      {open && <MediaUploadModal productId={d.product.id} onClose={() => setOpen(false)} onDone={() => (setOpen(false), reload())} />}
+      {open && <MediaUploadModal productId={d.product.id} ids={[d.product.ref, d.product.ean, d.product.tci_ref as string | null, ...d.suppliers.map((x) => x.supplier_ref)]} onClose={() => setOpen(false)} onDone={() => (setOpen(false), reload())} />}
     </Card>
   );
 }
-function MediaUploadModal({ productId, onClose, onDone }: { productId: string; onClose: () => void; onDone: () => void }) {
-  const [file, setFile] = useState<File | null>(null);
+function MediaUploadModal({ productId, ids, onClose, onDone }: { productId: string; ids: ProductIds; onClose: () => void; onDone: () => void }) {
+  const [files, setFiles] = useState<File[]>([]);
   const [title, setTitle] = useState('');
   const [kind, setKind] = useState('photo');
   const [tags, setTags] = useState('');
   const [main, setMain] = useState(false);
-  const { run, busy } = useAction();
+  const [busy, setBusy] = useState(false);
+  const toast = useToast();
+  const several = files.length > 1;
+  const photoKind = ['photo', 'packshot', 'detouree'].includes(kind);
+  // Même règle que le serveur (shared/photos.ts) : « RÉF$all » (tous les coloris) puis « RÉF », la première à égalité
+  const named = photoKind && !main ? pickMainPhoto(files, (f) => f.name, ids) : undefined;
   const send = async () => {
-    if (!file) return;
-    const f = new FormData();
-    f.set('file', file);
-    f.set('title', title.trim() || file.name);
-    f.set('kind', kind);
-    f.set('tags', tags);
-    f.set('entity_type', 'product');
-    f.set('entity_id', productId);
-    if (main) f.set('role', 'principale');
-    const r = await run(() => api.upload<{ duplicate: boolean }>('/media', f), 'Média ajouté.');
-    if (r) onDone();
+    if (!files.length) return;
+    setBusy(true);
+    let ok = 0;
+    let chosen: string | null = null;
+    try {
+      // Dans l'ordre choisi : la meilleure photo d'après son nom devient la principale (le serveur décide)
+      for (const file of files) {
+        const f = new FormData();
+        f.set('file', file);
+        f.set('title', several ? file.name : title.trim() || file.name);
+        f.set('kind', kind);
+        f.set('tags', tags);
+        f.set('entity_type', 'product');
+        f.set('entity_id', productId);
+        if (main && !several) f.set('role', 'principale');
+        const r = await api.upload<{ duplicate: boolean; main: boolean; mainByName: boolean }>('/media', f);
+        ok++;
+        if (r.mainByName) chosen = file.name;
+      }
+      toast(`${ok > 1 ? `${ok} médias ajoutés` : 'Média ajouté'}.${chosen ? ` · photo principale : ${chosen}` : ''}`, 'ok');
+      onDone();
+    } catch (e) {
+      toast(`${ok ? `${ok} média(s) ajouté(s), puis : ` : ''}${e instanceof ApiError ? e.message : 'dépôt impossible : réessayez.'}`, 'error');
+      if (ok) onDone();
+    } finally {
+      setBusy(false);
+    }
   };
   return (
     <Modal
-      title="Ajouter un média"
+      title="Ajouter des médias"
       onClose={onClose}
       footer={
         <>
           <button className="btn" onClick={onClose}>
             Annuler
           </button>
-          <button className="btn primary" disabled={!file || busy} onClick={send}>
-            Déposer
+          <button className="btn primary" disabled={!files.length || busy} onClick={send}>
+            Déposer{several ? ` ${files.length} fichiers` : ''}
           </button>
         </>
       }
     >
       <div className="form-grid">
-        <Field label="Fichier *">
-          <input className="input" type="file" onChange={(e) => setFile(e.target.files?.[0] ?? null)} />
+        <Field label="Fichier(s) *" hint="Plusieurs fichiers possibles (photos d’un même article)">
+          <input className="input" type="file" multiple aria-label="Fichiers" onChange={(e) => setFiles([...(e.target.files ?? [])])} />
         </Field>
-        <Field label="Titre">
-          <input className="input" value={title} onChange={(e) => setTitle(e.target.value)} placeholder={file?.name ?? ''} />
+        <Field label="Titre" hint={several ? 'Chaque média prend le nom de son fichier' : undefined}>
+          <input className="input" value={several ? '' : title} disabled={several} onChange={(e) => setTitle(e.target.value)} placeholder={several ? '' : (files[0]?.name ?? '')} />
         </Field>
         <Field label="Type">
           <select className="select" value={kind} onChange={(e) => setKind(e.target.value)}>
@@ -1067,9 +1090,27 @@ function MediaUploadModal({ productId, onClose, onDone }: { productId: string; o
           <input className="input" value={tags} onChange={(e) => setTags(e.target.value)} />
         </Field>
       </div>
-      <label className="row small">
-        <input type="checkbox" checked={main} onChange={(e) => setMain(e.target.checked)} /> Visuel principal de l’article
-      </label>
+      {several && (
+        <ul className="small media-files" style={{ margin: '8px 0', paddingLeft: 18 }}>
+          {files.map((f) => (
+            <li key={f.name + f.size}>
+              {f.name}
+              {named === f && <b style={{ color: 'var(--green)' }}> · photo principale</b>}
+            </li>
+          ))}
+        </ul>
+      )}
+      {!several && (
+        <label className="row small">
+          <input type="checkbox" checked={main} onChange={(e) => setMain(e.target.checked)} /> Visuel principal de l’article
+          {named && !main && <b style={{ color: 'var(--green)' }}> · photo principale d’après le nom du fichier</b>}
+        </label>
+      )}
+      {photoKind && (
+        <p className="muted small" style={{ marginTop: 6 }}>
+          Photo principale choisie d’après le nom : « réf$all » (tous les coloris), puis « réf » (réf. JONAS, EAN, réf. TCI ou fournisseur).
+        </p>
+      )}
     </Modal>
   );
 }
@@ -1212,7 +1253,10 @@ function DesignTab({ d }: { d: Detail }) {
 
 // ---------- Conditionnements ----------
 function PackagingTab({ d, reload }: { d: Detail; reload: () => void }) {
+  const { me } = useAuth();
   const [edit, setEdit] = useState<string | null>(null);
+  // Palette : remplie par l'entrepôt JONAS, plus demandée ni montrée au fournisseur
+  const levels = PACK_LEVELS.filter(([lv]) => !me?.external || lv !== 'palette');
   const by = new Map(d.packaging.map((x) => [x.level, x]));
   const master = by.get('master');
   const q40 = d.finance?.qtyPer40HC ?? qtyPerContainer(master?.cbm, num(master?.units_per)) ?? null;
@@ -1252,7 +1296,7 @@ function PackagingTab({ d, reload }: { d: Detail; reload: () => void }) {
               </tr>
             </thead>
             <tbody>
-              {PACK_LEVELS.map(([lv, label]) => {
+              {levels.map(([lv, label]) => {
                 const x = by.get(lv);
                 return (
                   <tr key={lv}>
@@ -1266,7 +1310,7 @@ function PackagingTab({ d, reload }: { d: Detail; reload: () => void }) {
                     <td className="small">{x && (num(x.per_layer) || num(x.layers)) ? `${fmtNum(num(x.per_layer))} / couche × ${fmtNum(num(x.layers))} couches` : '—'}</td>
                     <td className="small">{x?.stackable == null ? '—' : x.stackable ? 'Oui' : 'Non'}</td>
                     <td>
-                      {d.perms.edit && (
+                      {d.perms.packaging.includes(lv) && (
                         <button className="btn ghost sm" onClick={() => setEdit(lv)} aria-label={`Modifier le niveau ${label}`}>
                           <Pencil size={14} />
                         </button>
