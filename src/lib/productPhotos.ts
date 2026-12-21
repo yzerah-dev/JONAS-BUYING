@@ -70,6 +70,29 @@ export async function storePhotos(p: Pick<Product, 'id' | 'supplierId'>, files: 
 
 const key = (s: string) => s.toUpperCase().replace(/[^A-Z0-9]/g, '');
 
+/**
+ * Photo principale d'après le nom du fichier, convention des photos JONAS (« 34039.jpg », « 34039$1.jpg »… « 34039$all.jpg ») :
+ * 2 = tous les coloris (« RÉF$all »), 1 = nom exact du produit (réf. JONAS, EAN ou réf. fournisseur), 0 = autre photo.
+ */
+export function mainPhotoRank(name: string, p: Pick<Product, 'ref' | 'ean' | 'supplierRef'>): number {
+  const stem = name.replace(/\.[^.]+$/, '').trim();
+  const ids = new Set([p.ref, p.ean, p.supplierRef].filter((x): x is string => !!x && !!key(x)).map(key));
+  const all = /^(.*?)[\s_$-]+all$/i.exec(stem);
+  if (all && ids.has(key(all[1]))) return 2;
+  return ids.has(key(stem)) ? 1 : 0;
+}
+
+/** Parmi des photos importées, celle qui devient la principale (meilleur rang, la première à égalité) ; aucune si aucun nom ne s'y prête */
+export function pickMainPhoto<T>(items: T[], nameOf: (x: T) => string, p: Pick<Product, 'ref' | 'ean' | 'supplierRef'>): T | undefined {
+  let best: T | undefined;
+  let rank = 0;
+  for (const x of items) {
+    const r = mainPhotoRank(nameOf(x), p);
+    if (r > rank) [best, rank] = [x, r];
+  }
+  return best;
+}
+
 export interface PhotoMatch {
   file: File;
   product?: Product;
@@ -79,7 +102,7 @@ export interface PhotoMatch {
 }
 
 /**
- * Rapproche chaque photo d'un produit d'après son nom : « LTM007.jpg », « LTM007-2.jpg », « LTM007_dos.png »,
+ * Rapproche chaque photo d'un produit d'après son nom : « LTM007.jpg », « LTM007-2.jpg », « LTM007_dos.png », « 34039$all.jpg »,
  * « 3701571431633.jpg » (EAN) ou « 71726 (1).jpg » (réf. fournisseur). Les photos d'un même produit
  * sont rangées par nom, celle sans suffixe en premier.
  */
@@ -111,7 +134,7 @@ export function matchPhotoFiles(files: File[], products: Product[]): PhotoMatch[
     // Nom complet, puis sans suffixe : « -2 », « _1 », « (3) », « dos », « _detail »…
     let m = find(stem);
     if (!m.product) {
-      const parts = stem.split(/[\s_]+|-(?=[^-]*$)|\(/);
+      const parts = stem.split(/[\s_$]+|-(?=[^-]*$)|\(/);
       for (let n = parts.length - 1; n >= 1 && !m.product; n--) m = find(parts.slice(0, n).join(' '));
     }
     return { file, ...m, problem };

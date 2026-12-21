@@ -1,12 +1,12 @@
 // Champs du référencement à leur place dans la fiche produit (un seul endroit par information) :
 // Informations produit, Commandes, Design & Pack, Logistique, Conformité. Jaune = rempli par le fournisseur, vert = par JONAS,
 // auto = calculé par l'application. Côté portail : une seule page « À compléter » avec tous les champs du fournisseur.
-import { matrixErrors } from '../data/matrixRules';
+import { PALLET_CODES, matrixErrors } from '../data/matrixRules';
 import { useMemo, useState } from 'react';
 import { CheckCircle2, Lock, Save, Sparkles } from 'lucide-react';
 import type { Product } from '../data/types';
 import { brandOf, canEditProduct, currentUser, useStore } from '../data/store';
-import { isSupplier } from '../data/permissions';
+import { can, isSupplier } from '../data/permissions';
 import {
   ARBO,
   PIECES_CODE,
@@ -32,6 +32,7 @@ import { MATRIX_BLOCK_EN, MATRIX_BLOCK_ZH, MATRIX_OPTION_ZH, MATRIX_ZH } from '.
 const LONG = /description|INCI|liste |formule|avertissement|précautions|adresse|composition|ingrédients|textes|fabricant/i;
 const UNIT = /\((cm|mm|g|kg|ml|m³|jours|mois|°C|h|€|%|UVC|d)\b[^)]*\)/i;
 const REGIMES = MATRIX_LISTS.REGIME ?? [];
+const PALLET_BLOCK = 'PALETTISATION & CONTENEUR';
 
 type Mode = 'jonas' | 'supplier';
 
@@ -85,10 +86,20 @@ export default function MatrixPanel({ p, place, mode = 'jonas', steps = false }:
   const zh = mode === 'supplier' && lang === 'zh';
   const L = (f: MatrixField) => (zh ? (MATRIX_ZH[f.code] ?? f.en) : fr ? f.fr : f.en);
   const O = (o: string) => (zh ? (MATRIX_OPTION_ZH[o] ?? o) : o);
-  const B = (name: string) => (zh ? (MATRIX_BLOCK_ZH[name] ?? blockTitle(name)) : !fr ? (MATRIX_BLOCK_EN[name] ?? blockTitle(name)) : blockTitle(name));
+  const B = (name: string) =>
+    // Fournisseur : la palette est remplie par l'entrepôt JONAS, il ne voit que les cartons par conteneur
+    mode === 'supplier' && name === PALLET_BLOCK
+      ? t('mx.block.container')
+      : zh
+        ? (MATRIX_BLOCK_ZH[name] ?? blockTitle(name))
+        : !fr
+          ? (MATRIX_BLOCK_EN[name] ?? blockTitle(name))
+          : blockTitle(name);
   const canJonas = mode === 'jonas' && canEditProduct(u) && !isSupplier(u);
   const canSupplier = mode === 'supplier' && isSupplier(u) && u.supplierId === p.supplierId;
-  const editable = (f: MatrixField) => f.who !== 'a' && (canJonas || (canSupplier && f.who !== 'j'));
+  // Entrepôt (Logistique) : la palette seulement, le reste de la fiche en lecture
+  const canPallet = mode === 'jonas' && !canJonas && !isSupplier(u) && can(u, 'product.pallet');
+  const editable = (f: MatrixField) => f.who !== 'a' && (canJonas || (canSupplier && f.who !== 'j') || (canPallet && PALLET_CODES.has(f.code)));
   const respUe = useMemo(
     () =>
       [...new Set([RESP_UE_DEFAULT, ...state.products.map((x) => x.matrix?.values.GE02?.trim() ?? '').filter(Boolean)])].sort((a, b) =>
@@ -417,7 +428,7 @@ export default function MatrixPanel({ p, place, mode = 'jonas', steps = false }:
               <CheckCircle2 size={22} className="green" /> {t('mx.allDone')}
             </div>
           )}
-          {(canJonas || canSupplier) && fields.some(editable) && (
+          {(canJonas || canSupplier || canPallet) && fields.some(editable) && (
             <div className="mx-form-f mxp-foot">
               {dirty > 0 && <span className="xs muted">{t('mx.pending', { n: dirty })}</span>}
               <span className="grow" />

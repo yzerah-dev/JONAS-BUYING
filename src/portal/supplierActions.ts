@@ -213,6 +213,17 @@ export function supplierActions(s: State, supplierId: string, today: ISODate = T
   return out.sort((a, b) => ORDER[a.urgency] - ORDER[b.urgency] || (a.due ?? '9999').localeCompare(b.due ?? '9999'));
 }
 
+/**
+ * Lien d'un groupe de tâches du même type : une seule tâche → la sienne ; des commandes (retard, PI à déposer, avenants…)
+ * → « Mes commandes » limitée à ces commandes, cette tâche en premier sur chaque ligne ; sinon la page de la liste.
+ */
+export function groupTo(items: SupplierAction[]): string {
+  if (items.length === 1) return items[0].to;
+  const base = items[0].to.split('?')[0];
+  const pfs = [...new Set(items.flatMap((i) => i.pfIds))];
+  return base === '/portail/proformas' && pfs.length ? `/portail/commandes?pfs=${encodeURIComponent(pfs.join(','))}&k=${items[0].kind}` : base;
+}
+
 /** Les actions regroupées par type (cartes de l'accueil) */
 export function groupActions(list: SupplierAction[]) {
   const by = new Map<ActionKind, SupplierAction[]>();
@@ -223,7 +234,7 @@ export function groupActions(list: SupplierAction[]) {
     // Tâches produit : nombre de produits distincts ; autres : nombre de tâches
     n: items.some((i) => i.productIds.length) ? new Set(items.flatMap((i) => i.productIds)).size : items.length,
     urgency: items.reduce<Urgency>((u, i) => (ORDER[i.urgency] < ORDER[u] ? i.urgency : u), 'soon'),
-    to: items.length === 1 ? items[0].to : items[0].to.split('?')[0],
+    to: groupTo(items),
   }));
 }
 

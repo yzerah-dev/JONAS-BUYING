@@ -11,6 +11,11 @@ export const WHO_OVERRIDE: Record<string, 'j' | 'f' | 'a'> = {
   PK07: 'j',
   PK08: 'j',
   PA01: 'j',
+  // Palettisation : remplie par l'entrepôt JONAS, plus demandée au fournisseur (déc. 2026) ; il garde les cartons par conteneur
+  PA02: 'j',
+  PA03: 'j',
+  PA05: 'j',
+  PA06: 'j',
   TX03: 'j',
   GE01: 'j',
   GE03: 'j',
@@ -28,6 +33,9 @@ export const WHO_OVERRIDE: Record<string, 'j' | 'f' | 'a'> = {
   IN08: 'a',
   CT10: 'a',
 };
+
+/** Palette : remplie par l'entrepôt JONAS (droit « Remplir la palette des produits », donné aussi à la Logistique) */
+export const PALLET_CODES = new Set(['PA01', 'PA02', 'PA03', 'PA05', 'PA06']);
 
 /** Champs du carton tenus par la fiche produit : une seule valeur, modifiable depuis la matrice (fournisseur compris) */
 export const LINKED_CARTON: Record<string, 'pcb' | 'cartonL' | 'cartonW' | 'cartonH' | 'cartonKg'> = {

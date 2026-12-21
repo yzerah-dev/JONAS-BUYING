@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { Images, Loader2, X } from 'lucide-react';
 import { useAuth, useStore } from '../data/store';
 import type { Product, ProductPhoto } from '../data/types';
-import { matchPhotoFiles, PHOTO_ACCEPT, storePhotos, type PhotoMatch } from '../lib/productPhotos';
+import { matchPhotoFiles, PHOTO_ACCEPT, pickMainPhoto, storePhotos, type PhotoMatch } from '../lib/productPhotos';
 import FileDrop from './FileDrop';
 import { toast } from './ui-shared';
 import { useT } from '../i18n/context';
@@ -35,8 +35,17 @@ export default function PhotoImport({ products }: { products: Product[] }) {
       g.files.push(r.file);
       groups.set(r.product!.id, g);
     }
-    const items: { productId: string; photos: ProductPhoto[] }[] = [];
-    for (const g of groups.values()) items.push({ productId: g.product.id, photos: await storePhotos(g.product, g.files) });
+    const items: { productId: string; photos: ProductPhoto[]; main?: string }[] = [];
+    for (const g of groups.values()) {
+      const photos = await storePhotos(g.product, g.files);
+      // Photo principale d'après le nom : « RÉF$all » (tous les coloris), sinon « RÉF » (sans suffixe)
+      const k = pickMainPhoto(
+        g.files.map((_, i) => i),
+        (i) => g.files[i].name,
+        g.product,
+      );
+      items.push({ productId: g.product.id, photos, main: k === undefined ? undefined : photos[k].fileId });
+    }
     dispatch({ type: 'addProductPhotos', items });
     setSaving(false);
     toast(t('pi.done', { ok: ok.length, n }));

@@ -63,7 +63,7 @@ import type {
 } from './types';
 import { MATRIX_CHECK_CODES, MATRIX_CODE_RX } from './matrixCodes';
 import { MATRIX_FIELDS } from './matrixData';
-import { LINKED_CARTON, isAutoCode, isJonasCode, matrixErrors } from './matrixRules';
+import { LINKED_CARTON, PALLET_CODES, isAutoCode, isJonasCode, matrixErrors } from './matrixRules';
 import { ROLE_DEFS, can, canSee, canValidateStep, isForwarder, isSupplier, type Module, type Perm } from './permissions';
 import { addCur, type CurSum } from '../lib/curr';
 import { CONTAINER_CAPACITY, DEV_STAGES, REAPPRO_TYPES, VALIDATION_LABELS, VALIDATION_STEPS, MOINARD_OFF } from './types';
@@ -347,8 +347,11 @@ export type Action =
   | { type: 'setProductPhoto'; productId: string; photo: ProductPhoto | null }
   /** Galerie complète d'un produit : la première photo est la principale */
   | { type: 'setProductPhotos'; productId: string; photos: ProductPhoto[] }
-  /** Import de photos en lot : ajoutées à la galerie de chaque produit (principale si le produit n'en a pas) */
-  | { type: 'addProductPhotos'; items: { productId: string; photos: ProductPhoto[] }[] }
+  /**
+   * Import de photos (en lot, depuis Google Drive) : ajoutées à la galerie de chaque produit, principale si le produit n'en a pas ;
+   * `main` : photo importée qui devient la principale (choisie d'après le nom du fichier, ex. « 34039$all.jpg »)
+   */
+  | { type: 'addProductPhotos'; items: { productId: string; photos: ProductPhoto[]; main?: string }[] }
   /** Visuels créés automatiquement (fond blanc + ambiance), ou échec de la création */
   | { type: 'setVisuals'; productId: string; visuals: ProductVisuals; photos?: ProductPhoto[] }
   | { type: 'setDesignations'; productId: string; designations: ProductDesignations }
@@ -763,7 +766,7 @@ export function isAllowed(s: State, a: Action): boolean {
     case 'setProductPhotos':
       return canEditPhotos(s, u, a.productId);
     case 'addProductPhotos':
-      return a.items.length > 0 && a.items.every((i) => canEditPhotos(s, u, i.productId));
+      return a.items.length > 0 && a.items.every((i) => canEditPhotos(s, u, i.productId) && (!i.main || i.photos.some((x) => x.fileId === i.main)));
     case 'setVisuals':
       return canEditPhotos(s, u, a.productId) && (a.photos ?? []).every((x) => !!x.kind);
     case 'setDesignations':
@@ -785,7 +788,9 @@ export function isAllowed(s: State, a: Action): boolean {
       // Valeurs incohérentes (négatives, nulles, net > brut) : refusées, quel que soit l'écran
       if (matrixErrors(a.values, p.matrix?.values ?? {}).length) return false;
       if (isSupplier(u)) return p.supplierId === u.supplierId && codes.every((c) => !isJonasCode(c));
-      return canEditProduct(u);
+      if (canEditProduct(u)) return true;
+      // Entrepôt (Logistique) : seulement la palette
+      return can(u, 'product.pallet') && codes.every((c) => PALLET_CODES.has(c));
     }
     case 'addLot':
     case 'removeLot': {
@@ -4105,8 +4110,17 @@ function applyTrusted(s: State, a: Action): State {
         return { ...p, photo: uniq[0], photos: uniq.length > 1 ? uniq.slice(1) : undefined, visuals: a.visuals };
       });
     case 'addProductPhotos': {
-      const add = new Map(a.items.map((i) => [i.productId, i.photos]));
-      return { ...s, products: s.products.map((p) => (add.has(p.id) ? withPhotos(p, [...allPhotos(p), ...add.get(p.id)!]) : p)) };
+      const add = new Map(a.items.map((i) => [i.productId, i]));
+      return {
+        ...s,
+        products: s.products.map((p) => {
+          const i = add.get(p.id);
+          if (!i) return p;
+          const list = [...allPhotos(p), ...i.photos];
+          const main = i.main ? list.find((x) => x.fileId === i.main) : undefined;
+          return withPhotos(p, main ? [main, ...list.filter((x) => x !== main)] : list);
+        }),
+      };
     }
     case 'setPackFilePreview':
       return mapP(s, a.productId, (p) => {
@@ -4418,7 +4432,11 @@ function describe(s: State, a: Action): { target?: string; text: string } | null
     }
     case 'addProductPhotos': {
       const n = a.items.reduce((t, i) => t + i.photos.length, 0);
-      return { target: a.items.length === 1 ? a.items[0].productId : undefined, text: `${n} photo(s) importée(s) pour ${a.items.length} produit(s)` };
+      const mains = a.items.filter((i) => i.main).length;
+      return {
+        target: a.items.length === 1 ? a.items[0].productId : undefined,
+        text: `${n} photo(s) importée(s) pour ${a.items.length} produit(s)${mains ? ` · photo principale choisie d’après le nom du fichier (${mains})` : ''}`,
+      };
     }
     case 'updateSupplier':
       return { target: a.supplier.id, text: `Fournisseur modifié : ${a.supplier.name}` };
@@ -5541,13 +5559,18 @@ export function proformaTotals(s: State, pf: Proforma) {
 /**
  * Avancement des packs d'une proforma, par produit : die cut reçu, pack fait (au moins une version déposée), pack validé.
  * Un pack existant (produit déjà développé) ou déjà validé compte comme fait à chaque étape.
+ * Seuls les produits visibles comptent (côté JONAS : tous ; côté fournisseur : les siens).
  */
 export function packProgress(s: State, pf: Proforma) {
   let dieCut = 0;
   let made = 0;
   let valid = 0;
+  let total = 0;
   for (const l of pf.lines) {
-    const p = byId(s.products, l.productId);
+    // Produit absent de la liste (portail : produit d'un autre fournisseur sur la même PI) : pas compté, sans bloquer l'écran
+    const p = s.products.find((x) => x.id === l.productId);
+    if (!p) continue;
+    total++;
     const done = packDone(p) || !!p.pack.existing;
     const files = p.pack.files ?? [];
     // Un pack déjà fait a forcément eu son die cut
@@ -5556,7 +5579,7 @@ export function packProgress(s: State, pf: Proforma) {
     if (isMade) made++;
     if (done) valid++;
   }
-  return { dieCut, made, valid, total: pf.lines.length };
+  return { dieCut, made, valid, total };
 }
 
 /** Quantité maximale d'une ligne dans ce conteneur : quantité de la proforma moins ce qui est déjà dans les autres conteneurs */
@@ -5598,6 +5621,15 @@ export function containerValue(s: State, c: Container) {
   }, 0);
 }
 export const containerEta = (c: Container) => c.etaReal ?? c.etaRevised ?? c.etaPlanned;
+
+/** Départ (ETD) et arrivée (ETA) d'une proforma : dates réelles ou révisées de ses conteneurs si connues, sinon celles de la proforma */
+export function proformaDates(s: State, p: Proforma) {
+  const cs = s.containers.filter((c) => c.allocations.some((x) => x.proformaId === p.id));
+  const etdReal = realDeparture(s, p);
+  const etas = cs.map((c) => containerEta(c)).sort();
+  const eta = etas.length ? etas[etas.length - 1] : p.eta;
+  return { etd: etdReal ?? p.etd, etdReal: !!etdReal, eta, etaChanged: eta !== p.eta, arrived: cs.length > 0 && cs.every((c) => !!c.etaReal) };
+}
 export const containerEtd = (c: Container) => c.etdReal ?? c.etdPlanned;
 export const containerCapacity = (c: Container) => CONTAINER_CAPACITY[c.type];
 export function containerProformas(c: Container) {

@@ -3,7 +3,7 @@ import { Link } from 'react-router-dom';
 import { Download, ExternalLink, FolderSearch, Loader2 } from 'lucide-react';
 import { byId, canDriveImport, canPackFiles, currentUser, useAuth, useStore } from '../data/store';
 import type { PackFile, PackFileKind, Product, ProductPhoto } from '../data/types';
-import { lightenPhoto } from '../lib/productPhotos';
+import { lightenPhoto, pickMainPhoto } from '../lib/productPhotos';
 import { DRIVE_MAX, downloadDriveFile, driveShareToken, driveToken, searchProductDocs, searchTerms, shareDriveFile, type DriveFile, type DriveKind } from '../lib/drive';
 import { mailRecipients } from '../lib/mail/outbox';
 import { fsize, newFileId, putBlob, supplierScope } from '../lib/files';
@@ -112,6 +112,12 @@ function DriveDocsDialog({ p, onClose }: { p: Product; onClose: () => void }) {
   };
 
   const chosen = files.filter((f) => pick[f.id]);
+  // Photo qui deviendra la principale à l'import (d'après le nom), parmi les photos cochées
+  const mainPick = pickMainPhoto(
+    chosen.filter((f) => pick[f.id] === 'photo' && isImage(f) && f.size <= DRIVE_MAX),
+    (f) => f.name,
+    p,
+  );
   const importAll = async () => {
     setPhase('import');
     let n = 0;
@@ -119,6 +125,7 @@ function DriveDocsDialog({ p, onClose }: { p: Product; onClose: () => void }) {
       const tok = await driveToken(clientId!);
       const byKind = new Map<PackFileKind, Omit<PackFile, 'kind' | 'version' | 'uploadedAt' | 'uploadedBy'>[]>();
       const photos: ProductPhoto[] = [];
+      const photoName = new Map<string, string>();
       const linked: DriveFile[] = [];
       for (const [i, f] of chosen.entries()) {
         const kind = pick[f.id] as DriveKind;
@@ -141,7 +148,10 @@ function DriveDocsDialog({ p, onClose }: { p: Product; onClose: () => void }) {
         const blob = kind === 'photo' ? await lightenPhoto(raw, raw.type || f.mimeType) : raw;
         const id = newFileId(supplierScope(p.supplierId), `${p.id}-${kind}`, i);
         await putBlob(id, blob);
-        if (kind === 'photo') photos.push({ fileId: id, mime: blob.type || f.mimeType });
+        if (kind === 'photo') {
+          photos.push({ fileId: id, mime: blob.type || f.mimeType });
+          photoName.set(id, f.name);
+        }
         else
           byKind.set(packKind!, [
             ...(byKind.get(packKind!) ?? []),
@@ -154,7 +164,9 @@ function DriveDocsDialog({ p, onClose }: { p: Product; onClose: () => void }) {
         if (kind === 'quality')
           for (const t of new Set(list.map((x) => x.docType))) dispatch({ type: 'addPackFiles', productId: p.id, kind, files: list.filter((x) => x.docType === t), fromDrive: true });
         else dispatch({ type: 'addPackFiles', productId: p.id, kind, files: list, fromDrive: true });
-      if (photos.length) dispatch({ type: 'addProductPhotos', items: [{ productId: p.id, photos }] });
+      // Photo principale choisie d'après le nom : « RÉF$all » (tous les coloris), sinon « RÉF » (sans suffixe)
+      const main = pickMainPhoto(photos, (x) => photoName.get(x.fileId) ?? '', p);
+      if (photos.length) dispatch({ type: 'addProductPhotos', items: [{ productId: p.id, photos, main: main?.fileId }] });
       let shared = '';
       if (linked.length && share) {
         try {
@@ -166,7 +178,9 @@ function DriveDocsDialog({ p, onClose }: { p: Product; onClose: () => void }) {
           shared = ' · partage non fait (autorisation Google refusée)';
         }
       }
-      toast(`${n} fichier(s) ajouté(s) depuis Google Drive pour ${p.ref}${photos.length ? ` dont ${photos.length} photo(s)` : ''}${linked.length ? ` · ${linked.length} en lien Drive` : ''}${shared}`);
+      toast(
+        `${n} fichier(s) ajouté(s) depuis Google Drive pour ${p.ref}${photos.length ? ` dont ${photos.length} photo(s)` : ''}${linked.length ? ` · ${linked.length} en lien Drive` : ''}${shared}${main ? ` · photo principale : ${photoName.get(main.fileId)}` : ''}`,
+      );
       onClose();
     } catch {
       toast(n ? `${n} document(s) importé(s), les autres n’ont pas pu être téléchargés` : 'Import impossible : réessayez');
@@ -237,6 +251,8 @@ function DriveDocsDialog({ p, onClose }: { p: Product; onClose: () => void }) {
                     {f.modifiedTime ? ` · ${fdate(f.modifiedTime.slice(0, 10))}` : ''}
                     {f.folder ? ` · dossier ${f.folder}` : ''} · trouvé par {f.match}
                     {dup ? ' · déjà dans le pack' : ''}
+                    {mainPick?.id === f.id ? ' · ' : ''}
+                    {mainPick?.id === f.id && <b className="green">photo principale</b>}
                     {tooBig ? ' · trop lourd : ajouté comme lien Google Drive' : ''}
                   </small>
                 </div>

@@ -40,7 +40,7 @@ import { TODAY, addDays, weekStart } from '../lib/format';
 import { useT } from '../i18n';
 import { usePortal } from './usePortal';
 import { AmendmentBanner, LateBox, RequestChange } from './OrderChanges';
-import { ctnEtd, ctnShipped, docsDue, pfStage } from './supplierActions';
+import { ctnEtd, ctnShipped, docsDue, groupTo, pfStage } from './supplierActions';
 import BulkDocs, { type AddFiles } from './BulkDocs';
 import { type ActionKind, type SupplierAction } from './supplierActions';
 import type { Key } from '../i18n/dict';
@@ -96,7 +96,7 @@ export function PortalHome() {
     }
     for (const r of out) {
       r.n = r.items.some((i) => i.productIds.length) && r.kind !== 'fields' ? new Set(r.items.flatMap((i) => i.productIds)).size : r.kind === 'fields' ? r.items[0].n : r.items.length;
-      if (r.items.length > 1) r.to = r.items[0].to.split('?')[0];
+      r.to = groupTo(r.items);
     }
     return out.sort((x, y) => (x.due ?? '9999').localeCompare(y.due ?? '9999'));
   };
