@@ -85,6 +85,9 @@ import { packsToValidate } from '../lib/packQueue';
 const ProductMatrix = lazy(() => import('../components/ProductMatrix'));
 const MatrixPanel = lazy(() => import('../components/MatrixPanel'));
 
+/** Statut de commande en toutes lettres, comme la liste Proformas (« En dev » prêterait à confusion avec « Développé ») */
+const ORDER_STATUS = { ...PROFORMA_STATUS_LABEL, en_dev: 'En développement' };
+
 type Tab = 'info' | 'referencement' | 'conformite' | 'overview' | 'design' | 'marketing' | 'discussion' | 'dev' | 'commandes' | 'production' | 'logistique' | 'stock' | 'docs';
 
 export default function ProductDetail() {
@@ -199,13 +202,13 @@ export default function ProductDetail() {
               <button
                 type="button"
                 className="pd-arrival-btn"
-                title={orders.map((o) => `${o.id} · ${PROFORMA_STATUS_LABEL[o.status]} · ${num(o.qty)} pcs`).join('\n')}
+                title={orders.map((o) => `${o.id} · ${ORDER_STATUS[o.status]} · ${num(o.qty)} pcs`).join('\n')}
                 aria-label="Voir les commandes de ce produit"
                 onClick={() => openTab('commandes')}
               >
                 <Pill color="blue" icon={<span className="pd-emo">🛒</span>}>
                   {orders.every((o) => o.status === 'a_signer') ? 'À signer' : 'En commande'} ·{' '}
-                  {orders.length === 1 ? `${orders[0].id} · ${PROFORMA_STATUS_LABEL[orders[0].status]}` : `${orders.length} commandes`} · {num(ordersQty)} pcs ›
+                  {orders.length === 1 ? `${orders[0].id} (${ORDER_STATUS[orders[0].status]})` : `${orders.length} commandes`} · {num(ordersQty)} pcs ›
                 </Pill>
               </button>
             )}

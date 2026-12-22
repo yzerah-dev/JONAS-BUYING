@@ -5,7 +5,7 @@ test('pastille commandes : n° / nombre de commandes et pièces, clic = onglet C
   await resetApp(page);
   await go(page, 'produits/JO-J201');
   const btn = page.getByRole('button', { name: 'Voir les commandes de ce produit' });
-  await expect(btn).toContainText(/En commande · (PF-\d{4}-\d{4} · .+|\d+ commandes) · [\d\s  ]+ pcs/);
+  await expect(btn).toContainText(/En commande · (PF-\d{4}-\d{4} \(.+\)|\d+ commandes) · [\d\s  ]+ pcs/);
   await btn.click();
   await expect(page.locator('main .tabs button.active')).toContainText('Commandes');
 });
