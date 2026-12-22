@@ -46,6 +46,19 @@ export const requestKey = (q: Quotation) =>
 const activity = (q: Quotation) => [q.createdAt, q.answeredAt ?? '', q.decidedAt ?? '', ...(q.rounds ?? []).map((r) => r.at)].sort().pop()!;
 export const isClosed = (q: Quotation) => q.status === 'acceptee' || q.status === 'refusee';
 
+/**
+ * Envoi groupé : parmi les demandes choisies, celles encore sans prix du fournisseur (« Prix attendu »),
+ * regroupées par fournisseur : un seul e-mail par fournisseur avec tous ses articles (les plus anciens d'abord).
+ */
+export function rfqMailBatches(quotes: Quotation[]): { supplierId: string; ids: string[]; pending: number }[] {
+  const by = new Map<string, Map<string, Quotation>>();
+  for (const q of quotes) if (q.origin === 'rfq' && q.status === 'demande') by.set(q.supplierId, (by.get(q.supplierId) ?? new Map()).set(q.id, q));
+  return [...by.entries()].map(([supplierId, m]) => {
+    const list = [...m.values()].sort((a, b) => a.createdAt.localeCompare(b.createdAt) || a.name.localeCompare(b.name, 'fr'));
+    return { supplierId, ids: list.map((q) => q.id), pending: list.filter((q) => q.mailPending).length };
+  });
+}
+
 /** Offres regroupées par demande, la plus récemment active d'abord */
 export function quoteRequests(quotes: Quotation[]): QuoteRequest[] {
   const byKey = new Map<string, Quotation[]>();

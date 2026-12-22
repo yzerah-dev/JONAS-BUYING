@@ -32,6 +32,9 @@ export function Dialog({ title, sub, onClose, children, foot, className }: { tit
   );
 }
 
+/** Choix « E-mail au fournisseur maintenant » gardé sur ce poste */
+const MAIL_NOW_KEY = 'jb-rfq-mail-now';
+
 /**
  * Demande de prix (quotation) : photos, désignation, quantité, prix cible facultatif, puis choix des fournisseurs
  * (recherche, rayon, tout cocher). Ouverte depuis la page Offres de prix, ou depuis une fiche produit (pré-remplie).
@@ -50,6 +53,22 @@ export function RfqDialog({ product: one, products, onClose }: { product?: Produ
   const [note, setNote] = useState('');
   const [to, setTo] = useState<string[]>([]);
   const [busy, setBusy] = useState(false);
+  // E-mail tout de suite, ou plus tard en un seul e-mail avec d'autres demandes (choix gardé sur ce poste)
+  const [mailNow, setMailNow] = useState(() => {
+    try {
+      return localStorage.getItem(MAIL_NOW_KEY) !== '0';
+    } catch {
+      return true;
+    }
+  });
+  const pickMailNow = (v: boolean) => {
+    setMailNow(v);
+    try {
+      localStorage.setItem(MAIL_NOW_KEY, v ? '1' : '0');
+    } catch {
+      /* stockage indisponible : choix valable pour cette fenêtre */
+    }
+  };
   const [search, setSearch] = useState('');
   const [rayon, setRayon] = useState(() => (items.length && items.every((p) => p.rayon === items[0].rayon) ? items[0].rayon : ''));
   // Multi-produits : quantité et prix cible par produit
@@ -149,6 +168,7 @@ export function RfqDialog({ product: one, products, onClose }: { product?: Produ
             currency: supplierTerms(state, sid).currency,
             ...(parsePrice(r.target) ? { targetPrice: parsePrice(r.target) } : {}),
             ...(note.trim() ? { note: note.trim() } : {}),
+            ...(mailNow ? {} : { mailPending: true }),
             status: 'demande',
             createdAt: now,
             createdBy: me.name,
@@ -156,7 +176,8 @@ export function RfqDialog({ product: one, products, onClose }: { product?: Produ
         }
       }
       dispatch({ type: 'requestQuotes', quotations });
-      toast(reqs.length > 1 ? `Demande de prix envoyée : ${reqs.length} produits à ${to.length} fournisseur(s)` : `Demande de prix envoyée à ${to.length} fournisseur(s)`);
+      if (!mailNow) toast(`Demande enregistrée (${reqs.length} produit(s), ${to.length} fournisseur(s)) : e-mail à envoyer depuis Offres de prix, en sélectionnant les demandes`);
+      else toast(reqs.length > 1 ? `Demande de prix envoyée : ${reqs.length} produits à ${to.length} fournisseur(s)` : `Demande de prix envoyée à ${to.length} fournisseur(s)`);
       onClose(true);
     } catch {
       toast('Envoi impossible : réessayez');
@@ -178,11 +199,17 @@ export function RfqDialog({ product: one, products, onClose }: { product?: Produ
       foot={
         <>
           <span>{to.length ? `${to.length} fournisseur(s) sélectionné(s)` : 'Choisissez au moins un fournisseur'}</span>
+          <label
+            className="small rfq-mailnow"
+            title="Décoché : la demande est enregistrée sans e-mail ; vous l’enverrez plus tard avec d’autres demandes, en un seul e-mail par fournisseur (Offres de prix › cocher les demandes)."
+          >
+            <input type="checkbox" checked={mailNow} onChange={(e) => pickMailNow(e.target.checked)} /> E-mail au fournisseur maintenant
+          </label>
           <button type="button" className="btn ghost" onClick={() => onClose()}>
             Annuler
           </button>
           <button type="button" className="btn primary" disabled={busy || (imported ? !imported.some((r) => r.name.trim()) : !multi && !name.trim()) || !to.length} onClick={send}>
-            <Send size={16} /> Envoyer la demande
+            <Send size={16} /> {mailNow ? 'Envoyer la demande' : 'Enregistrer (e-mail groupé plus tard)'}
           </button>
         </>
       }

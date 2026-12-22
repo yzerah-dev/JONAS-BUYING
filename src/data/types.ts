@@ -1114,6 +1114,8 @@ export interface Quotation {
   qty?: number;
   /** Historique des prix : réponse du fournisseur, contre-offres JONAS, nouveaux prix */
   rounds?: QuoteRound[];
+  /** E-mail au fournisseur pas encore envoyé : à envoyer avec d'autres demandes, en un seul e-mail (Offres de prix, sélection multiple) */
+  mailPending?: boolean;
 }
 
 /** Langues des packs (en plus du français et de l'anglais) */

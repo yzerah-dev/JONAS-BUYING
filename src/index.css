@@ -19033,6 +19033,16 @@ a.br-chip:hover {
 .pd-arrival-btn:hover .pill {
   outline: 2px solid var(--green);
 }
+/* Pastilles longues (étape de dév., n° de commande) : retour à la ligne plutôt que débordement sur téléphone */
+.pd-status .pd-arrival-btn {
+  max-width: 100%;
+  min-width: 0;
+  text-align: left;
+}
+.pd-status .pd-arrival-btn .pill {
+  max-width: 100%;
+  white-space: normal;
+}
 .arr-dialog {
   width: min(980px, 96vw);
 }
@@ -19426,4 +19436,87 @@ a.br-chip:hover {
 :root[data-theme='dark'] .ct-gap {
   background: transparent;
   border-color: rgba(251, 191, 36, 0.35);
+}
+
+/* Offres de prix : sélection multiple et envoi groupé (un seul e-mail par fournisseur) */
+.qtg-selbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 12px;
+}
+.qtg-selbar .grow {
+  flex: 1;
+}
+.qtg-cell {
+  position: relative;
+  display: flex;
+  min-width: 0;
+}
+.qtg-cell > .qtg-card {
+  flex: 1;
+  min-width: 0;
+}
+.qtg-cell.on > .qtg-card {
+  outline: 2px solid var(--green);
+  outline-offset: -2px;
+}
+.qtg-check {
+  position: absolute;
+  top: 10px;
+  left: 10px;
+  z-index: 2;
+  width: 32px;
+  height: 32px;
+  display: grid;
+  place-items: center;
+  background: rgba(255, 255, 255, 0.94);
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  cursor: pointer;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.12);
+}
+.qtg-check input {
+  width: 18px;
+  height: 18px;
+  margin: 0;
+  cursor: pointer;
+  accent-color: var(--green);
+}
+.rfq-mailnow {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  cursor: pointer;
+}
+.rfqb-list {
+  display: grid;
+  gap: 12px;
+}
+.rfqb-sup {
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  padding: 10px 12px;
+  display: grid;
+  gap: 8px;
+}
+.rfqb-items {
+  margin: 0;
+  padding-left: 18px;
+  display: grid;
+  gap: 3px;
+}
+.rfqb-items .pill {
+  margin-left: 6px;
+}
+.rfqb-warn {
+  margin: 0;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--orange);
+}
+:root[data-theme='dark'] .qtg-check {
+  background: rgba(20, 28, 34, 0.92);
 }

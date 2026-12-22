@@ -76,7 +76,8 @@ export function detectMailEvents(prev: State, next: State): MailEvent[] {
   // Demandes de prix : un e-mail par fournisseur interrogé
   const prevQ = new Set((prev.quotations ?? []).map((q) => q.id));
   const newRfq = new Map<string, string[]>();
-  for (const q of next.quotations ?? []) if (!prevQ.has(q.id) && q.origin === 'rfq') newRfq.set(q.supplierId, [...(newRfq.get(q.supplierId) ?? []), q.id]);
+  // (sauf « e-mail à envoyer plus tard » : parti ensuite en un seul e-mail depuis Offres de prix)
+  for (const q of next.quotations ?? []) if (!prevQ.has(q.id) && q.origin === 'rfq' && !q.mailPending) newRfq.set(q.supplierId, [...(newRfq.get(q.supplierId) ?? []), q.id]);
   for (const [supplierId, ids] of newRfq) out.push({ kind: 'quote', supplierId, quoteId: ids[0], quoteIds: ids });
   // Contre-offre JONAS (négociation)
   const prevRounds = new Map((prev.quotations ?? []).map((q) => [q.id, q.rounds?.length ?? 0]));

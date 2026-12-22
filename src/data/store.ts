@@ -442,6 +442,8 @@ export type Action =
   | { type: 'setFobDoc'; containerId: string; kind: 'clientPi' | 'deposit'; file: Omit<StoredFile, 'at' | 'by'> | null }
   /** Demande de prix JONAS : une offre par fournisseur */
   | { type: 'requestQuotes'; quotations: Quotation[] }
+  /** E-mail groupé parti : les demandes ne sont plus « e-mail à envoyer » */
+  | { type: 'quotesMailed'; ids: string[] }
   | { type: 'setCartQty'; productId: string; qty: number }
   | { type: 'clearCart'; supplierId: string }
   /** Offre spontanée (fournisseur depuis son portail, ou offre reçue saisie par JONAS) */
@@ -1113,6 +1115,8 @@ export function isAllowed(s: State, a: Action): boolean {
         a.quotations.length > 0 &&
         a.quotations.every((q) => q.origin === 'rfq' && q.status === 'demande' && !!q.name.trim() && s.suppliers.some((x) => x.id === q.supplierId) && !s.quotations.some((x) => x.id === q.id))
       );
+    case 'quotesMailed':
+      return canQuote(u) && a.ids.length > 0 && a.ids.every((id) => s.quotations.some((q) => q.id === id && q.mailPending));
     case 'submitOffer': {
       const q = a.quotation;
       if (q.origin !== 'spontanee' || q.status !== 'en_attente' || !q.name.trim() || !((q.price ?? 0) > 0) || s.quotations.some((x) => x.id === q.id)) return false;
@@ -2849,6 +2853,10 @@ function applyTrusted(s: State, a: Action): State {
     }
     case 'requestQuotes':
       return { ...s, quotations: [...a.quotations, ...s.quotations] };
+    case 'quotesMailed': {
+      const ids = new Set(a.ids);
+      return { ...s, quotations: s.quotations.map((q) => (ids.has(q.id) ? { ...q, mailPending: undefined } : q)) };
+    }
     case 'submitOffer':
       return { ...s, quotations: [a.quotation, ...s.quotations] };
     case 'answerQuote':
@@ -4500,8 +4508,10 @@ function describe(s: State, a: Action): { target?: string; text: string } | null
     case 'requestQuotes':
       return {
         target: a.quotations[0].group ?? a.quotations[0].id,
-        text: `Demande de prix « ${a.quotations[0].name} » envoyée à ${a.quotations.map((q) => s.suppliers.find((x) => x.id === q.supplierId)?.shortName ?? q.supplierId).join(', ')}`,
+        text: `Demande de prix « ${a.quotations[0].name} »${a.quotations.length > 1 && new Set(a.quotations.map((q) => q.name)).size > 1 ? ` (+${new Set(a.quotations.map((q) => q.name)).size - 1} autre(s))` : ''} ${a.quotations.some((q) => q.mailPending) ? 'enregistrée, e-mail à envoyer, pour' : 'envoyée à'} ${[...new Set(a.quotations.map((q) => s.suppliers.find((x) => x.id === q.supplierId)?.shortName ?? q.supplierId))].join(', ')}`,
       };
+    case 'quotesMailed':
+      return { target: a.ids[0], text: `Demandes de prix envoyées par e-mail en un seul envoi : ${a.ids.length} demande(s)` };
     case 'submitOffer':
       return { target: a.quotation.id, text: `Offre de ${s.suppliers.find((x) => x.id === a.quotation.supplierId)?.shortName} : ${a.quotation.name} à ${a.quotation.price} ${a.quotation.currency}` };
     case 'answerQuote': {
