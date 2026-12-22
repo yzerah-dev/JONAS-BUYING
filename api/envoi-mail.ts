@@ -5,6 +5,8 @@
 //   RESEND_API_KEY  clé de l'API Resend (jamais dans le navigateur)
 //   MAIL_FROM       expéditeur, ex. « JONAS INTERNATIONAL <achats@jonas-france.com> » (domaine vérifié chez Resend)
 //   MAIL_BCC        (facultatif) copie cachée de chaque e-mail, ex. achats@jonas-france.com
+import { membre } from './_membre.js';
+
 const SUPABASE_URL = process.env.SUPABASE_URL ?? process.env.VITE_SUPABASE_URL ?? 'https://ulwsixiywyikyjanbidk.supabase.co';
 const SUPABASE_ANON_KEY = process.env.SUPABASE_ANON_KEY ?? process.env.VITE_SUPABASE_ANON_KEY ?? 'sb_publishable_b0v4s7AH4nQ31AmeigQ6hA_NaHA3ZHC';
 const EMAIL = /^[^@\s<>]+@[^@\s<>]+\.[^@\s<>]+$/;
@@ -19,16 +21,10 @@ const rest = (path: string, token: string) => fetch(`${SUPABASE_URL}/rest/v1/${p
 
 export async function POST(request: Request): Promise<Response> {
   if (!process.env.RESEND_API_KEY || !process.env.MAIL_FROM) return Response.json({ error: 'not_configured' }, { status: 503 });
+  // Équipe JONAS uniquement, compte actif (pas les fournisseurs, les transitaires ni les comptes désactivés) : contrôle commun
+  const who = await membre(request, 'equipe');
+  if (who instanceof Response) return who;
   const token = (request.headers.get('authorization') ?? '').replace(/^Bearer\s+/i, '');
-  if (!token) return Response.json({ error: 'unauthorized' }, { status: 401 });
-  const u = await fetch(`${SUPABASE_URL}/auth/v1/user`, { headers: { apikey: SUPABASE_ANON_KEY, Authorization: `Bearer ${token}` } });
-  const user = u.ok ? ((await u.json()) as { id?: string }) : null;
-  if (!user?.id) return Response.json({ error: 'unauthorized' }, { status: 401 });
-
-  // Équipe JONAS uniquement (pas les fournisseurs ni les transitaires)
-  const m = await rest(`members?select=role&user_id=eq.${encodeURIComponent(user.id)}`, token);
-  const role = m.ok ? ((await m.json()) as { role?: string }[])[0]?.role : undefined;
-  if (!role || role === 'fournisseur' || role === 'transitaire') return Response.json({ error: 'forbidden' }, { status: 403 });
 
   const raw = await request.text();
   // Limite Vercel : 4,5 Mo par requête
