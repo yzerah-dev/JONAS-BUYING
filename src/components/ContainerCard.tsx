@@ -1,10 +1,25 @@
-import type { ReactNode } from 'react';
-import { Anchor, Ship, Truck } from 'lucide-react';
-import { byId, CONTAINER_PAYLOAD, containerCapacity, containerCbm, containerEta, containerEtd, containerProformas, containerQty, containerWeight, useAuth, useStore, type State } from '../data/store';
+import { useState, type ReactNode } from 'react';
+import { Anchor, Pencil, Pin, Ship, Truck, X } from 'lucide-react';
+import {
+  byId,
+  CONTAINER_PAYLOAD,
+  containerCapacity,
+  containerCbm,
+  containerEta,
+  containerEtd,
+  containerProformas,
+  containerQty,
+  containerWeight,
+  NOTE_MAX,
+  useAuth,
+  useStore,
+  type State,
+} from '../data/store';
 import type { Container } from '../data/types';
 import { TODAY, dec, diffDays, fshort, num, weekLabel } from '../lib/format';
 import { pressable } from '../lib/a11y';
 import { Pill, ProductThumb, SupplierLogo } from './ui';
+import { toast } from './ui-shared';
 
 /** Couleur de pastille par compagnie maritime (repère visuel, pas un logo officiel) */
 const CARRIER_COLOR: Record<string, string> = {
@@ -66,6 +81,105 @@ export function CtnChecked({ c }: { c: Container }) {
   );
 }
 
+/**
+ * Note épinglée JONAS (en tête du conteneur) et écarts « normaux » reconnus : ce qu'il faut savoir avant de contrôler
+ * le BL ou la packing list (ex. une réf. du fournisseur absente du contenu). Interne : pas dans les portails.
+ */
+export function ContainerNote({ c }: { c: Container }) {
+  const { dispatch } = useStore();
+  const auth = useAuth();
+  const [draft, setDraft] = useState<string | null>(null);
+  const canNote = auth.allowed({ type: 'setContainerNote', containerId: c.id, text: c.note ? '' : 'x' });
+  const gaps = c.knownGaps ?? [];
+  if (!canNote && !c.note && !gaps.length) return null;
+  const save = () => {
+    if (draft === null) return;
+    if (draft.trim() === (c.note?.text ?? '')) return setDraft(null);
+    if (!auth.allowed({ type: 'setContainerNote', containerId: c.id, text: draft })) return toast(`Note trop longue (${NOTE_MAX} caractères au plus).`);
+    dispatch({ type: 'setContainerNote', containerId: c.id, text: draft });
+    setDraft(null);
+    toast(draft.trim() ? 'Note épinglée enregistrée' : 'Note épinglée retirée');
+  };
+  if (draft !== null)
+    return (
+      <div className="ct-note-box editing">
+        <label className="ct-note-lbl" htmlFor={`note-${c.id}`}>
+          <Pin size={14} /> Note épinglée
+        </label>
+        <textarea
+          id={`note-${c.id}`}
+          className="input"
+          rows={3}
+          maxLength={NOTE_MAX}
+          autoFocus
+          value={draft}
+          placeholder="Ex. le BL du fournisseur contient DSL013 : version MAA de DSL013, écart normal."
+          onChange={(e) => setDraft(e.target.value)}
+          onKeyDown={(e) => {
+            if (e.key === 'Escape') setDraft(null);
+            if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) save();
+          }}
+        />
+        <div className="row" style={{ justifyContent: 'flex-end', gap: 8 }}>
+          <button type="button" className="btn sm" onClick={() => setDraft(null)}>
+            Annuler
+          </button>
+          <button type="button" className="btn sm primary" onClick={save}>
+            Enregistrer
+          </button>
+        </div>
+      </div>
+    );
+  if (!c.note && !gaps.length)
+    return (
+      <button type="button" className="btn sm ghost ct-note-add" onClick={() => setDraft('')}>
+        <Pin size={14} /> Épingler une note (écarts normaux…)
+      </button>
+    );
+  return (
+    <div className="ct-note-box" aria-label="Note épinglée">
+      <div className="ct-note-head">
+        <span className="ct-note-lbl">
+          <Pin size={14} /> Note épinglée
+        </span>
+        {c.note && (
+          <span className="xs muted">
+            {c.note.by} · {c.note.at.slice(0, 10)}
+          </span>
+        )}
+        {canNote && (
+          <button type="button" className="btn ghost sm" aria-label="Modifier la note épinglée" onClick={() => setDraft(c.note?.text ?? '')}>
+            <Pencil size={13} />
+          </button>
+        )}
+      </div>
+      {c.note && <p className="ct-note-text">{c.note.text}</p>}
+      {gaps.length > 0 && (
+        <div className="ct-note-gaps">
+          <span className="xs muted">Écarts normaux (non signalés au contrôle) :</span>
+          {gaps.map((g) => (
+            <span key={g} className="ct-gap">
+              {g}
+              {auth.allowed({ type: 'setKnownGap', containerId: c.id, ref: g, on: false }) && (
+                <button
+                  type="button"
+                  aria-label={`Ne plus considérer ${g} comme un écart normal`}
+                  onClick={() => {
+                    dispatch({ type: 'setKnownGap', containerId: c.id, ref: g, on: false });
+                    toast(`${g} sera de nouveau signalé au contrôle`);
+                  }}
+                >
+                  <X size={12} />
+                </button>
+              )}
+            </span>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}
+
 export default function ContainerCard({ s, c, selected, onOpen, actions }: { s: State; c: Container; selected: boolean; onOpen: () => void; actions: ReactNode }) {
   const sup = byId(s.suppliers, c.supplierId);
   const { main, others } = containerHeadline(s, c);
@@ -98,6 +212,7 @@ export default function ContainerCard({ s, c, selected, onOpen, actions }: { s: 
               <span className="ct-type">{c.type}</span>
               <span className="ct-ref">{c.bookingNo ? `Booking ${c.bookingNo}` : c.id}</span>
             </span>
+            {c.label && <span className="ct-label">{c.label}</span>}
             <b>{main ? main.name : 'Conteneur vide'}</b>
             <small>
               {others > 0 ? `+ ${others} autre${others > 1 ? 's' : ''} réf. · ` : ''}
@@ -109,6 +224,11 @@ export default function ContainerCard({ s, c, selected, onOpen, actions }: { s: 
               {c.deliveryDate && c.status !== 'arrive' && <Pill color="violet">Livraison {fshort(c.deliveryDate)}</Pill>}
               {late && <Pill color="red">ETA révisée</Pill>}
             </span>
+            {(c.note || c.knownGaps?.length) && (
+              <span className="ct-pin" title={[c.note?.text, c.knownGaps?.length ? `Écarts normaux : ${c.knownGaps.join(', ')}` : ''].filter(Boolean).join('\n')}>
+                <Pin size={12} /> {c.note?.text ?? `Écarts normaux : ${c.knownGaps!.join(', ')}`}
+              </span>
+            )}
           </div>
         </div>
         <div className="ct-sup">

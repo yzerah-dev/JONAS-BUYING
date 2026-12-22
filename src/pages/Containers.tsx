@@ -26,7 +26,7 @@ import FobSale from '../components/FobSale';
 import { CONTAINER_STATUSES, FORWARDERS, FORWARDER_OPTIONS, type Container, type ContainerStatus, type Forwarder } from '../data/types';
 import ReceptionDialog from '../components/ReceptionDialog';
 import { can } from '../data/permissions';
-import ContainerCard, { CtnChecked } from '../components/ContainerCard';
+import ContainerCard, { ContainerNote, CtnChecked } from '../components/ContainerCard';
 import ContainerDuplicates from '../components/ContainerDuplicates';
 import { ContainerStatusPill, Pill, ProductThumb, Progress, Seg, SupplierLogo } from '../components/ui';
 import { toast } from '../components/ui-shared';
@@ -361,6 +361,7 @@ function ContainerDetail({ c, onClose }: { c: Container; onClose: () => void }) 
           </div>
           <div className="xs muted">
             {c.type} · Booking : {c.bookingNo ?? '—'}
+            {c.label ? ` · ${c.label}` : ''}
           </div>
         </div>
         <ContainerStatusPill status={c.status} />
@@ -379,6 +380,7 @@ function ContainerDetail({ c, onClose }: { c: Container; onClose: () => void }) 
           <X size={16} />
         </button>
       </div>
+      <ContainerNote c={c} />
       <div className="stepper mt mb">
         {steps.map((s, i) => (
           <div key={s.l} className={`step ${reached[i] ? 'done' : ''}`}>

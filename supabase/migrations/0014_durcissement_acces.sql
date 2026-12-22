@@ -8,6 +8,8 @@
 -- 3. Fonctions : plus aucune n'est exécutable sans être connecté ; les fonctions de déclencheur ne sont plus
 --    appelables directement (les déclencheurs continuent de s'exécuter).
 -- 4. touch_docs : chemin de recherche figé (alerte du conseiller de sécurité Supabase).
+-- 5. Conteneurs : la note épinglée, les écarts normaux et « CTN contrôlé » sont tenus par JONAS seul
+--    (ni le fournisseur ni le transitaire ne les créent, modifient ou retirent).
 --
 -- Rejouable. Retour arrière : supabase/rollback/0014_retour_arriere.sql
 
@@ -85,6 +87,29 @@ create trigger docs_matrix_guard
   for each row execute function public.docs_matrix_guard();
 
 -- ---------------------------------------------------------------------------
+-- 5. Conteneurs : champs tenus par JONAS
+create or replace function public.docs_container_guard() returns trigger
+language plpgsql security definer set search_path = public as $$
+declare
+  k text;
+begin
+  if coalesce(public.my_role(), '') not in ('fournisseur', 'transitaire') or new.collection <> 'containers' then
+    return new;
+  end if;
+  foreach k in array array['note', 'knownGaps', 'checked'] loop
+    if (new.data -> k) is distinct from (case when tg_op = 'UPDATE' then old.data -> k end) then
+      raise exception 'JONAS BUYING : « % » du conteneur tenu par JONAS : non modifiable par un fournisseur ou un transitaire (%)', k, new.id;
+    end if;
+  end loop;
+  return new;
+end $$;
+
+drop trigger if exists docs_container_guard on public.docs;
+create trigger docs_container_guard
+  before insert or update on public.docs
+  for each row execute function public.docs_container_guard();
+
+-- ---------------------------------------------------------------------------
 -- 3. Droits d'exécution
 -- Fonctions utilisées par les règles d'accès (lecture, écriture, fichiers) : comptes connectés seulement
 revoke execute on function public.can_access_file(text) from public, anon;
@@ -113,6 +138,7 @@ revoke execute on function public.docs_supplier_guard() from public, anon, authe
 revoke execute on function public.docs_team_guard() from public, anon, authenticated;
 revoke execute on function public.docs_temprole_guard() from public, anon, authenticated;
 revoke execute on function public.docs_matrix_guard() from public, anon, authenticated;
+revoke execute on function public.docs_container_guard() from public, anon, authenticated;
 revoke execute on function public.touch_docs() from public, anon, authenticated;
 
 -- ---------------------------------------------------------------------------

@@ -335,6 +335,10 @@ export type Action =
   | { type: 'applyBl'; containerId: string; patch: BlPatch }
   /** Case « CTN contrôlé » : le contenu du conteneur a été vérifié */
   | { type: 'setContainerChecked'; containerId: string; on: boolean }
+  /** Note épinglée JONAS sur le conteneur (vide = retirée) */
+  | { type: 'setContainerNote'; containerId: string; text: string }
+  /** Réf. d'un document fournisseur reconnue comme écart normal (ou plus) : n'est plus signalée au contrôle */
+  | { type: 'setKnownGap'; containerId: string; ref: string; on: boolean }
   /** Rattrapage : marquer le conteneur arrivé, toutes les étapes d'avant validées d'office */
   | { type: 'forceArrived'; containerId: string }
   | { type: 'reviseEta'; containerId: string; eta: ISODate }
@@ -1401,6 +1405,18 @@ export function isAllowed(s: State, a: Action): boolean {
     }
     case 'setContainerChecked':
       return s.containers.some((x) => x.id === a.containerId) && !isSupplier(u) && !isForwarder(u);
+    case 'setContainerNote': {
+      // Note interne JONAS : l'équipe seulement (jamais le fournisseur ni le transitaire), texte court, réellement modifié
+      const c = s.containers.find((x) => x.id === a.containerId);
+      const text = a.text.trim();
+      return !!c && !isSupplier(u) && !isForwarder(u) && text.length <= NOTE_MAX && text !== (c.note?.text ?? '');
+    }
+    case 'setKnownGap': {
+      const c = s.containers.find((x) => x.id === a.containerId);
+      const ref = gapKey(a.ref);
+      if (!c || !ref || ref.length > 80 || isSupplier(u) || isForwarder(u)) return false;
+      return isKnownGap(c, ref) !== a.on;
+    }
     case 'applyPackingList': {
       const c = s.containers.find((x) => x.id === a.containerId);
       if (!c || !a.items.length || isSupplier(u) || isForwarder(u)) return false;
@@ -1784,6 +1800,20 @@ export interface PackingItem {
 
 const n2 = (v: number) => String(Math.round(v * 1000) / 1000).replace('.', ',');
 /** Ce que la packing list change : fiche (carton, poids) et quantité expédiée, en « avant → après » */
+/** Longueur maximale de la note épinglée d'un conteneur */
+export const NOTE_MAX = 1000;
+/** Réf. comparée sans casse ni espaces (« dsl 013 » = « DSL013 ») */
+export const gapKey = (ref: string) => ref.toUpperCase().replace(/\s+/g, '');
+export const isKnownGap = (c: Container, ref: string) => (c.knownGaps ?? []).some((x) => gapKey(x) === gapKey(ref));
+/** Lignes d'un document fournisseur absentes du conteneur : écarts à traiter, et écarts normaux déjà connus (non signalés) */
+export function splitGaps(c: Container, refs: string[]): { gaps: string[]; known: string[] } {
+  // Une seule fois par réf., écrite comme sur sa première ligne
+  const first = new Map<string, string>();
+  for (const r of refs) if (gapKey(r) && !first.has(gapKey(r))) first.set(gapKey(r), r.trim());
+  const uniq = [...first.values()];
+  return { gaps: uniq.filter((r) => !isKnownGap(c, r)), known: uniq.filter((r) => isKnownGap(c, r)) };
+}
+
 export function packingChanges(s: State, c: Container, it: PackingItem): { patch: Partial<Product>; qty?: number; diffs: string[] } {
   const p = s.products.find((x) => x.id === it.productId);
   if (!p) return { patch: {}, diffs: [] };
@@ -3736,6 +3766,18 @@ function applyTrusted(s: State, a: Action): State {
         checked: a.on ? { at: nowStamp(), by: me } : undefined,
         dateHistory: [...c.dateHistory, hist(me, a.on ? 'CTN contrôlé' : 'Contrôle du CTN retiré')],
       }));
+    case 'setContainerNote':
+      return mapC(s, a.containerId, (c) => {
+        const text = a.text.trim();
+        return { ...c, note: text ? { text, at: nowStamp(), by: me } : undefined, dateHistory: [...c.dateHistory, hist(me, text ? 'Note épinglée modifiée' : 'Note épinglée retirée')] };
+      });
+    case 'setKnownGap':
+      return mapC(s, a.containerId, (c) => {
+        const ref = gapKey(a.ref);
+        const rest = (c.knownGaps ?? []).filter((x) => gapKey(x) !== ref);
+        const knownGaps = a.on ? [...rest, a.ref.trim()] : rest;
+        return { ...c, knownGaps: knownGaps.length ? knownGaps : undefined, dateHistory: [...c.dateHistory, hist(me, a.on ? `Écart normal : ${a.ref.trim()}` : `Écart normal retiré : ${a.ref.trim()}`)] };
+      });
     case 'applyPackingList': {
       const c = s.containers.find((x) => x.id === a.containerId)!;
       const lines: string[] = [];
@@ -4700,6 +4742,10 @@ function describe(s: State, a: Action): { target?: string; text: string } | null
       return { target: ctn(a.keepId), text: `Conteneurs fusionnés : ${a.dropId} → ${a.keepId}` };
     case 'setContainerChecked':
       return { target: ctn(a.containerId), text: a.on ? 'CTN contrôlé' : 'Contrôle du CTN retiré' };
+    case 'setContainerNote':
+      return { target: ctn(a.containerId), text: a.text.trim() ? `Note épinglée : ${a.text.trim().slice(0, 120)}` : 'Note épinglée retirée' };
+    case 'setKnownGap':
+      return { target: ctn(a.containerId), text: a.on ? `Écart normal : ${a.ref.trim()}` : `Écart normal retiré : ${a.ref.trim()}` };
     case 'applyPackingList': {
       const c = s.containers.find((x) => x.id === a.containerId);
       const parts = c

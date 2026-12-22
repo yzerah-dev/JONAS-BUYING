@@ -15,6 +15,8 @@ create policy docs_read on public.docs for select to authenticated using (
 drop trigger if exists docs_matrix_guard on public.docs;
 drop function if exists public.docs_matrix_guard();
 drop function if exists public.matrix_supplier_locked_codes();
+drop trigger if exists docs_container_guard on public.docs;
+drop function if exists public.docs_container_guard();
 
 grant execute on function public.can_access_file(text) to public, anon;
 grant execute on function public.can_write_doc(text, text, text) to public, anon;

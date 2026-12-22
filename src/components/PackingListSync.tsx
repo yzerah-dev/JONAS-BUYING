@@ -1,8 +1,8 @@
 // Packing list finale d'un conteneur : lue par Claude (ou les colonnes d'un Excel), rapprochée des produits du conteneur,
 // puis appliquée après vérification : quantités réellement expédiées, dimensions / CBM / poids des cartons sur les fiches.
 import { useEffect, useState } from 'react';
-import { Loader2, RefreshCw } from 'lucide-react';
-import { packingChanges, useAuth, useStore, type PackingItem } from '../data/store';
+import { Check, Loader2, Pin, RefreshCw } from 'lucide-react';
+import { packingChanges, splitGaps, useAuth, useStore, type PackingItem } from '../data/store';
 import type { Container } from '../data/types';
 import { containerDocBlob } from '../lib/containerDocs';
 import { extractProforma, matchProduct } from '../lib/proformaExtract';
@@ -55,6 +55,8 @@ export default function PackingListSync({ c, file, onDone }: { c: Container; fil
   if (!allowed || !c.docFiles?.[PL]) return null;
   const rows = found?.items.map((it) => ({ it, ref: state.products.find((p) => p.id === it.productId)?.ref ?? it.productId, d: packingChanges(state, c, it).diffs })) ?? [];
   const changed = rows.filter((r) => r.d.length);
+  // Réf. absentes du conteneur : celles reconnues comme écart normal (note épinglée) ne sont plus signalées
+  const { gaps, known } = splitGaps(c, found?.unknown ?? []);
   const close = () => (setFound(null), onDone?.());
   return (
     <>
@@ -78,6 +80,11 @@ export default function PackingListSync({ c, file, onDone }: { c: Container; fil
                 <span className="muted small">Écarts avec la proforma et les fiches : quantités réellement expédiées, carton (dimensions, CBM) et poids. Vérifiez puis appliquez.</span>
               </div>
             </header>
+            {c.note && (
+              <p className="ct-pin pad-x" title={c.note.text}>
+                <Pin size={12} /> {c.note.text}
+              </p>
+            )}
             {changed.length ? (
               <table className="tbl">
                 <thead>
@@ -98,9 +105,33 @@ export default function PackingListSync({ c, file, onDone }: { c: Container; fil
             ) : (
               <p className="pad">Aucun écart : la packing list correspond aux fiches et au conteneur.</p>
             )}
-            {found.unknown.length > 0 && (
-              <p className="small orange pad">
-                Lignes non reconnues dans ce conteneur (à ajouter via « Modifier le contenu ») : <b>{found.unknown.join(', ')}</b>
+            {gaps.length > 0 && (
+              <div className="small orange pad">
+                Lignes non reconnues dans ce conteneur (à ajouter via « Modifier le contenu », ou à marquer comme écart normal) :
+                <ul className="pl-gaps">
+                  {gaps.map((g) => (
+                    <li key={g}>
+                      <b>{g}</b>
+                      {auth.allowed({ type: 'setKnownGap', containerId: c.id, ref: g, on: true }) && (
+                        <button
+                          type="button"
+                          className="btn sm pl-gap-btn"
+                          onClick={() => {
+                            dispatch({ type: 'setKnownGap', containerId: c.id, ref: g, on: true });
+                            toast(`${g} : écart normal, il ne sera plus signalé sur ce conteneur`);
+                          }}
+                        >
+                          <Check size={13} /> Écart normal
+                        </button>
+                      )}
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            )}
+            {known.length > 0 && (
+              <p className="small muted pad">
+                Écarts normaux connus (non signalés) : <b>{known.join(', ')}</b>
               </p>
             )}
             <div className="row pad" style={{ justifyContent: 'flex-end', gap: 8 }}>

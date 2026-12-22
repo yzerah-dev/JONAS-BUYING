@@ -850,6 +850,10 @@ export interface Container {
   number?: string; // MSCU7845216
   /** Nom donné par JONAS (ex. « Ramadan 1 », « RAVATE Fos ») : affiché sur la carte du plan de chargement */
   label?: string;
+  /** Note épinglée par JONAS (écarts « normaux » à connaître : réf. du BL fournisseur absente du contenu…), en tête du conteneur */
+  note?: { text: string; at: string; by: string };
+  /** Réf. lues sur les documents du fournisseur (packing list, BL) reconnues comme écart normal : plus signalées au contrôle */
+  knownGaps?: string[];
   /** Référence du conteneur chez le fournisseur */
   supplierRef?: string;
   /** Référence JONAS / du client destinataire */

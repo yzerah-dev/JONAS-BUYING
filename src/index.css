@@ -19310,3 +19310,120 @@ a.br-chip:hover {
 .po-page .po-only-x:hover {
   background: rgba(255, 255, 255, 0.4);
 }
+
+/* Note épinglée du conteneur (écarts normaux) */
+.ct-label {
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--ink-2);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.ct-pin {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  max-width: 100%;
+  margin-top: 2px;
+  padding: 2px 8px;
+  border-radius: 6px;
+  background: var(--yellow-soft);
+  color: #7a5a00;
+  font-size: 12px;
+  font-weight: 600;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.ct-pin svg {
+  flex: none;
+}
+.ct-note-box {
+  margin-top: 12px;
+  padding: 10px 12px;
+  border: 1px solid #f3d27a;
+  border-radius: 10px;
+  background: var(--yellow-soft);
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.ct-note-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.ct-note-head .btn {
+  margin-left: auto;
+}
+.ct-note-lbl {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 13px;
+  font-weight: 800;
+  color: #7a5a00;
+}
+.ct-note-text {
+  margin: 0;
+  font-size: 14px;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.ct-note-gaps {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+.ct-gap {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: #fff;
+  border: 1px solid #f3d27a;
+  font-size: 12px;
+  font-weight: 700;
+}
+.ct-gap button {
+  display: inline-flex;
+  border: 0;
+  background: none;
+  padding: 0;
+  cursor: pointer;
+  color: var(--muted);
+}
+.ct-note-add {
+  margin-top: 8px;
+}
+.pl-gap-btn {
+  margin-left: 6px;
+}
+.pl-gaps {
+  margin: 6px 0 0;
+  padding-left: 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.ct-pin.pad-x {
+  display: flex;
+  margin: 0 16px;
+  white-space: normal;
+}
+:root[data-theme='dark'] .ct-pin,
+:root[data-theme='dark'] .ct-note-lbl {
+  color: #fbbf24;
+}
+:root[data-theme='dark'] .ct-pin,
+:root[data-theme='dark'] .ct-note-box {
+  background: rgba(251, 191, 36, 0.12);
+  border-color: rgba(251, 191, 36, 0.35);
+}
+:root[data-theme='dark'] .ct-gap {
+  background: transparent;
+  border-color: rgba(251, 191, 36, 0.35);
+}
