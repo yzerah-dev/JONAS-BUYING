@@ -43,6 +43,9 @@ import {
   containerEtd,
   packDone,
   productQuantities,
+  devSummary,
+  openOrdersOf,
+  PROFORMA_STATUS_LABEL,
   useStore,
   type State,
   brandOf,
@@ -92,6 +95,11 @@ export default function ProductDetail() {
   const navigate = useNavigate();
   const location = useLocation();
   const [tab, setTab] = useState<Tab>('info');
+  /** Ouvre un onglet de la fiche et le fait défiler à l'écran */
+  const openTab = (t: Tab) => {
+    setTab(t);
+    setTimeout(() => document.querySelector('main .tabs')?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 50);
+  };
   // Pack à valider par moi : vue simple (le pack en grand, Valider / Refuser) ; le détail sur demande
   const [packDetail, setPackDetail] = useState(false);
   const [rfq, setRfq] = useState(false);
@@ -103,6 +111,9 @@ export default function ProductDetail() {
   const p = state.products[idx];
   if (!p) return <div className="card empty">Produit introuvable.</div>;
   const q = productQuantities(state, p.id);
+  const dev = devSummary(state, p);
+  const orders = openOrdersOf(state, p.id);
+  const ordersQty = orders.reduce((t, o) => t + o.qty, 0);
   const u = currentUser(state);
   // Pack (pas le display) en attente de MA validation, hors étape fournisseur
   const mine = packsToValidate(state, auth.allowed).filter((x) => x.target === 'pack' && x.step !== 'fournisseur');
@@ -177,19 +188,26 @@ export default function ProductDetail() {
             {p.supplierRef ? ` · Réf. fournisseur : ${p.supplierRef}` : ''}
           </div>
           <div className="row wrap pd-status">
-            {p.developed ? (
-              <Pill color="green" icon={<span className="pd-emo">✅</span>}>
-                Développé
+            {/* Développement : étape ou ce qui manque ; clic = onglet Développement */}
+            <button type="button" className="pd-arrival-btn" title={dev.why} aria-label={`${dev.text} : ouvrir l’onglet Développement`} onClick={() => openTab('dev')}>
+              <Pill color={dev.done ? 'green' : 'violet'} icon={<span className="pd-emo">{dev.done ? '✅' : '🛠️'}</span>}>
+                {dev.text} ›
               </Pill>
-            ) : (
-              <Pill color="violet" icon={<span className="pd-emo">🛠️</span>}>
-                En développement
-              </Pill>
-            )}
-            {q.open > 0 && (
-              <Pill color="blue" icon={<span className="pd-emo">🛒</span>}>
-                En commande
-              </Pill>
+            </button>
+            {/* Commandes en cours : n°, statut, quantité ; clic = onglet Commandes */}
+            {orders.length > 0 && (
+              <button
+                type="button"
+                className="pd-arrival-btn"
+                title={orders.map((o) => `${o.id} · ${PROFORMA_STATUS_LABEL[o.status]} · ${num(o.qty)} pcs`).join('\n')}
+                aria-label="Voir les commandes de ce produit"
+                onClick={() => openTab('commandes')}
+              >
+                <Pill color="blue" icon={<span className="pd-emo">🛒</span>}>
+                  {orders.every((o) => o.status === 'a_signer') ? 'À signer' : 'En commande'} ·{' '}
+                  {orders.length === 1 ? `${orders[0].id} · ${PROFORMA_STATUS_LABEL[orders[0].status]}` : `${orders.length} commandes`} · {num(ordersQty)} pcs ›
+                </Pill>
+              </button>
             )}
             {q.nextArrival && (
               <button type="button" className="pd-arrival-btn" onClick={() => setArrivals(true)} aria-label="Voir les arrivages : conteneurs, factures, dates et quantités">
@@ -203,10 +221,7 @@ export default function ProductDetail() {
               type="button"
               className="pd-arrival-btn"
               aria-label="Ouvrir l’état du pack"
-              onClick={() => {
-                setTab('design');
-                setTimeout(() => document.querySelector('main .tabs')?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 50);
-              }}
+              onClick={() => openTab('design')}
             >
               <PackPill product={p} prefix />
             </button>

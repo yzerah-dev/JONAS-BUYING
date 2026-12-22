@@ -4988,6 +4988,33 @@ export function devStatusOf(p: Product, signed: Set<string>): boolean {
   return !!p.devForced || p.devStage >= DEV_STAGES.length - 2 || (packDone(p) && signed.has(p.id));
 }
 
+/**
+ * Pastille « Développement » de la fiche produit : où en est le produit et ce qui manque pour être « Développé »
+ * (même règle que devStatusOf : forcé, étape ≥ Lancement, ou pack validé + commande signée).
+ */
+export function devSummary(s: State, p: Product): { done: boolean; text: string; why: string } {
+  const last = DEV_STAGES.length - 1;
+  const stage = Math.min(Math.max(p.devStage ?? 0, 0), last);
+  if (p.developed) {
+    const why = p.devForced ? 'Marqué « Développé » à la main' : p.devStage >= DEV_STAGES.length - 2 ? `Étape « ${DEV_STAGES[stage]} » atteinte` : 'Pack validé et commande signée';
+    return { done: true, text: 'Développé', why };
+  }
+  const signed = signedProductIds(s).has(p.id);
+  const pack = packDone(p);
+  const rule = `« Développé » à l'étape « ${DEV_STAGES[DEV_STAGES.length - 2]} », ou dès que le pack est validé et la commande signée.`;
+  if (signed && !pack) return { done: false, text: 'En développement · reste le pack à valider', why: `Commande signée, pack pas encore validé. ${rule}` };
+  if (pack && !signed) return { done: false, text: 'En développement · reste la commande à signer', why: `Pack validé, commande pas encore signée. ${rule}` };
+  return { done: false, text: `En développement · ${DEV_STAGES[stage]} (${stage + 1}/${DEV_STAGES.length})`, why: `Étape ${stage + 1} sur ${DEV_STAGES.length}. ${rule}` };
+}
+
+/** Commandes en cours d'un produit (non annulées, pas encore arrivées) : n°, statut, quantité commandée ; les plus anciennes d'abord */
+export function openOrdersOf(s: State, productId: string): { id: string; status: ProformaStatus; qty: number }[] {
+  return s.proformas
+    .filter((pf) => !pf.cancelled && pf.status !== 'arrive' && pf.lines.some((l) => l.productId === productId))
+    .map((pf) => ({ id: pf.id, status: pf.status, qty: pf.lines.filter((l) => l.productId === productId).reduce((t, l) => t + l.qty, 0) }))
+    .sort((a, b) => a.id.localeCompare(b.id));
+}
+
 /** Recalcule « Développé / En dév. » des produits ; les anciens produits déjà développés restent développés (forcés) */
 export function syncDevStatus(s: State): State {
   const signed = signedProductIds(s);
