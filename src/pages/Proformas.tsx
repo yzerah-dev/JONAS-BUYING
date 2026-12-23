@@ -19,7 +19,9 @@ import {
   type State,
   hasDeposit,
   pfNumbers,
+  proformaSearchText,
 } from '../data/store';
+import { matchesKeywords } from '../lib/search';
 import { PROFORMA_STATUSES, type Proforma, type ProformaStatus } from '../data/types';
 import { ProductPic, ProformaStatusPill, SupplierMark } from '../components/ui';
 import { toast } from '../components/ui-shared';
@@ -82,23 +84,17 @@ export default function Proformas() {
   const [q, setQ] = useState('');
   const [showPast, setShowPast] = useState(false);
 
+  // Texte de recherche de chaque proforma : calculé quand les données changent, pas à chaque frappe
+  const searchTexts = useMemo(() => new Map(state.proformas.map((p) => [p.id, proformaSearchText(state, p)])), [state]);
   const filtered = useMemo(() => {
-    const s = q.trim().toLowerCase();
+    const s = q.trim();
     return state.proformas
       .filter((p) => status === 'all' || p.status === status)
       .filter((p) => !onlyReliquats || (isReliquat(p) && p.status !== 'arrive'))
       .filter((p) => !onlyImported || !!p.imported)
-      .filter((p) => {
-        if (!s) return true;
-        const sup = byId(state.suppliers, p.supplierId);
-        const refs = p.lines.map((l) => {
-          const pr = byId(state.products, l.productId);
-          return `${pr.ref} ${pr.name}`;
-        });
-        return `${p.id} ${p.poNumber} ${sup.name} ${refs.join(' ')}`.toLowerCase().includes(s);
-      })
+      .filter((p) => !s || matchesKeywords(searchTexts.get(p.id) ?? '', s))
       .sort((a, b) => cmpDate(a.etd, b.etd));
-  }, [state, status, q, onlyReliquats, onlyImported]);
+  }, [state, status, q, onlyReliquats, onlyImported, searchTexts]);
 
   const groups = useMemo(() => {
     if (view === 'liste') return [{ key: 'all', title: 'Toutes les proformas', sub: `${filtered.length} proformas`, items: filtered, kind: 'liste' as const }];
@@ -108,14 +104,14 @@ export default function Proformas() {
       map.set(k, [...(map.get(k) ?? []), p]);
     }
     const current = weekKey(TODAY);
-    const entries = [...map.entries()].filter(([key]) => view !== 'semaine' || showPast || status !== 'all' || key >= current);
+    const entries = [...map.entries()].filter(([key]) => view !== 'semaine' || showPast || status !== 'all' || !!q.trim() || key >= current);
     return entries.map(([key, items]) =>
       view === 'semaine'
         ? { key, title: `Semaine ${weekLabel(items[0].etd).slice(1)}`, sub: weekRange(items[0].etd), items, kind: 'semaine' as const }
         : { key, title: byId(state.suppliers, key).name, sub: `${byId(state.suppliers, key).flag} ${byId(state.suppliers, key).city}`, items, kind: 'fournisseur' as const },
     );
-  }, [filtered, view, state.suppliers, showPast, status]);
-  const pastWeeks = view === 'semaine' && status === 'all' ? new Set(filtered.filter((p) => weekKey(p.etd) < weekKey(TODAY)).map((p) => weekKey(p.etd))).size : 0;
+  }, [filtered, view, state.suppliers, showPast, status, q]);
+  const pastWeeks = view === 'semaine' && status === 'all' && !q.trim() ? new Set(filtered.filter((p) => weekKey(p.etd) < weekKey(TODAY)).map((p) => weekKey(p.etd))).size : 0;
 
   const { dispatch } = useStore();
   const [moving, setMoving] = useState<string | null>(null);
@@ -167,7 +163,7 @@ export default function Proformas() {
       <div className="pf-toolbar pfx-toolbar">
         <label className="pf-search">
           <Search size={20} />
-          <input placeholder="Rechercher une commande, un fournisseur, une référence…" aria-label="Rechercher une proforma" value={q} onChange={(e) => setQ(e.target.value)} />
+          <input placeholder="Rechercher une commande, un n° de proforma fournisseur, un fournisseur, une référence, un mot-clé…" aria-label="Rechercher une proforma" value={q} onChange={(e) => setQ(e.target.value)} />
         </label>
         <span className="pfx-seg" role="group" aria-label="Affichage">
           {(

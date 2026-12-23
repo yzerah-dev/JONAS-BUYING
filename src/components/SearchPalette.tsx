@@ -1,7 +1,8 @@
 import { useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { Boxes, Container as Ctn, FileText, Search, Truck } from 'lucide-react';
-import { currentUser, useStore } from '../data/store';
+import { currentUser, proformaSearchText, useStore } from '../data/store';
+import { matchesKeywords } from '../lib/search';
 import { canSee, type Module } from '../data/permissions';
 
 interface Hit {
@@ -20,12 +21,13 @@ export default function SearchPalette({ onClose }: { onClose: () => void }) {
   const [q, setQ] = useState('');
   const [idx, setIdx] = useState(0);
 
+  const pfTexts = useMemo(() => new Map(state.proformas.map((p) => [p.id, proformaSearchText(state, p)])), [state]);
   const hits = useMemo(() => {
     const s = q.trim().toLowerCase();
     if (s.length < 2) return [];
     const out: Hit[] = [];
     for (const p of state.proformas)
-      if (`${p.id} ${p.poNumber} ${p.title ?? ''}`.toLowerCase().includes(s)) out.push({ label: p.id, sub: `Proforma · ${p.title ?? p.poNumber}`, to: `/proformas/${p.id}`, module: 'proformas', icon: FileText });
+      if (matchesKeywords(pfTexts.get(p.id) ?? '', q)) out.push({ label: p.id, sub: `Proforma · ${p.title ?? p.poNumber}`, to: `/proformas/${p.id}`, module: 'proformas', icon: FileText });
     for (const p of state.products)
       if (`${p.ref} ${p.name} ${p.ean}`.toLowerCase().includes(s)) out.push({ label: `${p.ref} – ${p.name}`, sub: `Produit · ${p.pack.designer}`, to: `/produits/${p.id}`, module: 'produits', icon: Boxes });
     for (const sup of state.suppliers)
@@ -34,7 +36,7 @@ export default function SearchPalette({ onClose }: { onClose: () => void }) {
       if (`${c.id} ${c.number ?? ''} ${c.bookingNo ?? ''}`.toLowerCase().includes(s))
         out.push({ label: c.number ?? c.id, sub: `Conteneur · ${c.bookingNo ?? c.id}`, to: `/conteneurs?c=${c.id}`, module: 'conteneurs', icon: Ctn });
     return out.filter((h) => canSee(user, h.module)).slice(0, 12);
-  }, [q, state, user]);
+  }, [q, state, user, pfTexts]);
 
   const go = (h: Hit) => {
     onClose();

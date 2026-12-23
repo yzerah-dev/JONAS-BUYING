@@ -2338,6 +2338,18 @@ export function pfNumbers(p: Pick<Proforma, 'id' | 'title' | 'poNumber' | 'piNum
   return { pi: p.piNumber ?? piGuess, four: p.supplierOrder ?? (p.poNumber?.startsWith('PO-') ? p.poNumber : ''), tci: p.tciOrder ?? tciGuess };
 }
 
+/**
+ * Texte de recherche d'une proforma : n° JONAS, n° de proforma fournisseur, n° de commande fournisseur / TCI, intitulé,
+ * fournisseur, produits (réf., désignation, réf. fournisseur, EAN) et conteneurs (n°, booking, nom) ; un champ par ligne
+ */
+export function proformaSearchText(s: Pick<State, 'suppliers' | 'products' | 'containers'>, pf: Proforma): string {
+  const n = pfNumbers(pf);
+  const sup = s.suppliers.find((x) => x.id === pf.supplierId);
+  const prods = pf.lines.map((l) => s.products.find((p) => p.id === l.productId)).map((p) => (p ? `${p.ref} ${p.name} ${p.supplierRef ?? ''} ${p.ean ?? ''}` : ''));
+  const ctns = s.containers.filter((c) => c.allocations.some((x) => x.proformaId === pf.id)).map((c) => `${c.number ?? ''} ${c.bookingNo ?? ''} ${c.label ?? ''}`);
+  return [pf.id, pf.poNumber, pf.title, pf.piNumber, pf.supplierOrder, pf.tciOrder, n.pi, n.four, n.tci, sup?.name, sup?.shortName, ...prods, ...ctns].filter(Boolean).join('\n');
+}
+
 /** Reliquat : expédition créée par une expédition partielle (Exp. 2, 3…) */
 export const isReliquat = (pf: Proforma) => !!pf.split && pf.split.part > 1;
 /** Reliquats pas encore arrivés */
