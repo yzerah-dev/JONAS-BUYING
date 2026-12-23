@@ -1,6 +1,6 @@
 import { useRef, useState } from 'react';
 import { Loader2, Plus, Send, X } from 'lucide-react';
-import { currentUser, manualCodes, nextProformaId, supplierTerms, UNASSIGNED, useAuth, useStore } from '../data/store';
+import { currentUser, importLinesProblem, manualCodes, nextProformaId, supplierTerms, UNASSIGNED, useAuth, useStore } from '../data/store';
 import { isSupplier } from '../data/permissions';
 import { takenProformaIds } from '../data/supabaseSync';
 import { newFileId, putBlob, supplierScope } from '../lib/files';
@@ -160,6 +160,13 @@ function NewProformaDialog({ onClose, onCreated }: { onClose: () => void; onCrea
     );
     if (typed.some((l, i) => (l.jonasRef?.trim() && !ok[i].ref) || (l.ean?.trim() && !ok[i].ean)))
       return toast('Réf. JONAS déjà utilisée ou gencode TCI invalide : corrigez la ligne signalée en rouge.');
+    // Même règle que l'enregistrement : motif affiché, rien n'est créé en silence
+    const problem = importLinesProblem(
+      state,
+      supplierId,
+      supplierSide ? ls0 : ls0.map((l) => (l.newProduct ? { ...l, newProduct: { ...l.newProduct, brandId: l.newProduct.brandId || newBrand } } : l)),
+    );
+    if (problem) return toast(problem);
     if (supplierSide && !file) return toast(t('np.needFile'));
     // Commande JONAS envoyée au fournisseur : récapitulatif à confirmer avant de la passer (pas pour un brouillon)
     if (!supplierSide && !asDraft.current && !recap) {

@@ -1525,26 +1525,49 @@ const refKey = (r: string) => r.toUpperCase().replace(/[^A-Z0-9]/g, '');
 
 /** Lignes à enregistrer valides : produits du fournisseur, ou nouveaux produits avec une référence inédite */
 function importLinesOk(s: State, supplierId: string, lines: ImportLine[]) {
-  if (!lines.length) return false;
-  const seen = new Set<string>();
-  return lines.every((l) => {
-    if (!(l.qty > 0) || !(l.price >= 0)) return false;
+  return importLinesProblem(s, supplierId, lines) === null;
+}
+
+/** Deux marques désignent-elles le même produit ? Marque à définir d'un côté : on ne peut pas les distinguer */
+const sameBrand = (a?: string, b?: string) => !a || !b || a === b;
+
+/**
+ * Ce qui empêche d'enregistrer ces lignes (nouvelle commande, ajout de produits), ou null.
+ * Une même réf. fournisseur peut désigner plusieurs produits JONAS d'une marque différente (même article, emballage de chaque marque),
+ * jamais deux fois la même marque.
+ */
+export function importLinesProblem(s: State, supplierId: string, lines: ImportLine[]): string | null {
+  if (!lines.length) return 'Aucune ligne à enregistrer.';
+  const brandName = (id?: string) => (id ? (s.brands.find((b) => b.id === id)?.name ?? id) : 'marque à définir');
+  const seen: { k: string; brand?: string; name: string }[] = [];
+  for (const l of lines) {
+    if (!(l.qty > 0) || !(l.price >= 0)) return 'Quantité et prix à compléter sur chaque ligne.';
     // Produit JONAS existant (y compris d'un autre fournisseur, reconnu par sa référence JONAS)
-    if (l.productId) return s.products.some((p) => p.id === l.productId);
+    if (l.productId) {
+      if (!s.products.some((p) => p.id === l.productId)) return 'Produit introuvable au catalogue.';
+      continue;
+    }
     const n = l.newProduct;
     // m³/carton facultatif (0 = inconnu à la commande, demandé au fournisseur) ; jamais négatif
-    if (!n || !n.name.trim() || !(n.pcb > 0) || !(n.cbmCarton >= 0)) return false;
+    if (!n || !n.name.trim() || !(n.pcb > 0) || !(n.cbmCarton >= 0)) return 'Nouveau produit : désignation et pcs/carton obligatoires.';
     // Une référence JONAS existante désigne ce produit : pas de doublon
-    if (n.ref?.trim() && s.products.some((p) => refKey(p.ref) === refKey(n.ref!))) return false;
-    if (n.supplierRef?.trim() && s.products.some((p) => refKey(p.ref) === refKey(n.supplierRef!))) return false;
-    // Une référence fournisseur ne peut pas désigner deux produits de ce fournisseur
-    if (n.supplierRef?.trim()) {
-      const k = refKey(n.supplierRef);
-      if (seen.has(k) || s.products.some((p) => p.supplierId === supplierId && p.supplierRef && refKey(p.supplierRef) === k)) return false;
-      seen.add(k);
-    }
-    return true;
-  });
+    const byRef = n.ref?.trim() ? s.products.find((p) => refKey(p.ref) === refKey(n.ref!)) : undefined;
+    if (byRef) return `La réf. JONAS ${byRef.ref} existe déjà (${byRef.name}) : choisissez ce produit au lieu de « Nouveau produit ».`;
+    const sr = n.supplierRef?.trim();
+    if (!sr) continue;
+    const asJonas = s.products.find((p) => refKey(p.ref) === refKey(sr));
+    if (asJonas) return `${sr} est la réf. JONAS de ${asJonas.name} : choisissez ce produit au lieu de « Nouveau produit ».`;
+    const k = refKey(sr);
+    const twin = s.products.find((p) => p.supplierId === supplierId && p.supplierRef && refKey(p.supplierRef) === k && sameBrand(p.brandId, n.brandId));
+    if (twin)
+      return n.brandId && twin.brandId
+        ? `Réf. fournisseur ${sr} : ${twin.ref} existe déjà pour la marque ${brandName(twin.brandId)}. Choisissez ce produit au lieu de « Nouveau produit », ou une autre marque.`
+        : `Réf. fournisseur ${sr} déjà utilisée par ${twin.ref} (${brandName(twin.brandId)}) : choisissez la marque du nouveau produit (une réf. fournisseur peut servir à plusieurs marques).`;
+    const dup = seen.find((x) => x.k === k && sameBrand(x.brand, n.brandId));
+    if (dup) return `Réf. fournisseur ${sr} saisie deux fois (${dup.name}) : une marque différente par ligne.`;
+    seen.push({ k, brand: n.brandId, name: n.name.trim() });
+  }
+  return null;
 }
 
 /**

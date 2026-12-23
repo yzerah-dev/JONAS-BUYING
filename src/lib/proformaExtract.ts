@@ -473,11 +473,23 @@ export function matchProduct(l: ExtractedLine, products: Product[], catalog: Pro
     const parts = refParts(l.ref);
     const inRef = parts.length > 1 ? catalog.find((x) => parts.includes(key(x.ref))) : undefined;
     if (inRef) return { product: inRef, by: 'ref' };
-    const p = products.find((x) => x.supplierRef && key(x.supplierRef) === key(l.ref));
-    if (p) return { product: p, by: 'ref' };
+    const same = products.filter((x) => x.supplierRef && key(x.supplierRef) === key(l.ref));
     // … ou la réf. fournisseur connue de la fiche
-    const sup = parts.length > 1 ? products.find((x) => x.supplierRef && parts.includes(key(x.supplierRef))) : undefined;
-    if (sup) return { product: sup, by: 'ref' };
+    const twins = same.length ? same : parts.length > 1 ? products.filter((x) => x.supplierRef && parts.includes(key(x.supplierRef))) : [];
+    if (twins.length === 1) return { product: twins[0], by: 'ref' };
+    // Même réf. fournisseur pour plusieurs produits JONAS (une marque chacun) : le gencode, puis la marque écrite sur la ligne
+    if (twins.length > 1) {
+      const byEan = l.ean ? twins.find((x) => x.ean === l.ean) : undefined;
+      if (byEan) return { product: byEan, by: 'ean' };
+      const lw = words(`${l.name ?? ''} ${l.ref}`);
+      const byBrand = twins.filter((x) => {
+        const bw = [...words(x.brandId.replace(/-/g, ' '))];
+        return bw.length > 0 && bw.every((w) => lw.has(w));
+      });
+      if (byBrand.length === 1) return { product: byBrand[0], by: 'ref' };
+      // Impossible de trancher : rien de deviné, la ligne est à rattacher à la main
+      return {};
+    }
   }
   if (l.ean) {
     const p = catalog.find((x) => x.ean === l.ean);

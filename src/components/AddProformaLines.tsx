@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { Plus, X } from 'lucide-react';
-import { canCancelLines, currentUser, pendingVersion, supplierTerms, useStore } from '../data/store';
+import { canCancelLines, currentUser, importLinesProblem, isAllowed, pendingVersion, supplierTerms, useStore } from '../data/store';
 import type { Proforma } from '../data/types';
 import { emptyLine, toImport, type EditLine } from '../lib/editLines';
 import LinesEditor from './LinesEditor';
@@ -14,13 +14,18 @@ export default function AddProformaLines({ pf }: { pf: Proforma }) {
   if (!canCancelLines(currentUser(state), pf) || pf.status !== 'a_signer') return null;
   const currency = pf.currency ?? supplierTerms(state, pf.supplierId).currency;
   const ready = toImport(lines, state.products);
+  // Motif affiché tel quel : jamais de « produit ajouté » si l'ajout est refusé
+  const problem = ready ? importLinesProblem(state, pf.supplierId, ready) : null;
   const close = () => {
     setOpen(false);
     setLines([emptyLine()]);
   };
   const add = () => {
     if (!ready) return;
-    dispatch({ type: 'addProformaLines', id: pf.id, lines: ready });
+    if (problem) return toast(problem);
+    const action = { type: 'addProformaLines' as const, id: pf.id, lines: ready };
+    if (!isAllowed(state, action)) return toast('Ajout impossible sur cette proforma (droits ou statut) : rien n’a été ajouté.');
+    dispatch(action);
     toast(`${ready.length} produit(s) ajouté(s) à ${pf.id}`);
     close();
   };
@@ -53,11 +58,17 @@ export default function AddProformaLines({ pf }: { pf: Proforma }) {
               <LinesEditor supplierId={pf.supplierId} currency={currency} lines={lines} setLines={setLines} roundCartons />
             </div>
             <footer className="rc-foot">
-              <span>{ready ? `${ready.length} produit(s) prêt(s)` : 'Complétez les lignes (quantité, prix ; pour un nouveau produit : nom, colisage, CBM)'}</span>
+              {problem ? (
+                <span className="red" role="alert">
+                  {problem}
+                </span>
+              ) : (
+                <span>{ready ? `${ready.length} produit(s) prêt(s)` : 'Complétez les lignes (quantité, prix ; pour un nouveau produit : nom, colisage)'}</span>
+              )}
               <button type="button" className="btn ghost" onClick={close}>
                 Annuler
               </button>
-              <button type="button" className="btn primary" disabled={!ready} onClick={add}>
+              <button type="button" className="btn primary" disabled={!ready || !!problem} onClick={add}>
                 <Plus size={16} /> Ajouter à la proforma
               </button>
             </footer>
