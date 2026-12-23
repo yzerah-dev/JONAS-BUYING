@@ -34,7 +34,8 @@ test.describe('Proformas et logistique', () => {
     await page.locator('tr', { hasText: 'PF-2026-0151' }).getByRole('button', { name: 'Booking' }).click();
     await page.getByRole('button', { name: 'Envoyer au fournisseur' }).click();
     await expect(toast(page)).toContainText('Demande de booking envoyée à Nova Beauty');
-    await expect(page).toHaveURL(/#\/proformas$/);
+    // On reste sur la liste (l'adresse garde la vue et la recherche, pour le retour depuis une proforma)
+    await expect(page).toHaveURL(/#\/proformas(\?|$)/);
     await expect(page.locator('tr', { hasText: 'PF-2026-0151' }).getByRole('button', { name: 'Booking' })).toHaveCount(0);
 
     await go(page, 'proformas/PF-2026-0148');

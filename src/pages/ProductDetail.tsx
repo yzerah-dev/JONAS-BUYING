@@ -2,7 +2,8 @@ import ErpTag, { ErpUpdateBox } from '../components/ErpTag';
 import { usePricesHidden } from '../data/usePricesHidden';
 import ImportedTag from '../components/ImportedTag';
 import ProductLots from '../components/ProductLots';
-import { lazy, Suspense, useState, type ReactNode } from 'react';
+import { Suspense, useState, type ReactNode } from 'react';
+import { lazyLoad } from '../lib/newVersion';
 import { CONTAINER_CAPACITY } from '../data/types';
 import { Link, useNavigate, useParams, useLocation } from 'react-router-dom';
 import {
@@ -83,8 +84,8 @@ import { cur0, curSumLabel, sumCur } from '../lib/curr';
 import PackValidateSlide from '../components/PackValidateSlide';
 import { packsToValidate } from '../lib/packQueue';
 import { backdrop } from '../components/ui-shared';
-const ProductMatrix = lazy(() => import('../components/ProductMatrix'));
-const MatrixPanel = lazy(() => import('../components/MatrixPanel'));
+const ProductMatrix = lazyLoad(() => import('../components/ProductMatrix'));
+const MatrixPanel = lazyLoad(() => import('../components/MatrixPanel'));
 
 /** Statut de commande en toutes lettres, comme la liste Proformas (« En dev » prêterait à confusion avec « Développé ») */
 const ORDER_STATUS = { ...PROFORMA_STATUS_LABEL, en_dev: 'En développement' };
@@ -130,19 +131,26 @@ export default function ProductDetail() {
   const pg = gridOf(state, p);
   const brand = brandOf(state.brands, p.brandId);
   // Ouvert depuis une proforma (ou une fiche fournisseur) : « Retour » y revient, et ‹ › parcourent ses produits
-  const from = (location.state ?? null) as { back?: string; backLabel?: string; list?: string[] } | null;
+  // depth : nombre de fiches ouvertes depuis cette page d'origine (‹ › en ajoutent une à chaque fois)
+  const from = (location.state ?? null) as { back?: string; backLabel?: string; list?: string[]; depth?: number } | null;
   const list = from?.list?.length ? from.list : null;
   const pos = list ? Math.max(0, list.indexOf(p.id)) : idx;
   const count = list ? list.length : state.products.length;
   const go = (d: number) => {
     const next = list ? list[(pos + d + count) % count] : state.products[(idx + d + count) % count].id;
-    navigate(`/produits/${next}`, { state: from });
+    navigate(`/produits/${next}`, { state: from ? { ...from, depth: (from.depth ?? 1) + 1 } : from });
+  };
+  // « Retour à … » : remonte l'historique jusqu'à la page d'origine, sans y ajouter d'étape
+  // (sinon la flèche Retour de la proforma ramènerait ensuite à cette fiche, au lieu de la page d'avant)
+  const back = () => {
+    if (from?.back && location.key !== 'default') navigate(-(from.depth ?? 1));
+    else navigate(from?.back ?? '/produits');
   };
 
   return (
     <>
       <div className="page-head">
-        <button className="btn" onClick={() => navigate(from?.back ?? '/produits')}>
+        <button className="btn" onClick={back}>
           <ChevronLeft size={16} /> {from?.backLabel ? `Retour à ${from.backLabel}` : 'Retour'}
         </button>
         <h1>Fiche produit</h1>

@@ -1,4 +1,5 @@
-import { lazy, Suspense, useState } from 'react';
+import { Suspense, useState } from 'react';
+import { lazyLoad } from '../lib/newVersion';
 import AssortmentCard from '../components/AssortmentCard';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { laterFields, missingFields, type SupplierAction } from './supplierActions';
@@ -18,7 +19,7 @@ import SupplierPackRounds from './SupplierPackRounds';
 import PackDecision, { LastPackRejection } from './PackDecision';
 import ProductChat from '../components/ProductChat';
 import ProductLots from '../components/ProductLots';
-const MatrixPanel = lazy(() => import('../components/MatrixPanel'));
+const MatrixPanel = lazyLoad(() => import('../components/MatrixPanel'));
 
 type Tab = 'todo' | 'later' | 'order' | 'all';
 

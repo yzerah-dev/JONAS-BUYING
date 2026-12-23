@@ -3,7 +3,7 @@ import ProformaTitle from '../components/ProformaTitle';
 import ProformaSource from '../components/ProformaSource';
 import { useMemo, useState } from 'react';
 import { usePricesHidden } from '../data/usePricesHidden';
-import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
+import { Link, useLocation, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { CancelledLines, CancelledProforma, LineCancelButton, ProformaCancelButtons } from '../components/ProformaCancel';
 import { generatedPiPdf, proformaDocPdf } from '../lib/proformaPdf';
 import { PaymentProofUpload } from '../components/PaymentProof';
@@ -102,6 +102,9 @@ export default function ProformaDetail() {
   const { state } = useStore();
   const auth = useAuth();
   const navigate = useNavigate();
+  const location = useLocation();
+  // Retour : la vraie page précédente ; page ouverte directement (lien, nouvel onglet) : la liste des proformas
+  const back = () => (location.key !== 'default' ? navigate(-1) : navigate('/proformas'));
   const pf = state.proformas.find((p) => p.id === id);
   // « ?onglet=logistique&c=PLAN-… » : ouvert depuis un conteneur (modifier son contenu)
   const [params] = useSearchParams();
@@ -132,7 +135,7 @@ export default function ProformaDetail() {
   return (
     <>
       <div className="page-head">
-        <button className="btn ghost" onClick={() => navigate(-1)}>
+        <button className="btn ghost" onClick={back} aria-label="Retour" title="Retour à la page précédente">
           <ArrowLeft size={20} />
         </button>
         <h1>

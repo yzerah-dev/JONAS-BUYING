@@ -1,4 +1,5 @@
-import { lazy, Suspense, useEffect, useRef, useState } from 'react';
+import { Suspense, useEffect, useRef, useState } from 'react';
+import { lazyLoad } from '../lib/newVersion';
 import { UploadProgress } from './UploadProgress';
 import { Navigate, NavLink, Outlet, useLocation } from 'react-router-dom';
 import { BarChart3, CalendarCheck, CheckCircle2, ChevronLeft, Box, Boxes, Euro, History, Layers, ListChecks, Palette, Search, Settings, Tag, Truck, Gauge } from 'lucide-react';
@@ -13,12 +14,12 @@ import UserSwitcher from './UserSwitcher';
 import { Forbidden } from './Guard';
 
 // Chargés à la demande : automatisations (PDF, IA), assistant, recherche — hors du bundle initial
-const SearchPalette = lazy(() => import('./SearchPalette'));
-const Assistant = lazy(() => import('./Assistant'));
-const AutoFrench = lazy(() => import('./AutoFrench'));
-const AutoVisuals = lazy(() => import('./AutoVisuals'));
-const AutoColorways = lazy(() => import('./AutoColorways'));
-const MailOutbox = lazy(() => import('./MailOutbox'));
+const SearchPalette = lazyLoad(() => import('./SearchPalette'));
+const Assistant = lazyLoad(() => import('./Assistant'));
+const AutoFrench = lazyLoad(() => import('./AutoFrench'));
+const AutoVisuals = lazyLoad(() => import('./AutoVisuals'));
+const AutoColorways = lazyLoad(() => import('./AutoColorways'));
+const MailOutbox = lazyLoad(() => import('./MailOutbox'));
 
 // Menu principal (maquette) puis modules complémentaires
 const NAV: { to: string; label: string; icon: typeof Layers; module: Module }[] = [

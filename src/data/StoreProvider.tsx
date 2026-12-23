@@ -5,6 +5,7 @@ import { applyRemoteChange, diffState, docData, fromDocs, remoteEnabled, type Co
 import { same, SyncLedger } from './syncMerge';
 import { currentMember, lightPolling, loadDocs, pollLight, pushDocs, seesPrices, setLightWrites, subscribeDocs, supabase } from './supabaseSync';
 import { toast } from '../components/ui-shared';
+import { registerSaves } from '../lib/newVersion';
 
 /** Noms des champs surveillés, pour le message de modification simultanée */
 const FIELD_LABEL: Record<string, string> = {
@@ -124,6 +125,8 @@ function RemoteStoreProvider({ children }: { children: ReactNode }) {
   latest.current = state;
   const queue = useRef<Promise<void>>(Promise.resolve());
   const retry = useRef<{ upserts: (Doc & { prev?: unknown })[]; deletes: { collection: Collection; id: string }[] }>({ upserts: [], deletes: [] });
+  // Nouvelle version en ligne : avant de recharger, on attend les enregistrements en cours ; une modification pas encore partie l'empêche
+  useEffect(() => registerSaves(() => ({ pending: queue.current, unsent: retry.current.upserts.length + retry.current.deletes.length > 0 })), []);
 
   // Connexion puis chargement de la base visible par cet utilisateur
   const started = useRef(false);

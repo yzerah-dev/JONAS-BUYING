@@ -1,4 +1,5 @@
-import { lazy, Suspense, useState } from 'react';
+import { Suspense, useState } from 'react';
+import { lazyLoad } from '../lib/newVersion';
 import { Link, useSearchParams } from 'react-router-dom';
 import { AlertTriangle, Box, Calendar, Euro, FileText, MessageCircle, PenLine, Ship, Users } from 'lucide-react';
 import {
@@ -27,7 +28,7 @@ import { development, logistics, purchases, suppliersView } from '../lib/cockpit
 import { TODAY, dec, fdate, fshort, money, num, weekLabel } from '../lib/format';
 import type { Module } from '../data/permissions';
 
-const Globe = lazy(() => import('../components/cockpit/Globe'));
+const Globe = lazyLoad(() => import('../components/cockpit/Globe'));
 
 type Tab = 'logistique' | 'achats' | 'fournisseurs' | 'developpement';
 

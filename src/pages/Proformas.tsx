@@ -1,7 +1,7 @@
 import ImportedTag from '../components/ImportedTag';
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { CONTAINER_CAPACITY } from '../data/types';
-import { useNavigate, useSearchParams } from 'react-router-dom';
+import { useLocation, useNavigate, useNavigationType, useSearchParams } from 'react-router-dom';
 import { ArrowUpDown, Calendar, Check, CheckCircle2, ChevronDown, ChevronRight, ChevronUp, Factory, LayoutGrid, List, PenLine, Rows3, Search } from 'lucide-react';
 import {
   byId,
@@ -64,7 +64,28 @@ export default function Proformas() {
   const showCancelled = params.get('annulees') === '1';
   const onlyImported = params.get('importees') === '1';
   const cancelled = state.archived ?? [];
-  const [view, setView] = useState<View>('semaine');
+  // Vue, recherche, semaines passées et tri : dans l'adresse de la page (sans nouvelle étape d'historique),
+  // pour que « Retour » depuis une proforma retrouve la liste telle qu'on l'a laissée
+  // Toujours d'après le dernier état demandé (deux réglages changés coup sur coup ne s'effacent pas l'un l'autre,
+  // même si l'écran n'a pas encore été redessiné entre les deux)
+  const pending = useRef<URLSearchParams | null>(null);
+  useEffect(() => {
+    if (pending.current?.toString() === params.toString()) pending.current = null;
+  }, [params]);
+  const urlParams = () => new URLSearchParams(pending.current ?? params);
+  const commitParams = (next: URLSearchParams) => {
+    pending.current = next;
+    setParams(next, { replace: true });
+  };
+  const setParam = (k: string, v: string | null) => {
+    const next = urlParams();
+    if (v) next.set(k, v);
+    else next.delete(k);
+    commitParams(next);
+  };
+  const vue = params.get('vue');
+  const view: View = vue === 'liste' || vue === 'fournisseur' ? vue : 'semaine';
+  const setView = (v: View) => setParam('vue', v === 'semaine' ? null : v);
   // Liste ou galerie : choix gardé dans ce navigateur
   const [gallery, setGalleryState] = useState(() => {
     try {
@@ -81,8 +102,18 @@ export default function Proformas() {
       /* choix gardé le temps de la session */
     }
   };
-  const [q, setQ] = useState('');
-  const [showPast, setShowPast] = useState(false);
+  const [q, setQ] = useState(() => params.get('q') ?? '');
+  useEffect(() => {
+    if ((params.get('q') ?? '') !== q) setParam('q', q || null);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [q]);
+  const showPast = params.get('passees') === '1';
+  const setShowPast = (v: boolean) => setParam('passees', v ? '1' : null);
+  const triParam = params.get('tri') ?? '';
+  const triKey = triParam.replace(/^-/, '');
+  const sort: Sort = triKey === 'pi' || triKey === 'four' || triKey === 'tci' ? { k: triKey, dir: triParam.startsWith('-') ? -1 : 1 } : null;
+  const setSort = (v: Sort) => setParam('tri', v ? `${v.dir === -1 ? '-' : ''}${v.k}` : null);
+  useScrollMemory();
 
   // Texte de recherche de chaque proforma : calculé quand les données changent, pas à chaque frappe
   const searchTexts = useMemo(() => new Map(state.proformas.map((p) => [p.id, proformaSearchText(state, p)])), [state]);
@@ -145,12 +176,14 @@ export default function Proformas() {
 
   const statusValue = showCancelled ? 'annulees' : onlyReliquats ? 'reliquats' : onlyImported ? 'importees' : status;
   const pickStatus = (v: string) => {
-    for (const k of ['statut', 'reliquats', 'annulees', 'importees']) params.delete(k);
-    if (v === 'reliquats') params.set('reliquats', '1');
-    else if (v === 'importees') params.set('importees', '1');
-    else if (v === 'annulees') params.set('annulees', '1');
-    else if (v !== 'all') params.set('statut', v);
-    setParams(params);
+    const next = urlParams();
+    for (const k of ['statut', 'reliquats', 'annulees', 'importees']) next.delete(k);
+    if (v === 'reliquats') next.set('reliquats', '1');
+    else if (v === 'importees') next.set('importees', '1');
+    else if (v === 'annulees') next.set('annulees', '1');
+    else if (v !== 'all') next.set('statut', v);
+    // Filtre de la même page : pas d'étape d'historique (« Retour » ramène à la page précédente, pas au filtre précédent)
+    commitParams(next);
   };
 
   return (
@@ -276,6 +309,9 @@ export default function Proformas() {
               state={state}
               showMoney={showMoney}
               defaultOpen={i === 0 || view === 'liste'}
+              memoKey={`${view}|${g.key}`}
+              sort={sort}
+              setSort={setSort}
               onSign={canSign ? sign : undefined}
               weekDate={g.kind === 'semaine' ? g.items[0].etd : undefined}
               move={move}
@@ -305,22 +341,36 @@ function Group({
   weekDate,
   move,
   gallery,
+  memoKey,
+  sort,
+  setSort,
 }: {
   title: string;
   sub: string;
   items: Proforma[];
   state: State;
   defaultOpen: boolean;
+  /** Groupe déplié / replié : gardé le temps de l'onglet (retour depuis une proforma) */
+  memoKey: string;
+  sort: Sort;
+  setSort: (v: Sort) => void;
   onSign?: (id: string) => void;
   showMoney: boolean;
   weekDate?: string;
   move: MoveCtx;
   gallery: boolean;
 }) {
-  const [open, setOpen] = useState(defaultOpen);
+  const [open, setOpenState] = useState(() => openMemory()[memoKey] ?? defaultOpen);
+  const setOpen = (v: boolean) => {
+    setOpenState(v);
+    try {
+      sessionStorage.setItem(OPEN_KEY, JSON.stringify({ ...openMemory(), [memoKey]: v }));
+    } catch {
+      /* stockage indisponible : choix gardé le temps de la page */
+    }
+  };
   const [over, setOver] = useState(false);
   // Tri par n° de proforma, de commande fournisseur ou de commande TCI (clic sur l'en-tête : croissant, puis décroissant)
-  const [sort, setSort] = useState<{ k: NumKey; dir: 1 | -1 } | null>(null);
   const sorted = sort
     ? [...items].sort((a, b) => {
         const x = pfNumbers(a)[sort.k];
@@ -430,6 +480,42 @@ function Group({
 }
 
 type NumKey = 'pi' | 'four' | 'tci';
+type Sort = { k: NumKey; dir: 1 | -1 } | null;
+
+/** Groupes dépliés / repliés de la liste, le temps de l'onglet */
+const OPEN_KEY = 'jonas-buying-pf-open';
+function openMemory(): Record<string, boolean> {
+  try {
+    return JSON.parse(sessionStorage.getItem(OPEN_KEY) ?? '{}') as Record<string, boolean>;
+  } catch {
+    return {};
+  }
+}
+
+/** Position dans la liste : notée en la quittant, remise au retour (flèche « Retour » ou bouton du navigateur) */
+function useScrollMemory() {
+  const { key } = useLocation();
+  const navType = useNavigationType();
+  const y = useRef(0);
+  useEffect(() => {
+    const k = `jonas-buying-scroll:${key}`;
+    if (navType === 'POP') {
+      const saved = Number(sessionStorage.getItem(k) ?? 0);
+      if (saved > 0) requestAnimationFrame(() => window.scrollTo(0, saved));
+    }
+    const onScroll = () => (y.current = window.scrollY);
+    window.addEventListener('scroll', onScroll, { passive: true });
+    return () => {
+      window.removeEventListener('scroll', onScroll);
+      try {
+        sessionStorage.setItem(k, String(y.current));
+      } catch {
+        /* stockage indisponible */
+      }
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [key]);
+}
 /** N° de proforma, de commande fournisseur et de commande TCI : trois colonnes lisibles */
 function NumCells({ p }: { p: Proforma }) {
   const n = pfNumbers(p);
