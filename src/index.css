@@ -19520,3 +19520,67 @@ a.br-chip:hover {
 :root[data-theme='dark'] .qtg-check {
   background: rgba(20, 28, 34, 0.92);
 }
+
+/* Développement : designer du pack en clair, changé sur place (liste et galerie) */
+.dpk {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  max-width: 160px;
+  min-width: 0;
+  flex-shrink: 0;
+  padding: 2px 8px 2px 2px;
+  border: 1px solid transparent;
+  border-radius: 999px;
+  background: var(--green-softer);
+  color: var(--ink);
+  font-size: 12px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+.dpk .dev-avatar {
+  width: 22px;
+  height: 22px;
+  font-size: 10px;
+}
+.dpk-name {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.dpk.none {
+  background: var(--orange-soft);
+  color: var(--orange);
+}
+.dpk.edit {
+  cursor: pointer;
+  border-color: var(--line);
+  background: #fff;
+}
+.dpk.edit.none {
+  background: var(--orange-soft);
+}
+.dpk.edit:hover,
+.dpk.edit:focus-within {
+  border-color: var(--green);
+}
+.dpk.edit:focus-within {
+  outline: 2px solid var(--green);
+  outline-offset: 1px;
+}
+.dpk select {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  opacity: 0;
+  cursor: pointer;
+  font-size: 14px;
+}
+.pk-card-body .dpk {
+  justify-self: start;
+}
+:root[data-theme='dark'] .dpk.edit:not(.none) {
+  background: var(--card);
+}

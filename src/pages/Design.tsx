@@ -36,7 +36,7 @@ import PackValidateSlide from '../components/PackValidateSlide';
 import { packsToValidate } from '../lib/packQueue';
 import DisplayPane from '../components/DisplayPane';
 import FilterChip from '../components/FilterChip';
-import AssignDesigner from '../components/AssignDesigner';
+import AssignDesigner, { DesignerPick } from '../components/AssignDesigner';
 import LabelAdviceCard from '../components/LabelAdviceCard';
 import ProductChat from '../components/ProductChat';
 import { unreadCount } from '../lib/chat';
@@ -652,8 +652,6 @@ function DesignPage() {
                           onCheck={() => toggle(p.id)}
                           onMove={canAssign ? () => pickToMove(p.id) : undefined}
                           active={sel?.id === p.id}
-                          showDesigner={designer === 'all'}
-                          color={colorOf(p.pack.designer)}
                           draggable={canAssign}
                           onDragStart={(e) => {
                             e.dataTransfer.setData(DRAG_MIME, JSON.stringify(dragIds(p.id)));
@@ -676,8 +674,6 @@ function DesignPage() {
                         onMove={canAssign ? () => pickToMove(p.id) : undefined}
                         checked={selected.has(p.id)}
                         active={sel?.id === p.id}
-                        showDesigner={designer === 'all'}
-                        color={colorOf(p.pack.designer)}
                         draggable={canAssign}
                         onDragStart={(e) => {
                           e.dataTransfer.setData(DRAG_MIME, JSON.stringify(dragIds(p.id)));
@@ -800,8 +796,6 @@ function PackCard({
   onCheck,
   onMove,
   active,
-  showDesigner,
-  color,
   draggable,
   onDragStart,
   onOpen,
@@ -812,8 +806,6 @@ function PackCard({
   onCheck: () => void;
   onMove?: () => void;
   active: boolean;
-  showDesigner: boolean;
-  color: string;
   draggable: boolean;
   onDragStart: (e: React.DragEvent) => void;
   onOpen: () => void;
@@ -849,15 +841,11 @@ function PackCard({
             <ArrowUpDown size={15} />
           </button>
         )}
-        {showDesigner && (
-          <span className="dev-avatar pk-card-who" style={{ background: color }} title={p.pack.designer}>
-            {initials(p.pack.designer)}
-          </span>
-        )}
       </div>
       <div className="pk-card-body">
         <b>{p.ref}</b>
         <span className="pk-card-name">{p.name}</span>
+        <DesignerPick p={p} />
         <small className="muted">
           {byId(state.suppliers, p.supplierId).shortName}
           {p.display && (
@@ -881,8 +869,6 @@ function PackRow({
   onMove,
   checked,
   active,
-  showDesigner,
-  color,
   draggable,
   onDragStart,
   onUrgent,
@@ -895,8 +881,6 @@ function PackRow({
   onMove?: () => void;
   checked: boolean;
   active: boolean;
-  showDesigner: boolean;
-  color: string;
   draggable: boolean;
   onDragStart: (e: React.DragEvent) => void;
   onUrgent?: () => void;
@@ -931,11 +915,7 @@ function PackRow({
             {p.name} · {p.collection}
           </small>
         </span>
-        {showDesigner && (
-          <span className="dev-avatar" style={{ background: color }} title={p.pack.designer}>
-            {initials(p.pack.designer)}
-          </span>
-        )}
+        <DesignerPick p={p} />
         {onUrgent ? (
           <button
             className={`pk-urgent ${p.urgent ? 'on' : ''}`}
