@@ -19692,3 +19692,26 @@ td > .cbm-tag {
   white-space: pre-wrap;
   word-break: break-word;
 }
+
+/* Intitulé de la proforma (fiche) et bandeau « création auto à valider » */
+.pf-name {
+  margin: -6px 0 12px;
+  min-height: 32px;
+  flex-wrap: wrap;
+}
+.pf-name-text {
+  font-size: 16px;
+  font-weight: 700;
+}
+.pf-name form {
+  flex-wrap: wrap;
+  min-width: 0;
+}
+.pf-name form .input {
+  flex: 1 1 220px;
+  min-width: 0;
+  max-width: 640px;
+}
+.auto-banner {
+  border-left: 4px solid #f59e0b;
+}

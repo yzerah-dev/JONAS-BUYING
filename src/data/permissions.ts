@@ -6,7 +6,7 @@ export type Module = 'home' | 'proformas' | 'produits' | 'developpement' | 'desi
 
 export type Perm =
   | 'proforma.sign' // signer une proforma (engagement d'achat)
-  | 'proforma.edit' // changer le statut d'une proforma
+  | 'proforma.edit' // changer le statut et l'intitulé d'une proforma
   | 'finance.pay' // marquer acomptes / soldes payés
   | 'finance.view' // voir montants, acomptes, soldes
   | 'pack.design' // déposer artwork, demander die cut, forwarder le pack
@@ -127,7 +127,7 @@ export function canValidateStep(u: User, step: ValidationStep): boolean {
 
 export const PERM_LABELS: Record<Perm, string> = {
   'proforma.sign': 'Signer les proformas',
-  'proforma.edit': 'Modifier le statut des proformas',
+  'proforma.edit': 'Modifier les proformas (statut, intitulé)',
   'finance.view': 'Voir montants et acomptes',
   'finance.pay': 'Enregistrer les paiements',
   'pack.design': 'Artwork, die cut, envoi des packs',

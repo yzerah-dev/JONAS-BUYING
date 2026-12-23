@@ -230,6 +230,10 @@ export type Action =
       piNumber?: string;
       supplierOrder?: string;
     }
+  /** Intitulé de la proforma (acheteur / pilote), tracé dans l'historique */
+  | { type: 'renameProforma'; id: string; title: string }
+  /** Création automatique validée : la mention « création auto – à valider » est retirée de l'intitulé */
+  | { type: 'validateAutoCreation'; id: string }
   /** N° de proforma fournisseur, de commande fournisseur et de commande TCI, saisis à la main */
   | { type: 'setProformaNumbers'; id: string; piNumber?: string; supplierOrder?: string; tciOrder?: string }
   /** Fichier source du fournisseur joint tel quel (sans changer le statut ni les lignes) */
@@ -467,6 +471,15 @@ export type Action =
 const nowStamp = () => `${TODAY}T${new Date().toTimeString().slice(0, 5)}`;
 
 const hist = (user: string, text: string): HistoryEntry => ({ date: TODAY, user, text });
+
+/** Longueur maximale d'un intitulé de proforma */
+export const TITLE_MAX = 200;
+/** Mention des proformas créées automatiquement, à valider par un acheteur ou le pilote */
+const AUTO_MARK = /\s*·?\s*création auto\s*[–-]\s*à valider\s*$/i;
+/** Proforma créée automatiquement, pas encore validée */
+export const isAutoToValidate = (pf: Pick<Proforma, 'title'>) => AUTO_MARK.test(pf.title ?? '');
+/** Intitulé sans la mention « · création auto – à valider » */
+export const withoutAutoMark = (title: string) => title.replace(AUTO_MARK, '').trim();
 
 /** Délai de transit retenu sans autre information (départ → arrivée), comme le formulaire « Nouvelle commande » */
 export const TRANSIT_DAYS = 35;
@@ -1184,6 +1197,16 @@ export function isAllowed(s: State, a: Action): boolean {
       return !!a.file.fileId && s.proformas.some((x) => x.id === a.id) && !isSupplier(u) && !isForwarder(u) && (can(u, 'proforma.edit') || can(u, 'proforma.sign'));
     case 'setProformaNumbers':
       return s.proformas.some((x) => x.id === a.id) && !isSupplier(u) && !isForwarder(u) && (can(u, 'proforma.edit') || can(u, 'proforma.sign'));
+    case 'renameProforma': {
+      // Acheteur / pilote (droit « Modifier les proformas ») ; intitulé non vide, différent de l'actuel
+      const pf = s.proformas.find((x) => x.id === a.id);
+      const t = a.title.trim();
+      return !!pf && !!t && t.length <= TITLE_MAX && t !== (pf.title ?? '').trim() && !isSupplier(u) && !isForwarder(u) && can(u, 'proforma.edit');
+    }
+    case 'validateAutoCreation': {
+      const pf = s.proformas.find((x) => x.id === a.id);
+      return !!pf && isAutoToValidate(pf) && !isSupplier(u) && !isForwarder(u) && can(u, 'proforma.edit');
+    }
     case 'requestProforma': {
       const pf = s.proformas.find((x) => x.id === a.id);
       return !!pf?.order?.draft && !pf.cancelled && pf.lines.length > 0 && !isSupplier(u) && (can(u, 'proforma.edit') || can(u, 'proforma.sign'));
@@ -2704,6 +2727,21 @@ function applyTrusted(s: State, a: Action): State {
         sourceFiles: [...(pf.sourceFiles ?? []), { ...a.file, at: nowStamp(), by: me }],
         history: [...pf.history, hist(me, `Proforma du fournisseur jointe (fichier source) : ${a.file.name}`)],
       }));
+    case 'renameProforma':
+      return mapPF(s, a.id, (pf) => {
+        const title = a.title.trim();
+        return { ...pf, title, history: [...pf.history, hist(me, `Intitulé modifié : « ${pf.title ?? '—'} » → « ${title} »`)] };
+      });
+    case 'validateAutoCreation':
+      return mapPF(s, a.id, (pf) => {
+        const title = withoutAutoMark(pf.title ?? '') || undefined;
+        return {
+          ...pf,
+          title,
+          autoValidated: { at: nowStamp(), by: me },
+          history: [...pf.history, hist(me, `Création auto validée : intitulé « ${pf.title} » → « ${title ?? '—'} »`)],
+        };
+      });
     case 'setProformaNumbers':
       return mapPF(s, a.id, (pf) => {
         const clean = (v?: string) => v?.trim() || undefined;
@@ -4488,6 +4526,10 @@ function describe(s: State, a: Action): { target?: string; text: string } | null
       };
     case 'attachProformaSource':
       return { target: a.id, text: `Proforma du fournisseur jointe : ${a.file.name}` };
+    case 'renameProforma':
+      return { target: a.id, text: `Intitulé de la proforma modifié : « ${a.title.trim()} »` };
+    case 'validateAutoCreation':
+      return { target: a.id, text: `Création auto validée (mention retirée de l'intitulé)` };
     case 'setProformaNumbers':
       return { target: a.id, text: `N° de proforma / commande fournisseur / commande TCI mis à jour` };
     case 'createProforma':

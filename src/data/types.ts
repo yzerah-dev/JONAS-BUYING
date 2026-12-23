@@ -447,6 +447,8 @@ export interface Proforma {
   payments?: ProformaPayment[];
   /** Proforma annulée : gardée (onglet « Annulées »), sortie de toutes les listes, rétablissable */
   cancelled?: { at: string; by: string; reason: string };
+  /** Création automatique validée par un acheteur / le pilote : qui et quand (la mention est retirée de l'intitulé) */
+  autoValidated?: { at: string; by: string };
   /** Produits annulés avant la signature : affichés « ANNULÉ » sur la proforma, rétablissables tant qu'elle n'est pas signée */
   cancelledLines?: CancelledLine[];
   /** Demande de booking envoyée au fournisseur, et sa réponse (plan + dates réelles) */

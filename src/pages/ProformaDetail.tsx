@@ -1,4 +1,5 @@
 import ImportedTag from '../components/ImportedTag';
+import ProformaTitle from '../components/ProformaTitle';
 import ProformaSource from '../components/ProformaSource';
 import { useMemo, useState } from 'react';
 import { usePricesHidden } from '../data/usePricesHidden';
@@ -149,6 +150,7 @@ export default function ProformaDetail() {
         {!pf.order?.draft && <SignButton pf={pf} />}
         <ProformaCancelButtons pf={pf} />
       </div>
+      <ProformaTitle pf={pf} />
       <DraftBanner pf={pf} />
       <ChangeRequestsBanner pf={pf} />
       <PiDiffBanner pf={pf} />
