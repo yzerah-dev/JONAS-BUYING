@@ -1,5 +1,5 @@
 import { getBlob, openIfDrive, saveBlob, zipBlobs } from '../lib/files';
-import { DriveDocsButton } from '../components/DriveDocs';
+import { DriveDocsBulkButton, DriveDocsButton } from '../components/DriveDocs';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import {
@@ -29,6 +29,7 @@ import {
   Scissors,
   Search,
   Send,
+  ShoppingCart,
   X,
 } from 'lucide-react';
 import PackFiles from '../components/PackFiles';
@@ -38,11 +39,12 @@ import DisplayPane from '../components/DisplayPane';
 import FilterChip from '../components/FilterChip';
 import AssignDesigner, { DesignerPick } from '../components/AssignDesigner';
 import LabelAdviceCard from '../components/LabelAdviceCard';
+import ProductOrders, { productOrderCount } from '../components/ProductOrders';
 import ProductChat from '../components/ProductChat';
 import { unreadCount } from '../lib/chat';
 import { pressable } from '../lib/a11y';
 import DesignationsCard from '../components/DesignationsCard';
-import { trackDone, brandOf, byId, capacityOf, matchTrack, packDone, packLate, packTrack, TRACK_CHIPS, TRACK_ORDER, useAuth, useStore, type State, type TrackFilter } from '../data/store';
+import { trackDone, brandOf, byId, capacityOf, productOrderRows, matchTrack, packDone, packLate, packTrack, TRACK_CHIPS, TRACK_ORDER, useAuth, useStore, type State, type TrackFilter } from '../data/store';
 import PackTrackDots, { TrackRound } from '../components/PackTrack';
 import type { Product } from '../data/types';
 import { MOINARD_OFF, VALIDATION_LABELS, VALIDATION_STEPS, shownSteps } from '../data/types';
@@ -510,6 +512,7 @@ function DesignPage() {
                   <Send size={14} /> Forwarder ({canForward.length})
                 </button>
               )}
+              <DriveDocsBulkButton products={chosen} />
               {canPush && (
                 <button
                   className="btn sm danger"
@@ -1068,7 +1071,8 @@ function PackPlanning({ p }: { p: Product }) {
 function PackPanel({ p, wide }: { p: Product; wide?: boolean }) {
   const { state, dispatch } = useStore();
   const auth = useAuth();
-  const [sub, setSub] = useState<'pack' | 'diecut' | 'brief' | 'fichiers' | 'display' | 'etiquetage' | 'discussion'>('fichiers');
+  const [sub, setSub] = useState<'pack' | 'diecut' | 'brief' | 'fichiers' | 'display' | 'etiquetage' | 'discussion' | 'commandes'>('fichiers');
+  const orderCount = productOrderCount(productOrderRows(state, p.id));
   const sup = byId(state.suppliers, p.supplierId);
   const pf = proformaOf(state, p);
   const done = packDone(p);
@@ -1151,6 +1155,8 @@ function PackPanel({ p, wide }: { p: Product; wide?: boolean }) {
           { id: 'display', label: p.display ? `Display${trackDone(p, 'display') ? ' ✓' : ''}` : '+ Display', icon: <MonitorSmartphone size={14} /> },
           { id: 'etiquetage', label: p.labelAdvice ? 'Étiquetage ✓' : 'Étiquetage', icon: <Tag size={14} /> },
           { id: 'discussion', label: `Discussion${unreadCount(p, 'jonas') ? ` (${unreadCount(p, 'jonas')})` : ''}`, icon: <MessageCircle size={14} /> },
+          // Commandes (proformas) rattachées au produit
+          { id: 'commandes', label: `Commandes (${orderCount})`, icon: <ShoppingCart size={14} /> },
         ]}
       />
       {sub === 'pack' && (
@@ -1208,6 +1214,7 @@ function PackPanel({ p, wide }: { p: Product; wide?: boolean }) {
       {sub === 'display' && <DisplayPane p={p} />}
       {sub === 'etiquetage' && <LabelAdviceCard p={p} />}
       {sub === 'discussion' && <ProductChat p={p} />}
+      {sub === 'commandes' && <ProductOrders p={p} />}
     </>
   );
   const actions = (

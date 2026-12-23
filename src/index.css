@@ -14611,6 +14611,55 @@ tr.picked td {
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+/* Recherche groupée : un bloc par produit, une seule zone qui défile */
+.drv-bulk {
+  display: grid;
+  gap: 12px;
+  max-height: 58vh;
+  overflow-y: auto;
+  padding-right: 4px;
+}
+.drv-bulk .drv-list {
+  max-height: none;
+  overflow: visible;
+}
+.drv-prod {
+  display: grid;
+  gap: 6px;
+  min-width: 0;
+}
+.drv-prod-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  padding: 6px 2px;
+  border-bottom: 1px solid var(--line, #e3e9e6);
+}
+.drv-prod-head .drv-name {
+  min-width: 0;
+  flex: 1 1 0;
+}
+.drv-prod-head a {
+  white-space: nowrap;
+}
+.drv-prod-head small {
+  white-space: nowrap;
+}
+@media (max-width: 600px) {
+  /* Téléphone : réf. et nom sur une ligne, compteur dessous */
+  .drv-prod-head {
+    flex-wrap: wrap;
+    row-gap: 2px;
+  }
+  .drv-prod-head .grow {
+    display: none;
+  }
+  .drv-prod-head small {
+    flex-basis: 100%;
+    padding-left: 24px;
+  }
+}
 .ct-box {
   grid-column: 1 / -1;
 }

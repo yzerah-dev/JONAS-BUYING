@@ -6,7 +6,7 @@ import { useMemo, useState } from 'react';
 import { usePricesHidden } from '../data/usePricesHidden';
 import { useNavigate } from 'react-router-dom';
 import { FileQuestion, LayoutGrid, List, RefreshCw, Search, X } from 'lucide-react';
-import { brandOf, byId, canQuote, currentUser, matchTrack, orderedProductIds, packTrack, productQuantities, TRACK_ORDER, useStore, type TrackFilter } from '../data/store';
+import { brandOf, byId, canDriveSearchSome, canQuote, currentUser, matchTrack, orderedProductIds, packTrack, productQuantities, TRACK_ORDER, useStore, type TrackFilter } from '../data/store';
 import PackTrackDots from '../components/PackTrack';
 import { BrandLogo, ProductPic, Pill, ProductThumb, PA } from '../components/ui';
 import { num, weekLabel } from '../lib/format';
@@ -15,6 +15,7 @@ import PhotoImport from '../components/PhotoImport';
 import { PriceGridImport } from '../components/PriceGrid';
 import ProductSheetImport from '../components/ProductSheetImport';
 import { RfqDialog } from '../components/QuoteDialogs';
+import { DriveDocsBulkButton } from '../components/DriveDocs';
 
 const NO_FILTER = {
   brand: 'all',
@@ -62,6 +63,8 @@ export default function Products() {
     });
   // Sélection de produits pour une demande de prix groupée
   const canAsk = canQuote(currentUser(state));
+  // Cases de sélection : demande de prix groupée, et recherche groupée des docs existants dans Google Drive
+  const canPick = canAsk || canDriveSearchSome(currentUser(state));
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [rfq, setRfq] = useState(false);
   const toggle = (id: string) =>
@@ -72,7 +75,7 @@ export default function Products() {
       return next;
     });
   const Pick = ({ id, label }: { id: string; label: string }) =>
-    canAsk ? (
+    canPick ? (
       <label className="pr-pick" onClick={(e) => e.stopPropagation()}>
         <input type="checkbox" checked={selected.has(id)} onChange={() => toggle(id)} aria-label={`Sélectionner ${label}`} />
       </label>
@@ -352,7 +355,7 @@ export default function Products() {
           <table className="tbl">
             <thead>
               <tr>
-                {canAsk && (
+                {canPick && (
                   <th>
                     <input
                       type="checkbox"
@@ -379,7 +382,7 @@ export default function Products() {
             <tbody>
               {rows.slice(0, limit).map(({ p, qty }) => (
                 <tr key={p.id} className={`clickable ${selected.has(p.id) ? 'picked' : ''}`} onClick={() => navigate(`/produits/${p.id}`)}>
-                  {canAsk && (
+                  {canPick && (
                     <td>
                       <Pick id={p.id} label={p.ref} />
                     </td>
@@ -422,7 +425,7 @@ export default function Products() {
           </table>
         </div>
       )}
-      {canAsk && selected.size > 0 && (
+      {canPick && selected.size > 0 && (
         <div className="pr-selbar" role="region" aria-label="Produits sélectionnés">
           <b>{selected.size} produit(s) sélectionné(s)</b>
           <button type="button" className="btn ghost" onClick={() => setSelected(new Set([...selected, ...rows.slice(0, limit).map(({ p }) => p.id)]))}>
@@ -432,9 +435,12 @@ export default function Products() {
             <X size={15} /> Vider
           </button>
           <span className="grow" />
-          <button type="button" className="btn primary" onClick={() => setRfq(true)}>
-            <FileQuestion size={16} /> Demander un prix ({selected.size})
-          </button>
+          <DriveDocsBulkButton products={state.products.filter((p) => selected.has(p.id))} className="btn" />
+          {canAsk && (
+            <button type="button" className="btn primary" onClick={() => setRfq(true)}>
+              <FileQuestion size={16} /> Demander un prix ({selected.size})
+            </button>
+          )}
         </div>
       )}
       {rfq && (

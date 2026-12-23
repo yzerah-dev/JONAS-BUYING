@@ -5165,6 +5165,27 @@ export function openOrdersOf(s: State, productId: string): { id: string; status:
     .sort((a, b) => a.id.localeCompare(b.id));
 }
 
+/**
+ * Toutes les commandes (proformas) qui contiennent un produit, pour la liste « Commandes » de la fenêtre produit :
+ * quantité et montant du produit dans chaque commande ; en cours d'abord (départ le plus proche), puis arrivées (plus récentes d'abord), annulées à la fin.
+ */
+export function productOrderRows(s: State, productId: string): { pf: Proforma; qty: number; amount: number; open: boolean; cancelled: boolean }[] {
+  const rank = (r: { open: boolean; cancelled: boolean }) => (r.cancelled ? 2 : r.open ? 0 : 1);
+  return s.proformas
+    .filter((pf) => pf.lines.some((l) => l.productId === productId))
+    .map((pf) => {
+      const lines = pf.lines.filter((l) => l.productId === productId);
+      return {
+        pf,
+        qty: lines.reduce((t, l) => t + l.qty, 0),
+        amount: lines.reduce((t, l) => t + l.qty * (l.price ?? 0), 0),
+        open: !pf.cancelled && pf.status !== 'arrive',
+        cancelled: !!pf.cancelled,
+      };
+    })
+    .sort((a, b) => rank(a) - rank(b) || (rank(a) === 0 ? cmpDate(a.pf.etd, b.pf.etd) : cmpDate(b.pf.etd, a.pf.etd)) || a.pf.id.localeCompare(b.pf.id));
+}
+
 /** Recalcule « Développé / En dév. » des produits ; les anciens produits déjà développés restent développés (forcés) */
 export function syncDevStatus(s: State): State {
   const signed = signedProductIds(s);
@@ -5393,6 +5414,11 @@ export const canDriveImport = (s: State, u: User, productId: string) => {
   const p = s.products.find((x) => x.id === productId);
   return !!p && u.active && (canEditProduct(u) || (u.role === 'designer' && !!u.designerName && u.designerName === p.pack.designer));
 };
+
+/** Recherche des docs existants dans Google Drive (un produit, ou une sélection) : qui peut importer die cut, ancien pack ou documents du produit */
+export const canDriveSearch = (s: State, u: User, productId: string) => canPackFiles(s, u, productId, 'oldpack') || canPackFiles(s, u, productId, 'diecut') || canDriveImport(s, u, productId);
+/** Peut chercher dans Google Drive pour au moins une partie des produits (cases de sélection du catalogue) */
+export const canDriveSearchSome = (u: User) => u.active && !isSupplier(u) && (canEditProduct(u) || (u.role === 'designer' && !!u.designerName));
 
 export function canPackFiles(s: State, u: User, productId: string, kind: PackFileKind) {
   const p = s.products.find((x) => x.id === productId);

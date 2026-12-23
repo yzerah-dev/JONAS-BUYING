@@ -1,3 +1,4 @@
+import { DriveDocsBulkButton } from '../components/DriveDocs';
 import ImportedTag from '../components/ImportedTag';
 import ProformaTitle from '../components/ProformaTitle';
 import ProformaSource from '../components/ProformaSource';
@@ -400,6 +401,7 @@ function ProductsTab({ pf, state, mode }: { pf: Proforma; state: State; mode: 'g
         Désélectionner
       </button>
       <AssignDesigner ids={[...sel]} onDone={() => setSel(new Set())} dark />
+      <DriveDocsBulkButton products={rows.filter((r) => sel.has(r.p.id)).map((r) => r.p)} />
     </div>
   );
   const Who = ({ p }: { p: Product }) => (
