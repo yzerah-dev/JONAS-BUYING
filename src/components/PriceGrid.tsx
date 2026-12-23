@@ -25,7 +25,7 @@ import { saveBlob } from '../lib/files';
 import { dec, num } from '../lib/format';
 import FileDrop from './FileDrop';
 import { gridOf } from '../lib/priceGridOf';
-import { toast } from './ui-shared';
+import { toast, backdrop } from './ui-shared';
 
 const eur = (v?: number) => (v === undefined || !Number.isFinite(v) ? '—' : `${dec(v, 2)} €`);
 const pct = (v?: number) => (v === undefined || !Number.isFinite(v) ? '—' : `${dec(v * 100, 1)} %`);
@@ -409,7 +409,7 @@ export function PriceGridImport({ products }: { products: Product[] }) {
         <Tags size={16} /> Grilles tarifaires
       </button>
       {open && (
-        <div className="palette-back" onMouseDown={close}>
+        <div className="palette-back" {...backdrop(close)}>
           <div className="card rc-dialog bk-dialog np-dialog" role="dialog" aria-label="Grilles tarifaires" onMouseDown={(e) => e.stopPropagation()}>
             <header className="rc-head">
               <div>

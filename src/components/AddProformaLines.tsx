@@ -4,7 +4,7 @@ import { canCancelLines, currentUser, pendingVersion, supplierTerms, useStore } 
 import type { Proforma } from '../data/types';
 import { emptyLine, toImport, type EditLine } from '../lib/editLines';
 import LinesEditor from './LinesEditor';
-import { toast } from './ui-shared';
+import { toast, backdrop } from './ui-shared';
 
 /** Proforma pas encore signée : « Ajouter des produits » (produits du fournisseur, ou nouveaux produits créés à la volée) */
 export default function AddProformaLines({ pf }: { pf: Proforma }) {
@@ -30,7 +30,7 @@ export default function AddProformaLines({ pf }: { pf: Proforma }) {
         <Plus size={16} /> Ajouter des produits
       </button>
       {open && (
-        <div className="palette-back" onMouseDown={close} onKeyDown={(e) => e.key === 'Escape' && close()}>
+        <div className="palette-back" {...backdrop(close)} onKeyDown={(e) => e.key === 'Escape' && close()}>
           <div className="card rc-dialog bk-dialog np-dialog" role="dialog" aria-label="Ajouter des produits" onMouseDown={(e) => e.stopPropagation()}>
             <header className="rc-head">
               <div>

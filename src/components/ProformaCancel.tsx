@@ -4,7 +4,7 @@ import { Ban, RotateCcw, Trash2, X } from 'lucide-react';
 import { byId, cancelBlock, canCancelLines, canCancelProforma, canDeleteProforma, currentUser, productsLeftByDelete, proformaTotals, useAuth, useStore } from '../data/store';
 import type { Proforma } from '../data/types';
 import { ProductPic, ProformaStatusPill } from './ui';
-import { toast } from './ui-shared';
+import { toast, backdrop } from './ui-shared';
 import { fdate, num } from '../lib/format';
 import { cur0 } from '../lib/curr';
 
@@ -64,7 +64,7 @@ function CancelDialog({ pf, mode, onClose }: { pf: Proforma; mode: Mode; onClose
     navigate('/proformas');
   };
   return (
-    <div className="palette-back" onMouseDown={onClose}>
+    <div className="palette-back" {...backdrop(onClose)}>
       <form className="card rc-dialog bk-dialog" role="dialog" aria-label={del ? `Supprimer ${pf.id}` : `Annuler ${pf.id}`} onMouseDown={(e) => e.stopPropagation()} onSubmit={submit}>
         <header className="rc-head">
           <div>
@@ -207,7 +207,7 @@ function CancelDialogDeleteOnly({ pf, onClose, onDone }: { pf: Proforma; onClose
   const { dispatch } = useStore();
   const [sure, setSure] = useState(false);
   return (
-    <div className="palette-back" onMouseDown={onClose}>
+    <div className="palette-back" {...backdrop(onClose)}>
       <form
         className="card rc-dialog bk-dialog"
         role="dialog"

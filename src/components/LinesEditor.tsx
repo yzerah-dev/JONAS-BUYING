@@ -203,7 +203,15 @@ export default function LinesEditor({
               </label>
               <label>
                 <small>{t('ex.cbm')}</small>
-                <input aria-label={`${t('ex.cbm')} ${i + 1}`} className="input" inputMode="decimal" value={l.cbm ?? ''} onChange={(e) => set(i, { cbm: e.target.value })} />
+                <input
+                  aria-label={`${t('ex.cbm')} ${i + 1}`}
+                  className="input"
+                  inputMode="decimal"
+                  placeholder={t('ex.cbmUnknown')}
+                  title={t('ex.cbmUnknown')}
+                  value={l.cbm ?? ''}
+                  onChange={(e) => set(i, { cbm: e.target.value })}
+                />
               </label>
             </div>
           )}

@@ -88,6 +88,7 @@ import LoadingPlanButtons, { GlobalPlanButtons } from '../components/LoadingPlan
 import { BookingRequestButton } from '../components/BookingDialog';
 import BookingReview, { LastRejection } from '../components/BookingReview';
 import ProformaVersions, { AskedBanner, AskNewProformaButton, SignDialog } from '../components/ProformaVersions';
+import { CartonBanner } from '../components/CartonAlert';
 import ShipmentsPanel from '../components/Shipments';
 import { TODAY, addDays, amount, dec, diffDays, fdate, initials, m3, money, num, weekLabel, weekStart } from '../lib/format';
 import { useT, type I18n } from '../i18n/context';
@@ -152,6 +153,7 @@ export default function ProformaDetail() {
       <ChangeRequestsBanner pf={pf} />
       <PiDiffBanner pf={pf} />
       <AskedBanner pf={pf} onUpload={() => setTab('documents')} />
+      <CartonBanner pf={pf} />
 
       <div className="row wrap gap-lg" style={{ alignItems: 'stretch' }}>
         <div className="card pad row pfd-sup" style={{ gap: 14 }}>

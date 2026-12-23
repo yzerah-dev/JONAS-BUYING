@@ -6,7 +6,7 @@ import { exportProducts, readProductSheet, type SheetUpdate } from '../lib/produ
 import { saveBlob } from '../lib/files';
 import { money } from '../lib/format';
 import FileDrop from './FileDrop';
-import { toast } from './ui-shared';
+import { toast, backdrop } from './ui-shared';
 
 /** Valeur lisible d'un champ de fiche, avant / après */
 function show(p: Product, k: keyof ProductPatch, patch: ProductPatch | null, s: ReturnType<typeof useStore>['state']): string {
@@ -70,7 +70,7 @@ export default function ProductSheetImport({ products }: { products: Product[] }
         <FileSpreadsheet size={16} /> Importer les fiches
       </button>
       {open && (
-        <div className="palette-back" onMouseDown={close}>
+        <div className="palette-back" {...backdrop(close)}>
           <div className="card rc-dialog bk-dialog np-dialog" role="dialog" aria-label="Importer les fiches produit" onMouseDown={(e) => e.stopPropagation()}>
             <header className="rc-head">
               <div>

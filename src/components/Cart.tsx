@@ -7,7 +7,7 @@ import type { Product } from '../data/types';
 import { useCart, useMigrateOldCart } from '../lib/cart';
 import { TODAY, addDays, dec, fdate, money, num } from '../lib/format';
 import { ProductThumb } from './ui';
-import { toast } from './ui-shared';
+import { toast, backdrop } from './ui-shared';
 
 /** Commande directe en cartons : gros bouton « + 1 carton », puis − [cartons] + ; pièces et volume affichés */
 export function CartQty({ p }: { p: Product }) {
@@ -86,7 +86,7 @@ function CartDialog({ onClose }: { onClose: () => void }) {
   const carts = state.carts ?? [];
   const [armed, setArmed] = useState(false);
   return (
-    <div className="palette-back" onMouseDown={onClose}>
+    <div className="palette-back" {...backdrop(onClose)}>
       <div className="card rc-dialog bk-dialog np-dialog" role="dialog" aria-label="Panier" onMouseDown={(e) => e.stopPropagation()}>
         <header className="rc-head">
           <div>

@@ -8,7 +8,7 @@ import { supplierScope } from '../lib/files';
 import { QuoteCard, QuotePhotosInput } from '../components/Quotations';
 import { parsePrice } from '../lib/quotes';
 import { Seg } from '../components/ui';
-import { toast } from '../components/ui-shared';
+import { toast, backdrop } from '../components/ui-shared';
 import { useT } from '../i18n';
 import { usePortal } from './usePortal';
 
@@ -150,7 +150,7 @@ function NewOffer({ supplierId, currency, onClose, onSend }: { supplierId: strin
   const [note, setNote] = useState('');
   const ok = !!name.trim() && parsePrice(price) > 0;
   return (
-    <div className="palette-back" onMouseDown={onClose} onKeyDown={(e) => e.key === 'Escape' && onClose()}>
+    <div className="palette-back" {...backdrop(onClose)} onKeyDown={(e) => e.key === 'Escape' && onClose()}>
       <div className="card rc-dialog bk-dialog" role="dialog" aria-label={t('q.newTitle')} onMouseDown={(e) => e.stopPropagation()}>
         <header className="rc-head">
           <div>

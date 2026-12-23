@@ -3,7 +3,7 @@ import { CONTAINER_COLOR, PROFORMA_COLOR, PROFORMA_ICON, onToast } from './ui-sh
 import { Check, Circle, Clock } from 'lucide-react';
 import { useLocation } from 'react-router-dom';
 import type { Brand, ContainerStatus, Product, ProformaStatus, Supplier, ValidationStep } from '../data/types';
-import { VALIDATION_STEPS } from '../data/types';
+import { shownSteps } from '../data/types';
 import { packLate, packState, purchasePrice, useStore, type PackState } from '../data/store';
 import { initials, money } from '../lib/format';
 import { useT } from '../i18n/context';
@@ -131,10 +131,11 @@ export function ValidationCircuit({ product, compact, target }: { product: Produ
   // Côté fournisseur, l'étape de l'avocat s'appelle « Compliance » (jamais son nom)
   const portal = useLocation().pathname.startsWith('/portail');
   const lbl = (s: ValidationStep) => (s === 'moinard' && portal ? t('vs.compliance') : t(`vs.${s}`));
+  const steps = shownSteps(v);
   if (compact)
     return (
       <div className="row" style={{ gap: 4 }}>
-        {VALIDATION_STEPS.map((s) => (
+        {steps.map((s) => (
           <span key={s} title={lbl(s)}>
             <ValidationDot state={v[s].state} />
           </span>
@@ -143,7 +144,7 @@ export function ValidationCircuit({ product, compact, target }: { product: Produ
     );
   return (
     <div className="stepper">
-      {VALIDATION_STEPS.map((s: ValidationStep) => {
+      {steps.map((s: ValidationStep) => {
         const st = v[s].state;
         return (
           <div key={s} className={`step ${st === 'done' ? 'done' : st === 'pending' ? 'pending' : ''}`}>

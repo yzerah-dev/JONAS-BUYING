@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { CheckCircle2, CircleAlert, CircleHelp, Loader2, Send, ShieldCheck, XCircle } from 'lucide-react';
 import { currentUser, useAuth, useStore } from '../data/store';
-import type { PackCheck, Product } from '../data/types';
+import { MOINARD_OFF, type PackCheck, type Product } from '../data/types';
 import { lastPackFiles, packCheck } from '../lib/packCheck';
 import { fstamp } from '../lib/format';
 import { toast } from './ui-shared';
@@ -115,7 +115,7 @@ export default function PackCheckCard({ p }: { p: Product }) {
             </section>
           )}
           <p className="xs muted" style={{ margin: 0 }}>
-            Contrôle indicatif de Claude sur le pack v{c.version} ({c.files.join(', ')}) · {c.by} · {fstamp(c.at)}. Ne remplace pas la validation Direction / Moinard ni un contrôle laboratoire.
+            Contrôle indicatif de Claude sur le pack v{c.version} ({c.files.join(', ')}) · {c.by} · {fstamp(c.at)}. Ne remplace pas la validation {MOINARD_OFF ? 'Direction' : 'Direction / Moinard'} ni un contrôle laboratoire.
           </p>
         </>
       )}

@@ -2,7 +2,7 @@ import DesignationsCard from './DesignationsCard';
 import { useState } from 'react';
 import { Check, CheckCircle2, Clock, History, PenLine, RefreshCw, Send, ShieldCheck, ThumbsDown, Upload, Zap } from 'lucide-react';
 import { canPackFiles, canRequestNewPack, currentUser, currentValidatorLabel, packDone, useAuth, useStore } from '../data/store';
-import { VALIDATION_LABELS, VALIDATION_STEPS, type PackFileKind, type Product } from '../data/types';
+import { VALIDATION_LABELS, VALIDATION_STEPS, shownSteps, type PackFileKind, type Product } from '../data/types';
 import { fdate, fstamp } from '../lib/format';
 import { fromInput, newFileId, putBlob, supplierScope } from '../lib/files';
 import PackFiles, { type PackRound } from './PackFiles';
@@ -15,11 +15,12 @@ function Stepper({ p }: { p: Product }) {
   const pack = files.some((f) => f.kind === 'pack') || (!p.pack.newRequest && p.pack.artworkVersions > 0);
   const brief = pack || !!p.pack.brief || files.some((f) => f.kind === 'brief');
   const done = packDone(p);
-  const nDone = VALIDATION_STEPS.filter((s) => p.pack.validations[s].state === 'done').length;
+  const vsteps = shownSteps(p.pack.validations);
+  const nDone = vsteps.filter((s) => p.pack.validations[s].state === 'done').length;
   const steps = [
     { label: 'Brief', ok: brief },
     { label: 'Création', ok: pack },
-    { label: pack && !done ? `Validation ${nDone}/${VALIDATION_STEPS.length}` : 'Validation', ok: done },
+    { label: pack && !done ? `Validation ${nDone}/${vsteps.length}` : 'Validation', ok: done },
     { label: 'Terminé', ok: done },
   ];
   const current = steps.findIndex((s) => !s.ok);
@@ -53,7 +54,8 @@ function Validations({ p }: { p: Product }) {
   };
   const v = p.pack.validations;
   const started = (p.pack.files ?? []).some((f) => f.kind === 'pack') || VALIDATION_STEPS.some((s) => v[s].state !== 'todo');
-  const nDone = VALIDATION_STEPS.filter((s) => v[s].state === 'done').length;
+  const vsteps = shownSteps(v);
+  const nDone = vsteps.filter((s) => v[s].state === 'done').length;
   const lastPack = Math.max(p.pack.artworkVersions, ...(p.pack.files ?? []).filter((f) => f.kind === 'pack').map((f) => f.version ?? 0));
   const waiting = !!p.pack.rejection && p.pack.rejection.version >= lastPack && !packDone(p);
   const history = state.journal
@@ -75,8 +77,8 @@ function Validations({ p }: { p: Product }) {
           Validation du pack
         </h3>
         <div className="grow" />
-        <span className={`pill ${nDone === VALIDATION_STEPS.length ? 'green' : started ? 'orange' : 'grey'}`}>
-          {nDone} / {VALIDATION_STEPS.length} validé(s)
+        <span className={`pill ${nDone === vsteps.length ? 'green' : started ? 'orange' : 'grey'}`}>
+          {nDone} / {vsteps.length} validé(s)
         </span>
       </div>
       {!started && <p className="muted small">Le circuit démarre quand le designer dépose le pack.</p>}
@@ -97,7 +99,7 @@ function Validations({ p }: { p: Product }) {
         </div>
       )}
       <ol className="pk-vlist">
-        {VALIDATION_STEPS.map((s) => {
+        {vsteps.map((s) => {
           const st = v[s].state;
           return (
             <li key={s} className={st}>

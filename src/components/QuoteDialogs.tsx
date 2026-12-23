@@ -8,11 +8,11 @@ import { SHEET_ACCEPT, isSheet } from '../lib/excelImport';
 import { copyPhotosTo, parsePrice } from '../lib/quotes';
 import { QuotePhotosInput } from './Quotations';
 import { ProductThumb, SupplierLogo } from './ui';
-import { toast } from './ui-shared';
+import { toast, backdrop } from './ui-shared';
 
 export function Dialog({ title, sub, onClose, children, foot, className }: { title: string; sub?: string; onClose: () => void; children: ReactNode; foot: ReactNode; className?: string }) {
   return (
-    <div className="palette-back" onMouseDown={onClose} onKeyDown={(e) => e.key === 'Escape' && onClose()}>
+    <div className="palette-back" {...backdrop(onClose)} onKeyDown={(e) => e.key === 'Escape' && onClose()}>
       <div className={`card rc-dialog bk-dialog ${className ?? ''}`} role="dialog" aria-label={title} onMouseDown={(e) => e.stopPropagation()}>
         <header className="rc-head">
           <div>

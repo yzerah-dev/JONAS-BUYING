@@ -6,13 +6,13 @@ import { takenProformaIds } from '../data/supabaseSync';
 import { newFileId, putBlob, supplierScope } from '../lib/files';
 import { TODAY, addDays, amount, fdate, isPricesMasked, num } from '../lib/format';
 import { useT } from '../i18n';
-import { toast } from './ui-shared';
+import { toast, backdrop } from './ui-shared';
 import FileDrop from './FileDrop';
 import { NewSupplierButton } from './NewSupplier';
 import Combobox from './Combobox';
 import LinesEditor from './LinesEditor';
 import { emptyLine, fromExtraction, jonasRefClash, toImport, withLinePhotos, type EditLine } from '../lib/editLines';
-import { extractProforma, type ExtractedHeader } from '../lib/proformaExtract';
+import { extractProforma, READ_ERROR_TEXT, type Extraction, type ExtractedHeader } from '../lib/proformaExtract';
 import type { Supplier } from '../data/types';
 import { matchSupplier } from '../lib/supplierMatch';
 import { isSheet, readSheet, sheetMime, SHEET_ACCEPT } from '../lib/excelImport';
@@ -62,11 +62,13 @@ function NewProformaDialog({ onClose, onCreated }: { onClose: () => void; onCrea
     .filter((d) => d && d !== UNASSIGNED)
     .sort();
   const [file, setFile] = useState<File | null>(null);
-  const [reading, setReading] = useState(false);
+  // Lecture en cours : du bon de commande (bc) ou de la proforma jointe (pf) ; progression d'un PDF scanné (pages lues / total)
+  const [reading, setReading] = useState<false | 'bc' | 'pf'>(false);
+  const [pages, setPages] = useState<[number, number] | null>(null);
+  const progress = (done: number, total: number) => setPages([done, total]);
   // Commande JONAS : articles saisis, importés d'un Excel, ou d'un bon de commande TCI (PDF)
   const [source, setSource] = useState<'saisie' | 'excel' | 'bc'>('saisie');
   const [orderFile, setOrderFile] = useState<File | null>(null);
-  const products = state.products.filter((p) => p.supplierId === supplierId);
   // Chiffres du récapitulatif : toujours ceux des lignes actuelles
   const recapLines = recapOn ? (toImport(lines, state.products) ?? []) : [];
   const recap = recapOn ? { n: recapLines.length, qty: recapLines.reduce((q, l) => q + (l.qty || 0), 0), amount: recapLines.reduce((m, l) => m + (l.qty || 0) * (l.price || 0), 0) } : null;
@@ -78,8 +80,9 @@ function NewProformaDialog({ onClose, onCreated }: { onClose: () => void; onCrea
   const attach = async (f: File) => {
     if (!OK_TYPES.includes(f.type) && !isSheet(f)) return toast(t('pv.badType'));
     setFile(f);
-    setReading(true);
-    const ex = await extractProforma(f, f.type, f.name).catch(() => ({ lines: [], engine: 'aucun' as const, header: undefined, currency: undefined }));
+    setReading('pf');
+    setPages(null);
+    const ex: Extraction = await extractProforma(f, f.type, f.name, undefined, progress).catch(() => ({ lines: [], engine: 'aucun' as const }));
     setReading(false);
     const h = ex.header ?? {};
     // Fournisseur reconnu à son nom (JONAS seulement : le fournisseur dépose pour lui-même)
@@ -108,13 +111,35 @@ function NewProformaDialog({ onClose, onCreated }: { onClose: () => void; onCrea
     const ok = source === 'excel' ? isSheet(f) : f.type === 'application/pdf';
     if (!ok) return toast(source === 'excel' ? t('po.excelHint') : t('pv.badType'));
     setOrderFile(f);
-    setReading(true);
-    const read = source === 'excel' ? await readSheet(f).catch(() => []) : (await extractProforma(f, f.type).catch(() => ({ lines: [] }))).lines;
+    setReading('bc');
+    setPages(null);
+    const ex: Extraction =
+      source === 'excel'
+        ? { lines: await readSheet(f).catch(() => []), engine: 'excel' }
+        : await extractProforma(f, f.type, f.name, undefined, progress).catch(() => ({ lines: [], engine: 'aucun' as const, error: 'echec' as const }));
     setReading(false);
-    if (read.length) {
-      setLines(fromExtraction(read, products, state.products));
-      toast(t('po.read', { n: read.length }));
-    } else toast(t('po.none'));
+    // Fournisseur pas encore choisi : reconnu au nom lu sur le document
+    let sid = supplierId;
+    const found = !sid && ex.header?.supplierName ? matchSupplier(state.suppliers, ex.header.supplierName) : undefined;
+    if (found) {
+      sid = found.id;
+      setSupplierId(found.id);
+    }
+    const h = ex.header ?? {};
+    if (!title.trim() && (h.piNumber || h.orderNumber))
+      setTitle([h.piNumber ? `PI ${h.piNumber}` : '', h.orderNumber && h.orderNumber !== h.piNumber ? `commande ${h.orderNumber}` : ''].filter(Boolean).join(' · '));
+    const missed = ex.failedPages?.length ? ` · page(s) non lue(s) : ${ex.failedPages.join(', ')} (${READ_ERROR_TEXT[ex.error ?? 'echec']}) : complétez ces lignes` : '';
+    if (ex.lines.length) {
+      setLines(
+        fromExtraction(
+          ex.lines,
+          state.products.filter((p) => p.supplierId === sid),
+          state.products,
+        ),
+      );
+      toast(`${t('po.read', { n: ex.lines.length })}${found ? ` · fournisseur : ${found.name}` : ''}${missed}`);
+    } else if (ex.error) toast(`Lecture du document impossible : ${READ_ERROR_TEXT[ex.error]}. Réessayez ou saisissez les articles.`);
+    else toast(source === 'excel' ? t('po.none') : 'Aucun article lu dans ce PDF : saisissez les articles (ou importez l’Excel).');
   };
 
   // Bouton cliqué : brouillon (commande interne à travailler) ou commande envoyée au fournisseur
@@ -174,7 +199,7 @@ function NewProformaDialog({ onClose, onCreated }: { onClose: () => void; onCrea
   };
 
   return (
-    <div className="palette-back" onMouseDown={onClose}>
+    <div className="palette-back" {...backdrop(onClose)}>
       <form
         className="card rc-dialog bk-dialog np-dialog"
         role="dialog"
@@ -265,17 +290,14 @@ function NewProformaDialog({ onClose, onCreated }: { onClose: () => void; onCrea
                   onFile={importOrder}
                 />
               )}
+              {reading === 'bc' && <ReadingNote pages={pages} label="Lecture du document…" />}
             </div>
           )}
 
           <div className="bk-wide np-filebox">
             <span className="small bold">{supplierSide ? t('np.file') : t('np.fileOpt')}</span>
             <FileDrop ariaLabel={supplierSide ? t('np.file') : t('np.fileOpt')} current={file?.name} onFile={attach} accept={PROFORMA_ACCEPT} />
-            {reading && (
-              <span className="small muted row" style={{ gap: 6 }}>
-                <Loader2 size={14} className="spin" /> {t('ex.reading')}
-              </span>
-            )}
+            {reading === 'pf' && <ReadingNote pages={pages} label={t('ex.reading')} />}
             {read && !reading && <ReadSummary read={read} supplier={state.suppliers.find((s) => s.id === supplierId)} terms={terms} />}
           </div>
 
@@ -411,5 +433,15 @@ function ReadSummary({
         </p>
       )}
     </div>
+  );
+}
+
+/** Lecture en cours ; pour un PDF scanné lu page par page : « page 2 / 5 » */
+function ReadingNote({ pages, label }: { pages: [number, number] | null; label: string }) {
+  return (
+    <span className="small muted row" style={{ gap: 6 }} role="status">
+      <Loader2 size={14} className="spin" /> {label}
+      {pages && pages[1] > 1 ? ` page ${Math.min(pages[0] + 1, pages[1])} / ${pages[1]} (document scanné, lu page par page)` : ''}
+    </span>
   );
 }

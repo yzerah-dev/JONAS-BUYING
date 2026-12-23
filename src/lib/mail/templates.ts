@@ -2,7 +2,7 @@
 // Mise en page en tableaux et styles en ligne : lisible dans Gmail, Outlook, Apple Mail et les messageries chinoises.
 
 export type MailLang = 'fr' | 'en' | 'zh';
-export type MailKind = 'order' | 'signed' | 'diecut' | 'deposit' | 'pack' | 'loading' | 'quote' | 'counter' | 'revise';
+export type MailKind = 'order' | 'signed' | 'diecut' | 'deposit' | 'pack' | 'loading' | 'quote' | 'counter' | 'revise' | 'carton';
 
 export interface MailItem {
   ref: string;
@@ -32,6 +32,8 @@ export interface MailData {
   sender?: string;
   /** Message de JONAS (ex. les modifications apportées à la commande) */
   note?: string;
+  /** Commande : articles sans m³/carton, dont le CBM et les dimensions carton sont demandés */
+  cartonItems?: MailItem[];
 }
 
 interface Copy {
@@ -55,6 +57,8 @@ const T: Record<
     items: string;
     linkHelp: string;
     auto: string;
+    /** Demande du m³/carton et des dimensions carton (dans l'e-mail de commande) */
+    cartonAsk: string;
     kinds: Record<MailKind, Copy>;
   }
 > = {
@@ -70,6 +74,7 @@ const T: Record<
     items: 'Articles',
     linkHelp: 'Le bouton ouvre directement la bonne page de votre espace fournisseur JONAS BUYING.',
     auto: 'E-mail envoyé automatiquement par JONAS BUYING.',
+    cartonAsk: 'À nous communiquer dès que possible (sur votre proforma ou dans la fiche technique de chaque article) : le volume d’un carton (m³) et les dimensions du carton (L × l × H en cm) de ces articles',
     kinds: {
       order: {
         subject: (d) => `Nouvelle commande ${d.pfId} – merci d’envoyer votre proforma`,
@@ -127,6 +132,13 @@ const T: Record<
           `Nous avons modifié la commande ${d.pfId} avant de la signer${d.note ? ` : ${d.note}` : ''}. Merci de régénérer votre proforma d’après le bon de commande mis à jour (en pièce jointe) et de la déposer dans votre espace fournisseur.`,
         button: 'Déposer la nouvelle proforma',
       },
+      carton: {
+        subject: (d) => `Commande ${d.pfId} – m³ et dimensions carton à nous communiquer (${d.items?.length ?? 0} article(s))`,
+        title: 'Cartons à renseigner',
+        intro: (d) =>
+          `Pour préparer le chargement de la commande ${d.pfId}, il nous manque le volume d’un carton (m³) et les dimensions du carton (L × l × H en cm) des articles ci-dessous. Merci de les renseigner dans votre espace fournisseur, sur la page de la commande.`,
+        button: 'Renseigner les cartons',
+      },
     },
   },
   en: {
@@ -141,6 +153,7 @@ const T: Record<
     items: 'Items',
     linkHelp: 'The button opens the right page of your JONAS BUYING supplier space.',
     auto: 'E-mail sent automatically by JONAS BUYING.',
+    cartonAsk: 'Please send us as soon as possible (on your proforma or in the technical sheet of each item): the volume of one carton (m³) and the carton dimensions (L × W × H in cm) of these items',
     kinds: {
       order: {
         subject: (d) => `New order ${d.pfId} – please send your proforma`,
@@ -198,6 +211,13 @@ const T: Record<
           `We have changed order ${d.pfId} before signing it${d.note ? `: ${d.note}` : ''}. Please regenerate your proforma from the updated purchase order (attached) and upload it to your supplier space.`,
         button: 'Upload the new proforma',
       },
+      carton: {
+        subject: (d) => `Order ${d.pfId} – carton volume and dimensions needed (${d.items?.length ?? 0} item(s))`,
+        title: 'Carton details needed',
+        intro: (d) =>
+          `To prepare the loading of order ${d.pfId}, we still need the volume of one carton (m³) and the carton dimensions (L × W × H in cm) of the items below. Please enter them in your supplier space, on the order page.`,
+        button: 'Enter the carton details',
+      },
     },
   },
   zh: {
@@ -212,6 +232,7 @@ const T: Record<
     items: '产品',
     linkHelp: '点击按钮可直接打开您在 JONAS BUYING 供应商门户中的相应页面。',
     auto: '此邮件由 JONAS BUYING 自动发送。',
+    cartonAsk: '请尽快告知以下产品的单箱体积（立方米）和外箱尺寸（长 × 宽 × 高，厘米），可写在形式发票上或填写在每个产品的技术资料中',
     kinds: {
       order: {
         subject: (d) => `新订单 ${d.pfId} – 请提交形式发票`,
@@ -267,6 +288,12 @@ const T: Record<
         intro: (d) => `我们在签署前修改了订单 ${d.pfId}${d.note ? `：${d.note}` : ''}。请根据更新后的采购订单（见附件）重新生成形式发票，并上传到您的供应商门户。`,
         button: '上传新的形式发票',
       },
+      carton: {
+        subject: (d) => `订单 ${d.pfId} – 请提供外箱体积和尺寸（${d.items?.length ?? 0} 个产品）`,
+        title: '请填写外箱信息',
+        intro: (d) => `为安排订单 ${d.pfId} 的装柜，我们还缺少以下产品的单箱体积（立方米）和外箱尺寸（长 × 宽 × 高，厘米）。请在您的供应商门户的订单页面中填写。`,
+        button: '填写外箱信息',
+      },
     },
   },
 };
@@ -297,6 +324,7 @@ const ACCENT: Record<MailKind, string> = {
   quote: '#0f766e',
   counter: '#e0701a',
   revise: '#e0701a',
+  carton: '#e0701a',
 };
 
 function section(d: MailData, l: MailLang, first: boolean) {
@@ -332,6 +360,14 @@ function section(d: MailData, l: MailLang, first: boolean) {
                 `<tr><td style="padding:6px 16px;border-top:1px solid ${LINE};font-size:14px;color:${INK};"><b style="color:${GREEN_DARK};">${esc(i.ref)}</b> &nbsp;${esc(i.name)}${i.sub ? `<br><span style="font-size:12px;color:${MUTED};">${esc(i.sub)}</span>` : ''}</td></tr>`,
             )
             .join('')}${(d.items?.length ?? 0) > items.length ? `<tr><td style="padding:6px 16px;font-size:12px;color:${MUTED};">+ ${(d.items?.length ?? 0) - items.length}</td></tr>` : ''}</table>`
+        : ''
+    }
+    ${
+      d.cartonItems?.length
+        ? `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="border:1px solid #f3c79b;background:#fff6ec;border-radius:12px;margin:0 0 14px 0;"><tr><td style="padding:10px 16px 6px 16px;font-size:13.5px;font-weight:700;color:#9a4a07;">📦 ${esc(t.cartonAsk)} :</td></tr>${d.cartonItems
+            .slice(0, 30)
+            .map((i) => `<tr><td style="padding:5px 16px;border-top:1px solid #f6dcc0;font-size:14px;color:${INK};"><b style="color:#9a4a07;">${esc(i.ref)}</b> &nbsp;${esc(i.name)}</td></tr>`)
+            .join('')}${d.cartonItems.length > 30 ? `<tr><td style="padding:5px 16px;font-size:12px;color:${MUTED};">+ ${d.cartonItems.length - 30}</td></tr>` : ''}</table>`
         : ''
     }
     <table role="presentation" cellpadding="0" cellspacing="0" style="margin:6px 0 10px 0;"><tr><td style="border-radius:12px;background:${GREEN};">

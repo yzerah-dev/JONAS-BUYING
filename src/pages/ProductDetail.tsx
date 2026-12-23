@@ -82,6 +82,7 @@ import { cur0, curSumLabel, sumCur } from '../lib/curr';
 
 import PackValidateSlide from '../components/PackValidateSlide';
 import { packsToValidate } from '../lib/packQueue';
+import { backdrop } from '../components/ui-shared';
 const ProductMatrix = lazy(() => import('../components/ProductMatrix'));
 const MatrixPanel = lazy(() => import('../components/MatrixPanel'));
 
@@ -699,7 +700,7 @@ function ArrivalsDialog({ p, state, onClose }: { p: Product; state: State; onClo
   const etaKind = (c: (typeof rows)[number]['c']) => (c.etaReal ? 'réelle' : c.etaRevised ? 'révisée' : 'prévue');
   const total = rows.reduce((n, r) => n + r.a.qty, 0) + planned.reduce((n, x) => n + x.rest, 0);
   return (
-    <div className="palette-back" onMouseDown={onClose}>
+    <div className="palette-back" {...backdrop(onClose)}>
       <div className="card rc-dialog arr-dialog" role="dialog" aria-label={`Arrivages ${p.ref}`} onMouseDown={(e) => e.stopPropagation()}>
         <header className="rc-head">
           <div>

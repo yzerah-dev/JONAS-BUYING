@@ -3,7 +3,7 @@ import { Lock, Send, Ship, X } from 'lucide-react';
 import { byId, defaultForwarder, proformaTotals, useAuth, useStore } from '../data/store';
 import { ROLE_DEFS } from '../data/permissions';
 import { FORWARDERS, type Forwarder, type Proforma } from '../data/types';
-import { estimateContainers, toast } from './ui-shared';
+import { estimateContainers, toast, backdrop } from './ui-shared';
 import { addDays, dec, fdate, weekLabel } from '../lib/format';
 
 /**
@@ -28,7 +28,7 @@ export function BookingRequestDialog({ pf, onClose }: { pf: Proforma; onClose: (
   };
 
   return (
-    <div className="palette-back" onMouseDown={onClose}>
+    <div className="palette-back" {...backdrop(onClose)}>
       <form className="card rc-dialog bk-dialog" role="dialog" aria-label={`Demande de booking ${pf.id}`} onMouseDown={(e) => e.stopPropagation()} onSubmit={submit}>
         <header className="rc-head">
           <div>

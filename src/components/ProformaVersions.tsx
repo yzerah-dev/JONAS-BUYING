@@ -8,7 +8,7 @@ import { getBlob, newFileId, openIfDrive, putBlob, saveBlob, fsize, supplierScop
 import { purchaseOrderPdf, versionFileName, versionPdf } from '../lib/proformaPdf';
 import { addDays, amount, diffDays, fdate, money, num, weekLabel, TODAY } from '../lib/format';
 import { useT } from '../i18n';
-import { toast } from './ui-shared';
+import { toast, backdrop } from './ui-shared';
 import { Dialog } from './QuoteDialogs';
 import FileDrop from './FileDrop';
 import LinesEditor from './LinesEditor';
@@ -246,7 +246,7 @@ function UploadBox({ pf, revision, hasPending, open, setOpen }: { pf: Proforma; 
         </span>
       )}
       {review && (
-        <div className="palette-back" onMouseDown={() => setReview(null)}>
+        <div className="palette-back" {...backdrop(() => setReview(null))}>
           <div className="card rc-dialog bk-dialog np-dialog" role="dialog" aria-label={t('ex.title', { file: review.file.name })} onMouseDown={(e) => e.stopPropagation()}>
             <header className="rc-head">
               <div>
@@ -334,7 +334,7 @@ export function SignDialog({ pf, doc, onClose }: { pf: Proforma; doc: ProformaDo
     onClose();
   };
   return (
-    <div className="palette-back" onMouseDown={onClose}>
+    <div className="palette-back" {...backdrop(onClose)}>
       <form className="card rc-dialog bk-dialog sg-dialog" role="dialog" aria-label={`Signer ${pf.id}`} onMouseDown={(e) => e.stopPropagation()} onSubmit={submit}>
         <header className="rc-head">
           <div>

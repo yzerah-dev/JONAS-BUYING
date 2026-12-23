@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { Pencil, Save, X } from 'lucide-react';
 import { canEditProduct, currentUser, familleOptions, listValues, sousFamilleOptions, sousSousFamilleOptions, productPatchErrors, purchasePrice, useStore } from '../data/store';
 import { DEV_STAGES, type Brand, type Currency, type Product, type ProductPatch } from '../data/types';
-import { toast } from './ui-shared';
+import { toast, backdrop } from './ui-shared';
 import { brandFor } from '../lib/productSheet';
 import ListSelect from './ListSelect';
 
@@ -182,7 +182,7 @@ export default function ProductEdit({ product: p }: { product: Product }) {
         <Pencil size={14} /> Modifier la fiche
       </button>
       {f && (
-        <div className="palette-back" onMouseDown={() => setF(null)}>
+        <div className="palette-back" {...backdrop(() => setF(null))}>
           <form
             className="card rc-dialog bk-dialog np-dialog"
             role="dialog"

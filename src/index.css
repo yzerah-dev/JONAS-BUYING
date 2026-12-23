@@ -19584,3 +19584,85 @@ a.br-chip:hover {
 :root[data-theme='dark'] .dpk.edit:not(.none) {
   background: var(--card);
 }
+
+/* Commande : articles sans m³/carton (CBM) — alerte JONAS, demande et saisie fournisseur */
+.cbm-tag {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 11px;
+  padding: 1px 8px;
+  vertical-align: middle;
+  white-space: nowrap;
+}
+.cbm-banner {
+  border-left: 4px solid #f59e0b;
+}
+.cbm-banner .card-title.orange {
+  color: #b45309;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.cbm-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 8px;
+}
+.cbm-item {
+  max-width: 100%;
+  padding: 4px 10px;
+  border-radius: 999px;
+  background: var(--orange-soft);
+  color: var(--ink);
+  font-size: 12.5px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.cbm-form {
+  display: grid;
+  gap: 8px;
+  margin-top: 8px;
+}
+.cbm-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) repeat(3, 84px) auto;
+  gap: 8px;
+  align-items: end;
+}
+.cbm-row label {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+}
+.cbm-row .input {
+  width: 100%;
+  min-width: 0;
+  box-sizing: border-box;
+}
+td > .cbm-tag {
+  display: flex;
+  width: fit-content;
+  margin-top: 4px;
+}
+.cbm-name {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  align-self: center;
+}
+@media (max-width: 640px) {
+  .cbm-row {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+  .cbm-name {
+    grid-column: 1 / -1;
+    white-space: normal;
+  }
+  .cbm-row .btn {
+    grid-column: 1 / -1;
+  }
+}

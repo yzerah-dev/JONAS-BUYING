@@ -7,7 +7,7 @@ import type { Container } from '../data/types';
 import { containerDocBlob } from '../lib/containerDocs';
 import { extractProforma, matchProduct } from '../lib/proformaExtract';
 import { factsOf } from '../lib/editLines';
-import { toast } from './ui-shared';
+import { toast, backdrop } from './ui-shared';
 
 const PL = 'Packing List.xlsx';
 
@@ -72,7 +72,7 @@ export default function PackingListSync({ c, file, onDone }: { c: Container; fil
         {busy ? <Loader2 size={14} className="spin" /> : <RefreshCw size={14} />} {busy ? 'Lecture de la packing list…' : 'Mettre à jour depuis la packing list'}
       </button>
       {found && (
-        <div className="palette-back" onMouseDown={close}>
+        <div className="palette-back" {...backdrop(close)}>
           <div className="card rc-dialog bk-dialog" role="dialog" aria-label="Packing list finale" onMouseDown={(e) => e.stopPropagation()}>
             <header className="rc-head">
               <div>

@@ -29,6 +29,7 @@ import { cur0, curSumLabel, sumCur } from '../lib/curr';
 import { BookingRequestButton } from '../components/BookingDialog';
 import { SignDialog } from '../components/ProformaVersions';
 import { NewProformaButton } from '../components/NewProforma';
+import { CbmTag } from '../components/CartonAlert';
 
 type View = 'liste' | 'semaine' | 'fournisseur';
 
@@ -662,7 +663,7 @@ function PfCard({ p, state, showMoney, onSign, onOpen, move }: RowProps) {
         <b className="pfg-title">{title}</b>
         <strong className="pfg-sup">{sup.name}</strong>
         <small className="muted">
-          {p.id} <ImportedTag tag={p.imported} small />
+          {p.id} <ImportedTag tag={p.imported} small /> <CbmTag pf={p} />
         </small>
         <EtdEta p={p} state={state} />
         <div className="pfg-row">
@@ -751,6 +752,7 @@ function Row({ p, state, showMoney, onSign, onOpen, move }: RowProps) {
       </td>
       <td>
         {p.order?.draft ? <DraftDot /> : <StatusDot status={p.status} />}
+        <CbmTag pf={p} />
         {revision && <small className="pfx-note">Modification v{revision.version} à signer</small>}
         {p.order?.draft ? (
           <small className="pfx-note">À travailler, puis demander la proforma</small>

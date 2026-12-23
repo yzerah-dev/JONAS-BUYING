@@ -7,7 +7,7 @@ import type { Proforma } from '../data/types';
 import { addDays } from '../lib/format';
 import { useT } from '../i18n';
 import { ProformaStatusPill } from './ui';
-import { toast } from './ui-shared';
+import { toast, backdrop } from './ui-shared';
 
 /**
  * Expéditions d'une proforma : expédition unique, ou plusieurs (Exp. 1/2, 2/2…) avec leurs quantités et dates.
@@ -138,7 +138,7 @@ function SplitDialog({ pf, onClose }: { pf: Proforma; onClose: () => void }) {
     onClose();
   };
   return (
-    <div className="palette-back" onMouseDown={onClose}>
+    <div className="palette-back" {...backdrop(onClose)}>
       <form className="card rc-dialog bk-dialog sp-dialog" role="dialog" aria-label={t('sp.dlgTitle', { pf: pf.id })} onMouseDown={(e) => e.stopPropagation()} onSubmit={submit}>
         <header className="rc-head">
           <div>

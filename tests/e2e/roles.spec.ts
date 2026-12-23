@@ -68,11 +68,11 @@ test.describe('Rôles et visibilité des modules', () => {
 
     await openPack('Logistique');
     await expect(validateButton()).toHaveCount(0);
-    // La validation se voit : 3 étapes validées, au tour du fournisseur, historique des décisions
+    // La validation se voit : Direction validée, au tour du fournisseur ; l'étape Moinard (retirée pour le moment) n'apparaît plus
     const valid = page.getByRole('region', { name: 'Validation du pack' });
-    await expect(valid).toContainText('2 / 3 validé(s)');
-    await expect(valid.locator('.pk-vlist li.done')).toHaveCount(2);
-    await expect(valid.locator('.pk-vlist li.done').nth(1)).toContainText('Désactivée');
+    await expect(valid).toContainText('1 / 2 validé(s)');
+    await expect(valid.locator('.pk-vlist li.done')).toHaveCount(1);
+    await expect(valid.locator('.pk-vlist')).not.toContainText('Moinard');
     await expect(valid.locator('.pk-vlist li.pending')).toContainText('Fournisseur');
   });
 

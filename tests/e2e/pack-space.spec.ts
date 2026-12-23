@@ -18,9 +18,10 @@ test('Design & Pack : trois ronds (die cut, pack, documents) puis la validation'
   // La validation est en dessous des ronds
   // La validation est visible : chaque valideur et son état
   const valid = page.getByRole('region', { name: 'Validation du pack' });
-  // Circuit : Direction → Moinard → Fournisseur (plus d'étape David)
-  await expect(valid.locator('.pk-vlist li')).toHaveCount(3);
-  for (const who of ['Direction', 'Moinard', 'Fournisseur']) await expect(valid.locator('.pk-vlist')).toContainText(who);
+  // Circuit : Direction → Fournisseur (plus d'étape David ; validation Moinard retirée pour le moment)
+  await expect(valid.locator('.pk-vlist li')).toHaveCount(2);
+  for (const who of ['Direction', 'Fournisseur']) await expect(valid.locator('.pk-vlist')).toContainText(who);
+  await expect(valid.locator('.pk-vlist')).not.toContainText('Moinard');
   await expect(valid.locator('.pk-vlist')).not.toContainText('David');
 
   // Die cut : déposé → rond vert

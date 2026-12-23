@@ -266,6 +266,8 @@ export type Action =
   | { type: 'requestLineChange'; id: string; productId: string; qty?: number; price?: number; reason: string }
   | { type: 'decideLineChange'; id: string; requestId: string; accept: boolean; answer?: string }
   | { type: 'askNewProforma'; id: string; reason: string }
+  /** Demande au fournisseur le m³/carton et les dimensions carton des articles de la commande qui n'en ont pas (e-mail) */
+  | { type: 'askCarton'; id: string }
   /** Prix proposé par le fournisseur sur sa proforma : validé (appliqué à la commande et à la fiche) ou refusé (prix de la commande gardé) */
   | { type: 'reviewPrice'; id: string; productIds: string[]; accept: boolean }
   | { type: 'setProformaStatus'; id: string; status: ProformaStatus }
@@ -1272,6 +1274,13 @@ export function isAllowed(s: State, a: Action): boolean {
       }
       return !!a.etdWanted;
     }
+    case 'askCarton': {
+      // Commande en cours avec des articles sans m³/carton : l'équipe JONAS (commande, signature ou logistique) le demande au fournisseur
+      const pf = s.proformas.find((x) => x.id === a.id);
+      // Brouillon : la demande part avec la commande, quand elle est envoyée
+      if (!pf || pf.order?.draft || !cartonAlertOn(pf) || !missingCarton(s, pf).length || isSupplier(u) || isForwarder(u)) return false;
+      return can(u, 'proforma.edit') || can(u, 'proforma.sign') || can(u, 'logistics.plan');
+    }
     case 'askNewProforma': {
       // Avant la signature : JONAS (acheteurs, Direction, pilote) demande au fournisseur de régénérer sa proforma
       const pf = s.proformas.find((x) => x.id === a.id);
@@ -1523,7 +1532,8 @@ function importLinesOk(s: State, supplierId: string, lines: ImportLine[]) {
     // Produit JONAS existant (y compris d'un autre fournisseur, reconnu par sa référence JONAS)
     if (l.productId) return s.products.some((p) => p.id === l.productId);
     const n = l.newProduct;
-    if (!n || !n.name.trim() || !(n.pcb > 0) || !(n.cbmCarton > 0)) return false;
+    // m³/carton facultatif (0 = inconnu à la commande, demandé au fournisseur) ; jamais négatif
+    if (!n || !n.name.trim() || !(n.pcb > 0) || !(n.cbmCarton >= 0)) return false;
     // Une référence JONAS existante désigne ce produit : pas de doublon
     if (n.ref?.trim() && s.products.some((p) => refKey(p.ref) === refKey(n.ref!))) return false;
     if (n.supplierRef?.trim() && s.products.some((p) => refKey(p.ref) === refKey(n.supplierRef!))) return false;
@@ -1962,7 +1972,7 @@ function materializeLines(s: State, supplierId: string, lines: ImportLine[], etd
       paSupplier: { price: l.price, currency, from: pfId },
       ...(pfId ? { createdFrom: pfId } : {}),
       pcb: n.pcb,
-      cbmCarton: n.cbmCarton,
+      cbmCarton: n.cbmCarton > 0 ? n.cbmCarton : 0,
       weight: 0,
       developed: false,
       devStage: 0,
@@ -2376,9 +2386,31 @@ export function piDiffs(pf: Proforma): { productId: string; fileQty?: number; fi
   }
   return out;
 }
+/** Commande envoyée au fournisseur avec des articles sans m³/carton : la demande part dans le même e-mail (noté sur la commande) */
+function cartonWithOrder(s: State, id: string, me: string): State {
+  const pf = s.proformas.find((x) => x.id === id);
+  const n = pf ? missingCarton(s, pf).length : 0;
+  if (!n) return s;
+  return mapPF(s, id, (x) => ({ ...x, cartonAsked: { at: nowStamp(), by: me, n, withOrder: true, seq: (x.cartonAsked?.seq ?? 0) + 1 } }));
+}
+/** Commande à suivre pour le volume : ni annulée ni arrivée */
+export const cartonAlertOn = (pf: Proforma) => !pf.cancelled && pf.status !== 'arrive';
+/**
+ * Articles d'une commande sans m³/carton (CBM) : volume inconnu (souvent à la commande d'un nouveau produit).
+ * Le m³/carton et les dimensions du carton sont à obtenir du fournisseur. Une seule fonction pour l'alerte, l'e-mail et le contrôle.
+ */
+export function missingCarton(s: State, pf: Proforma): Product[] {
+  const out: Product[] = [];
+  for (const l of pf.lines) {
+    const p = s.products.find((x) => x.id === l.productId);
+    if (p && !(p.cbmCarton > 0) && !out.includes(p)) out.push(p);
+  }
+  return out;
+}
+
 /** Contrôle avant la signature d'une proforma : bloquant (signature impossible, sauf forçage motivé de la Direction) ou à vérifier */
 export interface SignCheck {
-  code: 'diff' | 'price0' | 'qty0' | 'noId' | 'ean' | 'brand' | 'piNumber' | 'prov';
+  code: 'diff' | 'price0' | 'qty0' | 'noId' | 'ean' | 'brand' | 'piNumber' | 'prov' | 'cbm';
   block: boolean;
   text: string;
   productIds?: string[];
@@ -2412,6 +2444,9 @@ export function signChecks(s: State, pf: Proforma): SignCheck[] {
   if (!pf.piNumber?.trim()) out.push({ code: 'piNumber', block: false, text: 'N° de PI du fournisseur non renseigné' });
   const prov = prods.filter((p) => !hasRef(p) && hasEan(p));
   if (prov.length) out.push({ code: 'prov', block: false, text: `${prov.length} produit(s) avec une référence provisoire (pas de réf. JONAS)`, productIds: prov.map((p) => p.id) });
+  // Volume inconnu : n'empêche pas de signer, à obtenir du fournisseur avant le chargement
+  const noCbm = prods.filter((p, i) => !(p.cbmCarton > 0) && prods.indexOf(p) === i);
+  if (noCbm.length) out.push({ code: 'cbm', block: false, text: `${noCbm.length} produit(s) sans m³/carton (CBM et dimensions carton à obtenir du fournisseur)`, productIds: noCbm.map((p) => p.id) });
   return out;
 }
 /** Version signée en vigueur */
@@ -2686,14 +2721,19 @@ function applyTrusted(s: State, a: Action): State {
           ...(mat.created.length ? [{ date: TODAY, user: me, text: `${mat.created.length} produit(s) créé(s) depuis la proforma : ${mat.created.map((p) => p.ref).join(', ')}` }] : []),
         ],
       };
-      return { ...s, products: withMaterialized(s.products, mat), proformas: [...s.proformas, pf] };
+      const made = { ...s, products: withMaterialized(s.products, mat), proformas: [...s.proformas, pf] };
+      return pf.order && !pf.order.draft ? cartonWithOrder(made, pf.id, me) : made;
     }
     case 'requestProforma':
-      return mapPF(s, a.id, (pf) => ({
-        ...pf,
-        order: { ...pf.order!, draft: undefined, requestedAt: nowStamp(), requestedBy: me },
-        history: [...pf.history, hist(me, 'Commande validée : bon de commande envoyé, proforma demandée au fournisseur')],
-      }));
+      return cartonWithOrder(
+        mapPF(s, a.id, (pf) => ({
+          ...pf,
+          order: { ...pf.order!, draft: undefined, requestedAt: nowStamp(), requestedBy: me },
+          history: [...pf.history, hist(me, 'Commande validée : bon de commande envoyé, proforma demandée au fournisseur')],
+        })),
+        a.id,
+        me,
+      );
     case 'cancelOrder': {
       // Ses quantités sortent aussi des conteneurs prévisionnels (sinon : conteneurs orphelins, pages en erreur)
       const next = withoutAllocations(s, a.id);
@@ -3174,6 +3214,14 @@ function applyTrusted(s: State, a: Action): State {
           history: [...pf.history, hist(me, `Proforma v${doc.version} refusée : ${a.reason.trim()}`)],
         };
       });
+    case 'askCarton': {
+      const n = missingCarton(s, s.proformas.find((x) => x.id === a.id)!).length;
+      return mapPF(s, a.id, (pf) => ({
+        ...pf,
+        cartonAsked: { at: nowStamp(), by: me, n, seq: (pf.cartonAsked?.seq ?? 0) + 1 },
+        history: [...pf.history, hist(me, `m³/carton et dimensions carton demandés au fournisseur (${n} article(s))`)],
+      }));
+    }
     case 'askNewProforma':
       return mapPF(s, a.id, (pf) => {
         // La version déposée (pas encore signée) n'est plus à jour : elle ne peut plus être signée
@@ -4555,6 +4603,11 @@ function describe(s: State, a: Action): { target?: string; text: string } | null
       return { target: a.id, text: `${a.productIds.length} prix fournisseur ${a.accept ? 'validé(s)' : 'refusé(s)'}` };
     case 'askNewProforma':
       return { target: a.id, text: `Nouvelle proforma demandée au fournisseur : ${a.reason.trim()}` };
+    case 'askCarton': {
+      const pf = s.proformas.find((x) => x.id === a.id);
+      const miss = pf ? missingCarton(s, pf) : [];
+      return { target: a.id, text: `m³/carton et dimensions carton demandés au fournisseur par e-mail : ${miss.map((p) => p.ref).join(', ')}` };
+    }
     case 'uploadProforma':
       return { target: a.id, text: a.reason ? `Demande de modification déposée : ${a.reason}` : `Proforma déposée (${a.name})` };
     case 'requestPaymentProof':

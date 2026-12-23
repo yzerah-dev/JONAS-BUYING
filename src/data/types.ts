@@ -121,6 +121,14 @@ export interface Validation {
   by?: string;
 }
 
+/**
+ * Étapes du circuit affichées. Moinard désactivé : son étape est masquée, sauf si un pack y est resté bloqué (pour pouvoir le débloquer)
+ * ou si la partie légale a été validée par le contrôle IA ou forcée (décision réelle, gardée visible).
+ */
+export function shownSteps(v: Record<ValidationStep, Validation>): ValidationStep[] {
+  return VALIDATION_STEPS.filter((s) => s !== 'moinard' || !MOINARD_OFF || v.moinard.state === 'pending' || v.moinard.via === 'ia' || v.moinard.via === 'force');
+}
+
 export type DieCutState = 'none' | 'requested' | 'received';
 
 export interface Pack {
@@ -445,6 +453,8 @@ export interface Proforma {
   booking?: BookingRequest;
   /** Avant la signature : JONAS a modifié la commande et demande au fournisseur une nouvelle proforma (e-mail + espace fournisseur) ; levée au dépôt suivant */
   newProformaAsked?: { at: string; by: string; reason: string };
+  /** m³/carton et dimensions carton demandés au fournisseur (articles sans CBM) : date, qui, nombre d'articles */
+  cartonAsked?: { at: string; by: string; n: number; /** demandé dans l'e-mail de commande */ withOrder?: boolean; /** n° de la demande (1, 2… à chaque relance) */ seq?: number };
   /** Proforma reprise d'un ancien fichier (tableau de suivi, ERP TCI) : tag « Importé » */
   imported?: ImportTag;
 }

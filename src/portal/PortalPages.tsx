@@ -54,6 +54,7 @@ import SupplierDisplay from './SupplierDisplay';
 import { PortalCompliance as ComplianceList } from './SupplierCompliance';
 import PackDecision, { LastPackRejection } from './PackDecision';
 import { amount, money } from '../lib/format';
+import { PortalCartonForm } from '../components/CartonAlert';
 
 /** Montants par devise (jamais convertis) : « 12 000,00 USD + 3 000,00 € » */
 function sumByCurrency(items: { cur: string; v: number }[]) {
@@ -340,6 +341,7 @@ export function PortalProformas() {
                   <div style={{ padding: 16 }}>
                     <LateBox pf={pf} />
                     <AmendmentBanner pf={pf} />
+                    <PortalCartonForm pf={pf} />
                     {/* Proforma : cadre de dépôt seulement quand JONAS l'attend ; PI déjà déposée → ses versions (et « Demander une modification ») ; reprise sans PI → rien. Paiements : « Factures & paiements » */}
                     {(pf.status === 'a_signer' || !!pf.newProformaAsked || !!pf.versions?.length) && (
                       <div className="mb">

@@ -6,7 +6,7 @@ import type { Container, Proforma } from '../data/types';
 import BookingEntry from '../components/BookingEntry';
 import BookingReview, { LastRejection } from '../components/BookingReview';
 import { ProductThumb, SupplierLogo } from '../components/ui';
-import { toast } from '../components/ui-shared';
+import { toast, backdrop } from '../components/ui-shared';
 import { CarrierBadge } from '../components/ContainerCard';
 import { TODAY, addDays, diffDays } from '../lib/format';
 import { useT } from '../i18n';
@@ -255,7 +255,7 @@ function BookingDialog({ s, pf, onClose }: { s: State; pf: Proforma; onClose: ()
   const sup = byId(s.suppliers, pf.supplierId);
   const { t } = useT();
   return (
-    <div className="palette-back" onMouseDown={onClose}>
+    <div className="palette-back" {...backdrop(onClose)}>
       <div className="card rc-dialog bk-dialog" role="dialog" aria-label={t('fw.proposalTitle', { pf: pf.id })} onMouseDown={(e) => e.stopPropagation()}>
         <header className="rc-head">
           <div>
@@ -345,7 +345,7 @@ function FwdDialog({ mode, c, onClose }: { mode: 'confirm' | 'eta' | 'delivery';
   };
 
   return (
-    <div className="palette-back" onMouseDown={onClose}>
+    <div className="palette-back" {...backdrop(onClose)}>
       <form className="card rc-dialog bk-dialog" role="dialog" aria-label={title} onMouseDown={(e) => e.stopPropagation()} onSubmit={submit}>
         <header className="rc-head">
           <div>

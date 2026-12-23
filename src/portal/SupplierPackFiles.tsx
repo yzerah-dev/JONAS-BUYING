@@ -3,7 +3,7 @@ import { Download, FolderOpen, Trash2, Upload, X } from 'lucide-react';
 import { canPackFiles, currentUser, packFileLocked, useStore } from '../data/store';
 import type { PackFile, PackFileKind, Product } from '../data/types';
 import { deleteBlob, fromInput, fsize, getBlob, newFileId, openIfDrive, putBlob, saveBlob, supplierScope } from '../lib/files';
-import { toast } from '../components/ui-shared';
+import { toast, backdrop } from '../components/ui-shared';
 import { useT } from '../i18n';
 import { QUALITY } from './quality';
 
@@ -104,7 +104,7 @@ export default function SupplierPackFiles({ product: p, label }: { product: Prod
         <FolderOpen size={13} /> {label ?? t('pd.button')}
       </button>
       {open && (
-        <div className="palette-back" onMouseDown={() => setOpen(false)}>
+        <div className="palette-back" {...backdrop(() => setOpen(false))}>
           <div className="card rc-dialog bk-dialog np-dialog" role="dialog" aria-label={t('pd.title', { ref: p.ref })} onMouseDown={(e) => e.stopPropagation()}>
             <header className="rc-head">
               <h2>{t('pd.title', { ref: p.ref })}</h2>

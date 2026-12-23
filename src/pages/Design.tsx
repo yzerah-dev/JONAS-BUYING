@@ -45,9 +45,9 @@ import DesignationsCard from '../components/DesignationsCard';
 import { trackDone, brandOf, byId, capacityOf, matchTrack, packDone, packLate, packTrack, TRACK_CHIPS, TRACK_ORDER, useAuth, useStore, type State, type TrackFilter } from '../data/store';
 import PackTrackDots, { TrackRound } from '../components/PackTrack';
 import type { Product } from '../data/types';
-import { VALIDATION_LABELS, VALIDATION_STEPS } from '../data/types';
+import { MOINARD_OFF, VALIDATION_LABELS, VALIDATION_STEPS, shownSteps } from '../data/types';
 import { BrandLogo, ProductPic, Pill, ProductThumb, Tabs, ValidationCircuit } from '../components/ui';
-import { designerColor, toast } from '../components/ui-shared';
+import { designerColor, toast, backdrop } from '../components/ui-shared';
 import { TODAY, addDays, fdate, fshort, fstamp, initials, weekKey, weekLabel, weekRange, weekStart } from '../lib/format';
 
 function packStatus(p: Product): [string, string] {
@@ -1249,7 +1249,7 @@ function PackPanel({ p, wide }: { p: Product; wide?: boolean }) {
         )}
       </div>
 
-      <div className="bold mt mb">Circuit de validation (4 étapes)</div>
+      <div className="bold mt mb">Circuit de validation ({shownSteps(p.pack.validations).length} étapes)</div>
       <ValidationCircuit product={p} />
 
       <div className="grid2 mt">
@@ -1324,7 +1324,7 @@ function PackPanel({ p, wide }: { p: Product; wide?: boolean }) {
         {p.developed && <span className="pill green">Produit développé{p.devForced ? ' (à la main)' : ''}</span>}
         {!p.developed && (
           <span className="small muted" style={{ flexBasis: '100%' }}>
-            Passe « Développé » automatiquement quand le pack est validé (Direction, Moinard, fournisseur) et la proforma signée.
+            Passe « Développé » automatiquement quand le pack est validé ({shownSteps(p.pack.validations).map((s) => VALIDATION_LABELS[s]).join(', ')}) et la proforma signée.
           </span>
         )}
       </div>
@@ -1335,7 +1335,7 @@ function PackPanel({ p, wide }: { p: Product; wide?: boolean }) {
         </div>
       )}
       <div className="xs muted mt row" style={{ gap: 6 }}>
-        <History size={12} /> Un pack n’est compté terminé qu’après les quatre validations.
+        <History size={12} /> Un pack n’est compté terminé qu’après toutes les validations du circuit{MOINARD_OFF ? ' (validation Moinard désactivée pour le moment)' : ''}.
       </div>
     </>
   );
@@ -1401,7 +1401,7 @@ function PackSheet({ p, list, onPick, onClose }: { p: Product; list: Product[]; 
     };
   }, []);
   return (
-    <div className="palette-back pk-sheet-back" onMouseDown={onClose}>
+    <div className="palette-back pk-sheet-back" {...backdrop(onClose)}>
       <div className="pk-sheet" role="dialog" aria-label={`Pack ${p.ref}`} onMouseDown={(e) => e.stopPropagation()}>
         <header className="pk-sheet-h">
           <div className="pk-sheet-t">

@@ -59,3 +59,22 @@ export function onToast(fn: ToastListener) {
 export const CBM_40HC = CONTAINER_CAPACITY['40HC'];
 export const estimateContainers = (cbm: number) => Math.max(1, Math.ceil(cbm / CBM_40HC));
 export const CARRIERS = ['MSC', 'CMA CGM', 'Maersk', 'COSCO', 'Hapag-Lloyd', 'ONE', 'Evergreen'];
+
+/**
+ * Fond d'une fenêtre (props à poser sur `.palette-back`) : un clic à côté ferme la fenêtre, sauf si une saisie est en cours
+ * (champ modifié, case cochée, fichier déposé) : rien n'est perdu, on ferme avec « Annuler » ou ✕.
+ */
+export function backdrop(onClose: () => void) {
+  const touched = (e: { currentTarget: HTMLElement }) => {
+    e.currentTarget.dataset.dirty = '1';
+  };
+  return {
+    onMouseDown: (e: { currentTarget: HTMLElement }) => {
+      if (e.currentTarget.dataset.dirty) return toast('Saisie en cours : la fenêtre reste ouverte. Fermez-la avec « Annuler » ou ✕.');
+      onClose();
+    },
+    onInputCapture: touched,
+    onChangeCapture: touched,
+    onDropCapture: touched,
+  };
+}

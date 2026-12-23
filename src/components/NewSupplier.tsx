@@ -3,7 +3,7 @@ import { createPortal } from 'react-dom';
 import { Pencil, Plus, X } from 'lucide-react';
 import { DEFAULT_TERMS, canAddSupplier, currentUser, newSupplierId, portOptions, useAuth, useStore } from '../data/store';
 import type { Currency, Supplier } from '../data/types';
-import { toast } from './ui-shared';
+import { toast, backdrop } from './ui-shared';
 
 /** Pays proposés (drapeau repris dans les listes) ; « Autre » laisse saisir le pays */
 const COUNTRIES: { name: string; flag: string }[] = [
@@ -121,7 +121,7 @@ function NewSupplierDialog({ onClose, onCreated, edit }: { onClose: () => void; 
   };
 
   return createPortal(
-    <div className="palette-back" onMouseDown={onClose}>
+    <div className="palette-back" {...backdrop(onClose)}>
       <form className="card rc-dialog bk-dialog np-dialog" role="dialog" aria-label={edit ? `Modifier ${edit.name}` : 'Nouveau fournisseur'} onMouseDown={(e) => e.stopPropagation()} onSubmit={submit}>
         <header className="rc-head">
           <div>

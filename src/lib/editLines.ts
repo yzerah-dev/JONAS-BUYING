@@ -104,8 +104,9 @@ export function toImport(lines: EditLine[], catalog: Product[] = []): ImportLine
     if (l.productId !== 'new') out.push({ productId: l.productId, qty, price, ...(l.facts ? { facts: l.facts } : {}) });
     else {
       const pcb = Math.round(toNum(l.pcb));
-      const cbm = toNum(l.cbm);
-      if (!l.name?.trim() || !(pcb > 0) || !(cbm > 0)) return null;
+      // m³/carton : facultatif (souvent inconnu à la commande) ; 0 = à obtenir du fournisseur, signalé sur la commande
+      const cbm = l.cbm?.trim() ? toNum(l.cbm) : 0;
+      if (!l.name?.trim() || !(pcb > 0) || !(cbm >= 0)) return null;
       // La référence lue sur la proforma est celle du fournisseur ; la référence et l'EAN JONAS sont attribués à la création
       out.push({
         newProduct: {

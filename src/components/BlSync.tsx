@@ -5,7 +5,7 @@ import { blChanges, useAuth, useStore, type BlPatch } from '../data/store';
 import type { Container } from '../data/types';
 import { containerDocBlob } from '../lib/containerDocs';
 import { readBl } from '../lib/blExtract';
-import { toast } from './ui-shared';
+import { toast, backdrop } from './ui-shared';
 
 const BL = 'BL.pdf';
 
@@ -51,7 +51,7 @@ export default function BlSync({ c, file, onDone }: { c: Container; file?: File 
         {busy ? <Loader2 size={14} className="spin" /> : <ScanText size={14} />} {busy ? 'Lecture du BL…' : 'Lire les infos du BL'}
       </button>
       {found && (
-        <div className="palette-back" onMouseDown={close}>
+        <div className="palette-back" {...backdrop(close)}>
           <div className="card rc-dialog bk-dialog" role="dialog" aria-label="Infos du BL" onMouseDown={(e) => e.stopPropagation()}>
             <header className="rc-head">
               <div>

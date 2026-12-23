@@ -1,7 +1,7 @@
 // E-mails automatiques aux fournisseurs : on compare l'état avant / après une action locale de JONAS et on
 // prépare un e-mail par événement (commande, signature, die cut, acompte, pack validé), avec ses pièces jointes.
 // En base partagée : envoi par la fonction serveur /api/envoi-mail. En démo : e-mail préparé, consultable, non envoyé.
-import { byId, containerCapacity, containerCbm, currentUser, proformaTotals, type State } from '../../data/store';
+import { byId, containerCapacity, containerCbm, currentUser, missingCarton, proformaTotals, type State } from '../../data/store';
 import type { Product, Proforma, Supplier } from '../../data/types';
 import { getBlob } from '../files';
 import { money, weekLabel } from '../format';
@@ -60,6 +60,12 @@ export function detectMailEvents(prev: State, next: State): MailEvent[] {
     if (signedNow) out.push({ kind: 'signed', supplierId: pf.supplierId, proformaId: pf.id });
     if (pf.depositPaid && !old.depositPaid) out.push({ kind: 'deposit', supplierId: pf.supplierId, proformaId: pf.id });
     if (pf.newProformaAsked && pf.newProformaAsked.at !== old.newProformaAsked?.at) out.push({ kind: 'revise', supplierId: pf.supplierId, proformaId: pf.id });
+    // m³/carton et dimensions carton demandés : la liste des articles sans CBM
+    // Nouvelle demande (n° de demande changé ; une relance dans la même minute compte aussi)
+    if (pf.cartonAsked && !pf.cartonAsked.withOrder && (pf.cartonAsked.seq ?? 0) !== (old.cartonAsked?.seq ?? 0)) {
+      const ids = missingCarton(next, pf).map((p) => p.id);
+      if (ids.length) out.push({ kind: 'carton', supplierId: pf.supplierId, proformaId: pf.id, productIds: ids });
+    }
   }
   // Die cuts demandés et packs envoyés au fournisseur : un e-mail par fournisseur
   const prevP = new Map(prev.products.map((p) => [p.id, p]));
@@ -157,6 +163,8 @@ export async function prepareMail(s: State, ev: MailEvent): Promise<PreparedMail
     const { purchaseOrderPdf } = await import('../proformaPdf');
     link = `${APP_URL}/#/portail/proformas?pf=${encodeURIComponent(pf.id)}`;
     files.push({ filename: `${pf.poNumber || pf.id}_bon-de-commande-mis-a-jour.pdf`, blob: purchaseOrderPdf(pf, ctx) });
+  } else if (ev.kind === 'carton' && pf) {
+    link = `${APP_URL}/#/portail/proformas?pf=${encodeURIComponent(pf.id)}`;
   } else if (ev.kind === 'deposit' && pf) {
     link = `${APP_URL}/#/portail/finance`;
     if (pf.depositProof) files.push({ filename: pf.depositProof.name, blob: getBlob(pf.depositProof.fileId) });
@@ -220,6 +228,8 @@ export async function prepareMail(s: State, ev: MailEvent): Promise<PreparedMail
     pfTitle: pf?.title,
     amount: t && ev.kind !== 'loading' ? (ev.kind === 'deposit' ? money(Math.round(t.depositCur), t.currency) : money(Math.round(t.amountCur), t.currency)) : undefined,
     note: ev.kind === 'revise' ? pf?.newProformaAsked?.reason : undefined,
+    // Commande avec des articles sans m³/carton : demandés dans le même e-mail
+    cartonItems: ev.kind === 'order' && pf ? missingCarton(s, pf).map((p) => ({ ref: p.supplierRef ? `${p.supplierRef} · ${p.ref}` : p.ref, name: p.name })) : undefined,
     loading: pf && (ev.kind === 'order' || ev.kind === 'signed' || ev.kind === 'revise') ? `${weekLabel(pf.etd)} · ${pf.etd}` : undefined,
     items: ev.kind === 'deposit' ? undefined : ev.kind === 'quote' || ev.kind === 'counter' ? quoteItems(s, ev.quoteIds ?? [ev.quoteId], ev.kind === 'counter') : items,
     container: ev.containerIds?.length

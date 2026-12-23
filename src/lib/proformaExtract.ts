@@ -39,7 +39,23 @@ export interface Extraction {
   currency?: string;
   /** En-tête lu sur la proforma (fournisseur, n°, dates, incoterm, paiement) */
   header?: ExtractedHeader;
+  /** PDF scanné lu page par page : nombre de pages lues, pages non lues (1 = première) */
+  pages?: number;
+  failedPages?: number[];
+  /** Lecture par le service impossible : motif à afficher */
+  error?: ReadError;
 }
+
+/** Motif d'une lecture impossible par le service (plateforme) */
+export type ReadError = 'session' | 'sature' | 'trop_long' | 'trop_lourd' | 'non_configure' | 'echec';
+export const READ_ERROR_TEXT: Record<ReadError, string> = {
+  session: 'session expirée : reconnectez-vous puis déposez à nouveau le fichier',
+  sature: 'service de lecture saturé : réessayez dans une minute',
+  trop_long: 'lecture trop longue',
+  trop_lourd: 'fichier trop lourd (plus de 3 Mo)',
+  non_configure: 'lecture automatique non configurée sur la plateforme',
+  echec: 'le service de lecture n’a pas répondu',
+};
 
 export interface ExtractedHeader {
   supplierName?: string;
@@ -258,29 +274,89 @@ function clean(v: unknown): Extraction | null {
   return { lines, engine: 'claude', currency: o.currency, header };
 }
 
-/** Plateforme (hors claude.ai) : lecture par Claude via la fonction serveur /api/lire-proforma */
-async function serverRead(body: { text?: string; file?: Blob; mode?: 'packing' }): Promise<Extraction | null> {
+type ServerPayload = { text?: string; file?: { data: string; type: string }; mode?: 'packing' };
+/** Plateforme (hors claude.ai) : lecture par Claude via la fonction serveur /api/lire-proforma ; motif si elle échoue */
+async function serverCall(payload: ServerPayload): Promise<{ ex?: Extraction; error?: ReadError }> {
   const { remoteEnabled } = await import('../data/remote');
-  if (!remoteEnabled()) return null;
+  if (!remoteEnabled()) return {};
   try {
     const { supabase } = await import('../data/supabaseSync');
     const token = (await supabase().auth.getSession()).data.session?.access_token;
-    if (!token) return null;
-    let payload: { text?: string; file?: { data: string; type: string }; mode?: 'packing' } = { text: body.text, mode: body.mode };
-    if (body.file) {
-      if (body.file.size > 3_000_000) return null; // limite d'envoi de la fonction serveur
-      const bytes = new Uint8Array(await body.file.arrayBuffer());
-      let bin = '';
-      for (let i = 0; i < bytes.length; i += 0x8000) bin += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
-      payload = { file: { data: btoa(bin), type: body.file.type }, mode: body.mode };
-    }
+    if (!token) return { error: 'session' };
     const r = await fetch('/api/lire-proforma', { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` }, body: JSON.stringify(payload) });
-    if (!r.ok) return null;
+    if (!r.ok) return { error: httpReadError(r.status) };
     const out = clean(await r.json());
-    return out?.lines.length ? out : null;
+    return out ? { ex: out } : { error: 'echec' };
+  } catch {
+    return { error: 'echec' };
+  }
+}
+export const httpReadError = (status: number): ReadError =>
+  status === 401 || status === 403 ? 'session' : status === 429 ? 'sature' : status === 503 ? 'non_configure' : status === 504 ? 'trop_long' : status === 413 ? 'trop_lourd' : 'echec';
+
+async function serverRead(body: { text?: string; file?: Blob; mode?: 'packing' }): Promise<{ ex?: Extraction; error?: ReadError }> {
+  let payload: ServerPayload = { text: body.text, mode: body.mode };
+  if (body.file) {
+    if (body.file.size > 3_000_000) return { error: 'trop_lourd' }; // limite d'envoi de la fonction serveur
+    const bytes = new Uint8Array(await body.file.arrayBuffer());
+    let bin = '';
+    for (let i = 0; i < bytes.length; i += 0x8000) bin += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
+    payload = { file: { data: btoa(bin), type: body.file.type }, mode: body.mode };
+  }
+  return serverCall(payload);
+}
+
+/** Pages lues au plus dans un PDF scanné */
+export const SCAN_MAX_PAGES = 20;
+/**
+ * PDF scanné (images, sans texte) : chaque page est rendue en image et lue séparément (plusieurs à la fois).
+ * Plus rapide qu'un seul envoi du PDF entier, sans limite de taille du fichier ; une page qui échoue est retentée une fois.
+ */
+async function readScannedPdf(file: Blob, mode: 'packing' | undefined, onProgress?: (done: number, total: number) => void): Promise<Extraction | null> {
+  const { remoteEnabled } = await import('../data/remote');
+  if (!remoteEnabled()) return null;
+  let pages: { data: string; type: string }[];
+  try {
+    pages = await pdfPageImages(await file.arrayBuffer(), SCAN_MAX_PAGES, 2000);
   } catch {
     return null;
   }
+  if (!pages.length) return null;
+  let done = 0;
+  onProgress?.(0, pages.length);
+  const parts: { ex?: Extraction; error?: ReadError }[] = new Array(pages.length);
+  let next = 0;
+  const worker = async () => {
+    while (next < pages.length) {
+      const i = next++;
+      let r = await serverCall({ file: pages[i], mode });
+      if (!r.ex && r.error !== 'session' && r.error !== 'non_configure') r = await serverCall({ file: pages[i], mode });
+      parts[i] = r;
+      onProgress?.(++done, pages.length);
+    }
+  };
+  await Promise.all([worker(), worker(), worker()]);
+  return mergePages(parts);
+}
+
+/**
+ * Résultats des pages d'un document → une lecture : lignes dans l'ordre des pages, en-tête et devise de la première page
+ * qui les porte, pages non lues signalées (jamais de valeur inventée).
+ */
+export function mergePages(parts: { ex?: Extraction; error?: ReadError }[]): Extraction {
+  const lines = parts.flatMap((p) => p.ex?.lines ?? []);
+  const header: Record<string, unknown> = {};
+  for (const p of parts)
+    for (const [k, v] of Object.entries(p.ex?.header ?? {})) if (v !== undefined && v !== '' && v !== 0 && header[k] === undefined) header[k] = v;
+  const failedPages = parts.flatMap((p, i) => (p.ex ? [] : [i + 1]));
+  return {
+    lines,
+    engine: lines.length ? 'claude' : 'aucun',
+    currency: parts.find((p) => p.ex?.currency)?.ex?.currency,
+    header: Object.keys(header).length ? (header as ExtractedHeader) : undefined,
+    pages: parts.length,
+    ...(failedPages.length ? { failedPages, error: parts.find((p) => p.error)?.error ?? 'echec' } : {}),
+  };
 }
 
 /** Lit les lignes d'une proforma (PDF, photo, Excel ou CSV) */
@@ -289,7 +365,7 @@ export const PACKING_HINT = `ATTENTION : ce document est une PACKING LIST (liste
 qty = pièces réellement expédiées ; price = 0 ; pcb = pièces par carton ; lis les dimensions et poids d'UN carton aussi dans les « shipping marks » (« Gw », « Nw », « Box dim 40.5x40.5x52cm »).
 ref = référence de l'article telle qu'écrite (« ITEM NO. », « REF: ») — souvent la référence JONAS.`;
 
-export async function extractProforma(file: Blob, type: string, name = '', mode?: 'packing'): Promise<Extraction> {
+export async function extractProforma(file: Blob, type: string, name = '', mode?: 'packing', onProgress?: (done: number, total: number) => void): Promise<Extraction> {
   type = fileMime(type || file.type, name);
   if (file.type !== type && type) file = new Blob([file], { type });
   const PROMPT = mode === 'packing' ? `${BASE_PROMPT}\n${PACKING_HINT}` : BASE_PROMPT;
@@ -311,7 +387,7 @@ export async function extractProforma(file: Blob, type: string, name = '', mode?
     } else {
       const text = await sheetText(file).catch(() => '');
       const r = text ? await serverRead({ text, mode }) : null;
-      if (r) return r;
+      if (r?.ex?.lines.length) return r.ex;
     }
     return lines.length ? { lines, engine: 'excel' } : { lines: [], engine: 'aucun' };
   }
@@ -325,6 +401,7 @@ export async function extractProforma(file: Blob, type: string, name = '', mode?
     }
   }
   const sample = await sampleCap();
+  let serverError: ReadError | undefined;
   if (sample) {
     try {
       if (isPdf && text.length) {
@@ -337,15 +414,19 @@ export async function extractProforma(file: Blob, type: string, name = '', mode?
     } catch {
       /* Claude indisponible ou refusé : lecture du texte */
     }
-  } else {
-    // Plateforme : Claude côté serveur (texte du PDF, sinon le fichier lui-même : PDF scanné ou photo)
-    // Le document lui-même (Claude lit les pages : tableaux, en-tête, zones scannées) ; texte seul s'il est trop lourd
-    const asFile = file.type ? file : new Blob([file], { type });
-    const r = await serverRead(!isPdf || file.size <= 3_000_000 || !text.length ? { file: asFile, mode } : { text: text.join('\n'), mode });
+  } else if (isPdf && !text.length) {
+    // Plateforme, PDF scanné (aucun texte) : lu page par page en images
+    const r = await readScannedPdf(file, mode, onProgress);
     if (r) return r;
+  } else {
+    // Plateforme : Claude côté serveur (le document lui-même : tableaux, en-tête, zones scannées ; texte seul s'il est trop lourd), ou la photo
+    const asFile = file.type ? file : new Blob([file], { type });
+    const r = await serverRead(!isPdf || file.size <= 3_000_000 ? { file: asFile, mode } : { text: text.join('\n'), mode });
+    if (r.ex?.lines.length) return r.ex;
+    serverError = r.error;
   }
   const lines = parseTextLines(text);
-  return { lines, engine: lines.length ? 'texte' : 'aucun' };
+  return { lines, engine: lines.length ? 'texte' : 'aucun', ...(!lines.length && serverError ? { error: serverError } : {}) };
 }
 
 // ---------------------------------------------------------------------------

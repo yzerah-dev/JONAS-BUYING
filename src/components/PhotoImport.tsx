@@ -4,7 +4,7 @@ import { useAuth, useStore } from '../data/store';
 import type { Product, ProductPhoto } from '../data/types';
 import { matchPhotoFiles, PHOTO_ACCEPT, pickMainPhoto, storePhotos, type PhotoMatch } from '../lib/productPhotos';
 import FileDrop from './FileDrop';
-import { toast } from './ui-shared';
+import { toast, backdrop } from './ui-shared';
 import { useT } from '../i18n/context';
 
 /**
@@ -58,7 +58,7 @@ export default function PhotoImport({ products }: { products: Product[] }) {
         <Images size={16} /> {t('pi.button')}
       </button>
       {open && (
-        <div className="palette-back" onMouseDown={close}>
+        <div className="palette-back" {...backdrop(close)}>
           <div className="card rc-dialog bk-dialog np-dialog" role="dialog" aria-label={t('pi.title')} onMouseDown={(e) => e.stopPropagation()}>
             <header className="rc-head">
               <div>

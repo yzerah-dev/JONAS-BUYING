@@ -4,7 +4,7 @@ import { byId, useStore } from '../data/store';
 import type { Container, ReceptionLine } from '../data/types';
 import { num } from '../lib/format';
 import { ProductThumb } from './ui';
-import { toast } from './ui-shared';
+import { toast, backdrop } from './ui-shared';
 
 /** Contrôle de réception : quantités reçues ligne à ligne, écarts, réserves */
 export default function ReceptionDialog({ c, onClose }: { c: Container; onClose: () => void }) {
@@ -24,7 +24,7 @@ export default function ReceptionDialog({ c, onClose }: { c: Container; onClose:
   };
 
   return (
-    <div className="palette-back" onMouseDown={onClose}>
+    <div className="palette-back" {...backdrop(onClose)}>
       <div className="card rc-dialog" role="dialog" aria-label="Contrôle de réception" onMouseDown={(e) => e.stopPropagation()}>
         <header className="rc-head">
           <div>
