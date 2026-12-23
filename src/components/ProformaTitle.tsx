@@ -90,7 +90,7 @@ export default function ProformaTitle({ pf }: { pf: Proforma }) {
                 <BadgeCheck size={14} /> Valider la création auto
               </button>
             ) : (
-              <span className="small muted">Validation : acheteur ou pilote.</span>
+              <span className="small muted">Validation : acheteur, pilote ou personne autorisée.</span>
             )}
           </div>
         </section>

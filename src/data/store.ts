@@ -1205,7 +1205,8 @@ export function isAllowed(s: State, a: Action): boolean {
     }
     case 'validateAutoCreation': {
       const pf = s.proformas.find((x) => x.id === a.id);
-      return !!pf && isAutoToValidate(pf) && !isSupplier(u) && !isForwarder(u) && can(u, 'proforma.edit');
+      // Acheteur / pilote, ou droit donné en plus « Valider les créations auto » (sans pouvoir modifier la proforma)
+      return !!pf && isAutoToValidate(pf) && !isSupplier(u) && !isForwarder(u) && (can(u, 'proforma.edit') || can(u, 'proforma.autovalidate'));
     }
     case 'requestProforma': {
       const pf = s.proformas.find((x) => x.id === a.id);

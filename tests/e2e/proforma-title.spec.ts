@@ -77,7 +77,7 @@ test('écran : l’acheteur modifie l’intitulé, puis valide une création aut
   await expect(page.getByTestId('pf-title')).toHaveText('PI PRIX26141 · création auto – à valider');
   await expect(page.getByRole('button', { name: 'Modifier l’intitulé' })).toHaveCount(0);
   const banner = page.getByRole('region', { name: 'Création auto à valider' });
-  await expect(banner).toContainText('Validation : acheteur ou pilote.');
+  await expect(banner).toContainText('Validation : acheteur, pilote ou personne autorisée.');
   await expect(banner.getByRole('button')).toHaveCount(0);
 
   // Acheteur : valide la création auto
@@ -108,4 +108,35 @@ test('écran : l’acheteur modifie l’intitulé, puis valide une création aut
   // Liste : le nouvel intitulé
   await setUser(page, 'david', 'proformas');
   await expect(page.locator('main')).toContainText('Brumes corps – Été 2027');
+});
+
+test('droit en plus « Valider les créations auto » (ex. Logistique) : valide, mais ne renomme pas', async ({ page }) => {
+  const base = autoState();
+  const s = { ...base, users: base.users.map((u) => (u.id === 'logistique' ? { ...u, extraPerms: ['proforma.autovalidate' as const] } : u)) };
+  const eric = as(s, 'logistique');
+  expect(isAllowed(eric, { type: 'validateAutoCreation', id: ID })).toBe(true);
+  expect(isAllowed(eric, { type: 'renameProforma', id: ID, title: 'Autre intitulé' })).toBe(false);
+  expect(isAllowed(eric, { type: 'setProformaNumbers', id: ID, piNumber: 'X' })).toBe(false);
+  const pf = pfOf(reducer(eric, { type: 'validateAutoCreation', id: ID }));
+  expect(pf.title).toBe('PI PRIX26141');
+  expect(pf.autoValidated?.by).toBe('ERIC JALLON');
+  // Compte désactivé : plus rien ; fournisseur avec le droit inscrit : non
+  expect(isAllowed({ ...eric, users: eric.users.map((u) => (u.id === 'logistique' ? { ...u, active: false } : u)) }, { type: 'validateAutoCreation', id: ID })).toBe(false);
+  const sup = { ...s, users: s.users.map((u) => (u.id === 'sup-tide' ? { ...u, extraPerms: ['proforma.autovalidate' as const] } : u)) };
+  expect(isAllowed(as(sup, 'sup-tide'), { type: 'validateAutoCreation', id: ID })).toBe(false);
+
+  // Écran : bouton présent, pas de crayon
+  await resetApp(page);
+  await page.evaluate((id) => {
+    const k = Object.keys(localStorage).find((x) => x.startsWith('jonas-buying-state'))!;
+    const st = JSON.parse(localStorage.getItem(k)!);
+    st.proformas.find((p: { id: string }) => p.id === id).title = 'PI PRIX26141 · création auto – à valider';
+    st.users.find((u: { id: string }) => u.id === 'logistique').extraPerms = ['proforma.autovalidate'];
+    localStorage.setItem(k, JSON.stringify(st));
+  }, ID);
+  await setUser(page, 'logistique', `proformas/${ID}`);
+  await expect(page.getByRole('button', { name: 'Modifier l’intitulé' })).toHaveCount(0);
+  await page.getByRole('button', { name: 'Valider la création auto' }).click();
+  await expect(page.getByTestId('pf-title')).toHaveText('PI PRIX26141');
+  await expect(page.locator('.pf-name')).toContainText('Création auto validée par ERIC JALLON le');
 });

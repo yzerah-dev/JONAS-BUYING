@@ -18,7 +18,8 @@ export type Perm =
   | 'users.manage' // gérer utilisateurs et rôles
   | 'pack.assign' // réaffecter un pack à un autre designer / une autre semaine
   | 'logistics.correct' // corriger un plan validé / un conteneur en transit, et les lignes d'une proforma partie
-  | 'product.pallet'; // remplir la palette des produits (entrepôt) : type, cartons par couche, couches, hauteur, poids
+  | 'product.pallet' // remplir la palette des produits (entrepôt) : type, cartons par couche, couches, hauteur, poids
+  | 'proforma.autovalidate'; // valider une proforma créée automatiquement (retirer « création auto – à valider »), sans autre modification
 
 export interface RoleDef {
   label: string;
@@ -44,6 +45,7 @@ const ALL_PERMS: Perm[] = [
   'pack.assign',
   'logistics.correct',
   'product.pallet',
+  'proforma.autovalidate',
 ];
 
 export const ROLE_DEFS: Record<Role, RoleDef> = {
@@ -63,7 +65,7 @@ export const ROLE_DEFS: Record<Role, RoleDef> = {
     label: 'Acheteur',
     description: 'Proformas, développement produit, consolidation des conteneurs.',
     modules: ['home', 'proformas', 'produits', 'developpement', 'design', 'conteneurs', 'booking', 'fournisseurs', 'parametres'],
-    perms: ['proforma.edit', 'finance.view', 'dev.advance', 'logistics.plan', 'pack.reject', 'pack.assign', 'product.pallet'],
+    perms: ['proforma.edit', 'proforma.autovalidate', 'finance.view', 'dev.advance', 'logistics.plan', 'pack.reject', 'pack.assign', 'product.pallet'],
   },
   designer: {
     label: 'Designer',
@@ -140,6 +142,7 @@ export const PERM_LABELS: Record<Perm, string> = {
   'pack.assign': 'Réaffecter les packs (designer, semaine)',
   'logistics.correct': 'Corriger un plan validé / en transit et les lignes d’une proforma partie',
   'product.pallet': 'Remplir la palette des produits (entrepôt)',
+  'proforma.autovalidate': 'Valider les créations auto de proformas',
 };
 
 export const MODULE_LABELS: Record<Module, string> = {
