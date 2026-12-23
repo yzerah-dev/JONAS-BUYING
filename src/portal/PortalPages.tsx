@@ -36,7 +36,7 @@ import ProformaVersions from '../components/ProformaVersions';
 import ShipmentsPanel from '../components/Shipments';
 import BookingReview, { LastRejection } from '../components/BookingReview';
 import { LogisticsTab } from '../pages/ProformaDetail';
-import { TODAY, addDays, weekStart } from '../lib/format';
+import { TODAY, addDays, weekStart, cmpDate } from '../lib/format';
 import { useT } from '../i18n';
 import { usePortal } from './usePortal';
 import { AmendmentBanner, LateBox, RequestChange } from './OrderChanges';
@@ -256,9 +256,9 @@ export function PortalProformas() {
   // Une seule liste des commandes (« Mes commandes ») : ici, seulement la commande ouverte
   const shown = proformas.filter((p) => p.id === openId);
   const groups: { key: string; title?: string; items: Proforma[] }[] = [];
-  if (sort === 'recent') groups.push({ key: 'all', items: [...shown].sort((x, y) => y.date.localeCompare(x.date)) });
+  if (sort === 'recent') groups.push({ key: 'all', items: [...shown].sort((x, y) => cmpDate(y.date, x.date)) });
   else
-    for (const pf of [...shown].sort((x, y) => x.etd.localeCompare(y.etd))) {
+    for (const pf of [...shown].sort((x, y) => cmpDate(x.etd, y.etd))) {
       const ws = weekStart(pf.etd);
       let g = groups.find((x) => x.key === ws);
       if (!g) {
@@ -1011,7 +1011,7 @@ export function PortalFinance() {
         overdue: b.overdue,
       })),
     );
-  const rows = [...deposits, ...balances].sort((a, b) => Number(b.overdue) - Number(a.overdue) || Number(a.paid) - Number(b.paid) || a.due.localeCompare(b.due));
+  const rows = [...deposits, ...balances].sort((a, b) => Number(b.overdue) - Number(a.overdue) || Number(a.paid) - Number(b.paid) || cmpDate(a.due, b.due));
   const sum = (list: typeof rows) => sumByCurrency(list.map((r) => ({ cur: r.currency, v: r.amountCur })));
   return (
     <>

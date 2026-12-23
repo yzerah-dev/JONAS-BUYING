@@ -4,7 +4,7 @@ import { Search } from 'lucide-react';
 import { bookingStage, byId, openReliquats, proformaTotals, reliquatDelay, shipmentLabel, useAuth, useStore } from '../data/store';
 import type { Proforma } from '../data/types';
 import { ProductThumb, ProformaStatusPill, Seg, SupplierLogo } from '../components/ui';
-import { dec, fshort, num, weekLabel } from '../lib/format';
+import { dec, fshort, num, weekLabel, cmpDate } from '../lib/format';
 import { cur0, curSumLabel, sumCur } from '../lib/curr';
 
 type Sort = 'retard' | 'date' | 'fournisseur';
@@ -38,7 +38,7 @@ export default function Reliquats() {
         sort === 'retard'
           ? reliquatDelay(b) - reliquatDelay(a)
           : sort === 'date'
-            ? a.etd.localeCompare(b.etd)
+            ? cmpDate(a.etd, b.etd)
             : byId(state.suppliers, a.supplierId).name.localeCompare(byId(state.suppliers, b.supplierId).name),
       );
   }, [all, q, sort, state.suppliers, state.products]);

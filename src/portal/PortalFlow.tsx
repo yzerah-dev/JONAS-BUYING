@@ -9,7 +9,7 @@ import { pfStage, type PfStage, type SupplierAction } from './supplierActions';
 import { hasDeposit, packProgress, pfNumbers, proformaDates, proformaTotals, shipmentsOf, type State } from '../data/store';
 import { CONTAINER_CAPACITY, type Proforma } from '../data/types';
 import { ProductPic } from '../components/ui';
-import { TODAY, addDays, isoWeek, weekKey, weekStart } from '../lib/format';
+import { TODAY, addDays, isoWeek, weekKey, weekStart, cmpDate } from '../lib/format';
 import { cur0, curSumLabel, sumCur } from '../lib/curr';
 import { pressable } from '../lib/a11y';
 
@@ -93,12 +93,12 @@ export default function PortalOrders() {
       const n = pfNumbers(r.pf);
       return `${r.pf.id} ${r.pf.title ?? ''} ${r.pf.piNumber ?? ''} ${n.pi} ${n.four} ${n.tci} ${refs} ${ctns}`.toLowerCase().includes(needle);
     })
-    .sort((a, b) => Number(!!b.mine.length) - Number(!!a.mine.length) || Number(b.st.stage === 'late') - Number(a.st.stage === 'late') || a.pf.etd.localeCompare(b.pf.etd));
+    .sort((a, b) => Number(!!b.mine.length) - Number(!!a.mine.length) || Number(b.st.stage === 'late') - Number(a.st.stage === 'late') || cmpDate(a.pf.etd, b.pf.etd));
 
   // Par semaine de départ prévue (comme « Proformas ») ; semaines passées repliées quand on regarde toutes les commandes
   const current = weekKey(TODAY);
   const byWeek = new Map<string, Row[]>();
-  for (const r of [...list].sort((a, b) => a.pf.etd.localeCompare(b.pf.etd))) byWeek.set(weekKey(r.pf.etd), [...(byWeek.get(weekKey(r.pf.etd)) ?? []), r]);
+  for (const r of [...list].sort((a, b) => cmpDate(a.pf.etd, b.pf.etd))) byWeek.set(weekKey(r.pf.etd), [...(byWeek.get(weekKey(r.pf.etd)) ?? []), r]);
   const hidePast = view === 'semaine' && filter === 'all' && !only.length && !showPast;
   const pastWeeks = view === 'semaine' && filter === 'all' && !only.length ? [...byWeek.keys()].filter((k) => k < current).length : 0;
   const groups =

@@ -9,7 +9,7 @@ import { estimateContainers, toast } from '../components/ui-shared';
 import { CarrierBadge } from '../components/ContainerCard';
 import { BookingRequestDialog } from '../components/BookingDialog';
 import BookingReview, { LastRejection } from '../components/BookingReview';
-import { TODAY, dec, diffDays, fshort, fstamp, weekLabel } from '../lib/format';
+import { TODAY, dec, diffDays, fshort, fstamp, weekLabel, cmpDate } from '../lib/format';
 import { pressable } from '../lib/a11y';
 
 /** Au-delà de ce délai sans réponse (fournisseur ou transitaire), la demande est à relancer */
@@ -63,7 +63,7 @@ function BookingStages() {
   }, [state, q]);
 
   const shipped = (pf: Proforma) => ['en_transit', 'arrive'].includes(pf.status);
-  const toAsk = list.filter(canRequestBooking).sort((a, b) => a.etd.localeCompare(b.etd));
+  const toAsk = list.filter(canRequestBooking).sort((a, b) => cmpDate(a.etd, b.etd));
   const atSupplier = list.filter((pf) => bookingStage(pf) === 'fournisseur').sort((a, b) => waitDays(b) - waitDays(a));
   const atForwarder = list.filter((pf) => bookingStage(pf) === 'transitaire').sort((a, b) => waitDays(b) - waitDays(a));
   const toValidate = list.filter((pf) => bookingStage(pf) === 'validation');

@@ -48,7 +48,7 @@ import type { Product } from '../data/types';
 import { MOINARD_OFF, VALIDATION_LABELS, VALIDATION_STEPS, shownSteps } from '../data/types';
 import { BrandLogo, ProductPic, Pill, ProductThumb, Tabs, ValidationCircuit } from '../components/ui';
 import { designerColor, toast, backdrop } from '../components/ui-shared';
-import { TODAY, addDays, fdate, fshort, fstamp, initials, weekKey, weekLabel, weekRange, weekStart } from '../lib/format';
+import { TODAY, addDays, fdate, fshort, fstamp, initials, weekKey, weekLabel, weekRange, weekStart, cmpDate } from '../lib/format';
 
 function packStatus(p: Product): [string, string] {
   const v = p.pack.validations;
@@ -60,7 +60,7 @@ function packStatus(p: Product): [string, string] {
 }
 
 function proformaOf(s: State, p: Product) {
-  return s.proformas.filter((pf) => pf.status !== 'arrive' && pf.lines.some((l) => l.productId === p.id)).sort((a, b) => a.etd.localeCompare(b.etd))[0];
+  return s.proformas.filter((pf) => pf.status !== 'arrive' && pf.lines.some((l) => l.productId === p.id)).sort((a, b) => cmpDate(a.etd, b.etd))[0];
 }
 
 type StatusKey = 'all' | 'urgent' | 'retard' | 'a_traiter' | 'en_creation' | 'a_valider' | 'en_validation' | 'a_envoyer' | 'fournisseur' | 'valide';

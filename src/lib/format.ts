@@ -34,27 +34,45 @@ export const dec = (n: number, d = 1) => new Intl.NumberFormat('fr-FR', { minimu
 export const m3 = (n: number) => `${dec(n, 1)} m³`;
 export const pct = (n: number) => `${Math.round(n * 100)} %`;
 
-export function parse(d: ISODate): Date {
-  const [y, m, day] = d.split('-').map(Number);
+/**
+ * Date « AAAA-MM-JJ » exploitable ? Une date vide, absente ou mal formée ne fait jamais planter un écran :
+ * les fonctions d'affichage écrivent « — », les calculs renvoient null (ou une clé vide pour les regroupements).
+ */
+export const isDate = (d: unknown): d is ISODate => typeof d === 'string' && /^\d{4}-\d{2}-\d{2}/.test(d) && !Number.isNaN(Date.parse(d.slice(0, 10)));
+
+/** Date UTC ; date vide ou invalide : « Invalid Date » (jamais d'exception) */
+export function parse(d: ISODate | null | undefined): Date {
+  if (!isDate(d)) return new Date(NaN);
+  const [y, m, day] = d.slice(0, 10).split('-').map(Number);
   return new Date(Date.UTC(y, m - 1, day));
 }
 
+/** « AAAA-MM-JJ » ; date invalide : chaîne vide */
 export function toISO(d: Date): ISODate {
-  return d.toISOString().slice(0, 10);
+  return Number.isNaN(d.getTime()) ? '' : d.toISOString().slice(0, 10);
 }
 
-export function addDays(d: ISODate, n: number): ISODate {
+export function addDays(d: ISODate, n: number): ISODate;
+export function addDays(d: ISODate | null | undefined, n: number): ISODate | null;
+export function addDays(d: ISODate | null | undefined, n: number): ISODate | null {
+  if (!isDate(d)) return null;
   const x = parse(d);
   x.setUTCDate(x.getUTCDate() + n);
   return toISO(x);
 }
 
-export function diffDays(a: ISODate, b: ISODate): number {
+export function diffDays(a: ISODate, b: ISODate): number;
+export function diffDays(a: ISODate | null | undefined, b: ISODate | null | undefined): number | null;
+export function diffDays(a: ISODate | null | undefined, b: ISODate | null | undefined): number | null {
+  if (!isDate(a) || !isDate(b)) return null;
   return Math.round((parse(a).getTime() - parse(b).getTime()) / 86400000);
 }
 
-/** Semaine ISO 8601 : { year, week } */
-export function isoWeek(d: ISODate): { year: number; week: number } {
+/** Semaine ISO 8601 : { year, week } ; date vide : null */
+export function isoWeek(d: ISODate): { year: number; week: number };
+export function isoWeek(d: ISODate | null | undefined): { year: number; week: number } | null;
+export function isoWeek(d: ISODate | null | undefined): { year: number; week: number } | null {
+  if (!isDate(d)) return null;
   const date = parse(d);
   const day = date.getUTCDay() || 7;
   date.setUTCDate(date.getUTCDate() + 4 - day);
@@ -63,14 +81,24 @@ export function isoWeek(d: ISODate): { year: number; week: number } {
   return { year: date.getUTCFullYear(), week };
 }
 
-export const weekLabel = (d: ISODate) => `S${String(isoWeek(d).week).padStart(2, '0')}`;
-export const weekKey = (d: ISODate) => {
+/** Tri chronologique de dates « AAAA-MM-JJ » (ou horodatages) ; une date vide passe en dernier, jamais d'exception */
+export const cmpDate = (a?: string | null, b?: string | null): number => (a ? (b ? a.localeCompare(b) : -1) : b ? 1 : 0);
+
+export const weekLabel = (d: ISODate | null | undefined) => {
   const w = isoWeek(d);
-  return `${w.year}-${String(w.week).padStart(2, '0')}`;
+  return w ? `S${String(w.week).padStart(2, '0')}` : '—';
+};
+/** Clé de regroupement « AAAA-SS » ; date vide : clé vide */
+export const weekKey = (d: ISODate | null | undefined) => {
+  const w = isoWeek(d);
+  return w ? `${w.year}-${String(w.week).padStart(2, '0')}` : '';
 };
 
 /** Lundi de la semaine ISO de la date */
-export function weekStart(d: ISODate): ISODate {
+export function weekStart(d: ISODate): ISODate;
+export function weekStart(d: ISODate | null | undefined): ISODate | null;
+export function weekStart(d: ISODate | null | undefined): ISODate | null {
+  if (!isDate(d)) return null;
   const x = parse(d);
   const day = x.getUTCDay() || 7;
   x.setUTCDate(x.getUTCDate() - day + 1);
@@ -80,19 +108,20 @@ export function weekStart(d: ISODate): ISODate {
 const shortMonths = ['janv.', 'févr.', 'mars', 'avr.', 'mai', 'juin', 'juil.', 'août', 'sept.', 'oct.', 'nov.', 'déc.'];
 const longMonths = ['Janvier', 'Février', 'Mars', 'Avril', 'Mai', 'Juin', 'Juillet', 'Août', 'Septembre', 'Octobre', 'Novembre', 'Décembre'];
 
-export function fdate(d?: ISODate): string {
-  if (!d) return '—';
-  const [y, m, day] = d.split('-');
+export function fdate(d?: ISODate | null): string {
+  if (!isDate(d)) return '—';
+  const [y, m, day] = d.slice(0, 10).split('-');
   return `${day}/${m}/${y}`;
 }
 
-export function fshort(d?: ISODate): string {
-  if (!d) return '—';
+export function fshort(d?: ISODate | null): string {
+  if (!isDate(d)) return '—';
   const x = parse(d);
   return `${x.getUTCDate()} ${shortMonths[x.getUTCMonth()]}`;
 }
 
-export function weekRange(d: ISODate): string {
+export function weekRange(d: ISODate | null | undefined): string {
+  if (!isDate(d)) return '—';
   const start = weekStart(d);
   const end = addDays(start, 6);
   const s = parse(start);
@@ -101,12 +130,15 @@ export function weekRange(d: ISODate): string {
   return `${s.getUTCDate()}${sm} – ${e.getUTCDate()} ${shortMonths[e.getUTCMonth()]} ${e.getUTCFullYear()}`;
 }
 
-export const monthKey = (d: ISODate) => d.slice(0, 7);
-export function monthLabel(key: string): string {
+/** Clé « AAAA-MM » ; date vide : clé vide */
+export const monthKey = (d: ISODate | null | undefined) => (isDate(d) ? d.slice(0, 7) : '');
+export function monthLabel(key: string | null | undefined): string {
+  if (!key || !/^\d{4}-\d{2}/.test(key)) return '—';
   const [y, m] = key.split('-').map(Number);
   return `${longMonths[m - 1]} ${y}`;
 }
 export function shiftMonth(key: string, n: number): string {
+  if (!key || !/^\d{4}-\d{2}/.test(key)) return '';
   const [y, m] = key.split('-').map(Number);
   const d = new Date(Date.UTC(y, m - 1 + n, 1));
   return toISO(d).slice(0, 7);
@@ -122,8 +154,8 @@ export function initials(name: string) {
 }
 
 /** « 12 nov. à 10:15 » depuis un horodatage ISO « 2026-11-12T10:15 » */
-export function fstamp(stamp?: string): string {
-  if (!stamp) return '—';
+export function fstamp(stamp?: string | null): string {
+  if (!stamp || typeof stamp !== 'string') return '—';
   const [d, t] = stamp.split('T');
   return t ? `${fshort(d)} à ${t.slice(0, 5)}` : fshort(d);
 }

@@ -19666,3 +19666,29 @@ td > .cbm-tag {
     grid-column: 1 / -1;
   }
 }
+
+/* Page qui n'a pas pu s'afficher (PageErrorBoundary) : message au lieu d'une page blanche */
+.page-error {
+  max-width: 720px;
+  margin: 24px auto;
+  display: grid;
+  gap: 12px;
+  border-left: 4px solid #dc2626;
+}
+.page-error h2 {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0;
+  font-size: 18px;
+}
+.page-error p {
+  margin: 0;
+}
+.page-error code {
+  display: block;
+  margin-top: 6px;
+  font-size: 12px;
+  white-space: pre-wrap;
+  word-break: break-word;
+}

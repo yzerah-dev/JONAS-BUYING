@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { Minus, Plus, ShoppingCart, Trash2, X } from 'lucide-react';
-import { byId, cartId, nextProformaId, purchasePrice, supplierTerms, useStore } from '../data/store';
+import { byId, cartId, etaFromEtd, nextProformaId, purchasePrice, supplierTerms, useStore } from '../data/store';
 import { takenProformaIds } from '../data/supabaseSync';
 import type { Product } from '../data/types';
 import { useCart, useMigrateOldCart } from '../lib/cart';
@@ -153,7 +153,7 @@ export function SupplierCartCard({ supplierId, onOrdered }: { supplierId: string
       supplierId,
       title: (title || `Commande ${sup.shortName} ${fdate(TODAY)}`).trim(),
       etd,
-      eta: addDays(etd, 35),
+      eta: etaFromEtd(etd),
       lines: list.map(({ p, qty }) => ({ productId: p.id, qty, price: purchasePrice(state, p.id).price })),
       order: { source: 'panier', ...(draft ? { draft: true } : {}) },
     });

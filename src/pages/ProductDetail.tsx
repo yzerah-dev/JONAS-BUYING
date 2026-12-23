@@ -77,7 +77,7 @@ import ProductDocs from '../components/ProductDocs';
 import ComplianceTab from '../components/ComplianceTab';
 import DisplayPane from '../components/DisplayPane';
 import { unreadCount } from '../lib/chat';
-import { TODAY, dec, fdate, fshort, money, num, weekLabel } from '../lib/format';
+import { TODAY, dec, fdate, fshort, money, num, weekLabel, cmpDate } from '../lib/format';
 import { cur0, curSumLabel, sumCur } from '../lib/curr';
 
 import PackValidateSlide from '../components/PackValidateSlide';
@@ -696,7 +696,7 @@ function ArrivalsDialog({ p, state, onClose }: { p: Product; state: State; onClo
       return { pf, rest: qty - loaded };
     })
     .filter((x) => x.rest > 0)
-    .sort((x, y) => x.pf.eta.localeCompare(y.pf.eta));
+    .sort((x, y) => cmpDate(x.pf.eta, y.pf.eta));
   const etaKind = (c: (typeof rows)[number]['c']) => (c.etaReal ? 'réelle' : c.etaRevised ? 'révisée' : 'prévue');
   const total = rows.reduce((n, r) => n + r.a.qty, 0) + planned.reduce((n, x) => n + x.rest, 0);
   return (
@@ -909,7 +909,7 @@ function DocsCard({ p, state }: { p: Product; state: State }) {
       .filter(([, v]) => v.state === 'done')
       .map(([k, v]) => ({ date: v.date!, user: k, text: `Pack validé (${k})` })),
     ...(state.journal ?? []).filter((e) => e.target === p.ref).map((e) => ({ date: e.at.slice(0, 10), user: e.user, text: `${e.text} · ${e.at.slice(11, 16)}` })),
-  ].sort((a, b) => b.date.localeCompare(a.date));
+  ].sort((a, b) => cmpDate(b.date, a.date));
   return (
     <div className="grid2">
       <Card title="Documents" icon={<FileText size={18} className="green" />}>

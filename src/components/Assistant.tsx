@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { Bot, Loader2, Package, Send, Sparkles, Square, Undo2, X } from 'lucide-react';
 import { takenProformaIds } from '../data/supabaseSync';
-import { PROFORMA_STATUS_LABEL, byId, currentUser, lastPricePaid, nextProformaId, productQuantities, supplierTerms, useAuth, useStore, type State } from '../data/store';
+import { PROFORMA_STATUS_LABEL, byId, currentUser, etaFromEtd, lastPricePaid, nextProformaId, productQuantities, supplierTerms, useAuth, useStore, type State } from '../data/store';
 import type { Proforma } from '../data/types';
 import { parseOrderCommand } from '../lib/orderCommand';
 import { TODAY, addDays, fdate, isoWeek, num, weekLabel, weekStart } from '../lib/format';
@@ -191,7 +191,7 @@ export default function Assistant() {
         supplierId,
         title: title?.trim() || `Commande ${refs}`.slice(0, 80),
         etd,
-        eta: addDays(etd, 35),
+        eta: etaFromEtd(etd),
         lines: lines.map(({ productId, qty, price }) => ({ productId, qty, price })),
         order: { source: 'ia' },
       });

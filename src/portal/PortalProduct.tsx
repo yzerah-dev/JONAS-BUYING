@@ -8,7 +8,7 @@ import { brandOf } from '../data/store';
 import { BrandLogo, PA, PackPill, Pill, ProductPic, ProformaStatusPill, Seg, ValidationCircuit } from '../components/ui';
 import ProductGallery from '../components/ProductGallery';
 import PhotoImport from '../components/PhotoImport';
-import { money } from '../lib/format';
+import { money, cmpDate } from '../lib/format';
 import { productSize } from '../lib/productSize';
 import { useT } from '../i18n';
 import { awaitsSupplier, usePortal } from './usePortal';
@@ -136,7 +136,7 @@ export function PortalProductDetail() {
         </Link>
       </div>
     );
-  const orders = proformas.filter((pf) => pf.lines.some((l) => l.productId === p.id)).sort((a, b) => b.etd.localeCompare(a.etd));
+  const orders = proformas.filter((pf) => pf.lines.some((l) => l.productId === p.id)).sort((a, b) => cmpDate(b.etd, a.etd));
   const info: [string, React.ReactNode][] = [
     [t('pp.refJonas'), <b key="r">{p.ref}</b>],
     [t('pp.yourRef'), p.supplierRef ?? '—'],

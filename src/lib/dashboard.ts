@@ -18,7 +18,7 @@ import {
   type State,
 } from '../data/store';
 import { ctnEtd, ctnShipped, docsDue, pfLate, pfStage } from '../portal/supplierActions';
-import { addDays, diffDays, isPricesMasked, TODAY } from './format';
+import { addDays, diffDays, isPricesMasked, TODAY, cmpDate } from './format';
 
 /** Une ligne de liste : quoi, pour quelle commande / quel conteneur, pour quand, qui agit, où cliquer */
 export interface DashItem {
@@ -259,8 +259,8 @@ export function dashboard(s: State, today: ISODate = TODAY) {
     to: '/finance',
     action: 'Voir les paiements',
   });
-  const overdue = pay.filter((x) => x.overdue).sort((a, b) => a.due.localeCompare(b.due));
-  const dueWeek = pay.filter((x) => !x.overdue && x.due <= week).sort((a, b) => a.due.localeCompare(b.due));
+  const overdue = pay.filter((x) => x.overdue).sort((a, b) => cmpDate(a.due, b.due));
+  const dueWeek = pay.filter((x) => !x.overdue && x.due <= week).sort((a, b) => cmpDate(a.due, b.due));
   const payLate: DashGroup = { key: 'impayes', title: 'Paiements en retard', tone: 'red', items: overdue.map(payItem), amounts: sumBy(overdue.map((x) => ({ cur: x.cur, v: x.v }))) };
   const payWeek: DashGroup = { key: 'payer7', title: 'À payer sous 7 jours', tone: 'orange', items: dueWeek.map(payItem), amounts: sumBy(dueWeek.map((x) => ({ cur: x.cur, v: x.v }))) };
 

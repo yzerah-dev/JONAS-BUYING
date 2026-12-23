@@ -23,7 +23,7 @@ import {
 import { PROFORMA_STATUSES, type Proforma, type ProformaStatus } from '../data/types';
 import { ProductPic, ProformaStatusPill, SupplierMark } from '../components/ui';
 import { toast } from '../components/ui-shared';
-import { TODAY, addDays, dec, diffDays, fdate, weekKey, weekLabel, weekRange, weekStart } from '../lib/format';
+import { TODAY, addDays, dec, diffDays, fdate, weekKey, weekLabel, weekRange, weekStart, cmpDate } from '../lib/format';
 import { pressable } from '../lib/a11y';
 import { cur0, curSumLabel, sumCur } from '../lib/curr';
 import { BookingRequestButton } from '../components/BookingDialog';
@@ -97,7 +97,7 @@ export default function Proformas() {
         });
         return `${p.id} ${p.poNumber} ${sup.name} ${refs.join(' ')}`.toLowerCase().includes(s);
       })
-      .sort((a, b) => a.etd.localeCompare(b.etd));
+      .sort((a, b) => cmpDate(a.etd, b.etd));
   }, [state, status, q, onlyReliquats, onlyImported]);
 
   const groups = useMemo(() => {

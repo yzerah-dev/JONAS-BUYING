@@ -67,7 +67,7 @@ import { LINKED_CARTON, PALLET_CODES, isAutoCode, isJonasCode, matrixErrors } fr
 import { ROLE_DEFS, can, canSee, canValidateStep, isForwarder, isSupplier, type Module, type Perm } from './permissions';
 import { addCur, type CurSum } from '../lib/curr';
 import { CONTAINER_CAPACITY, DEV_STAGES, REAPPRO_TYPES, VALIDATION_LABELS, VALIDATION_STEPS, MOINARD_OFF } from './types';
-import { TODAY, addDays, diffDays, parse, setPricesMasked, weekStart } from '../lib/format';
+import { TODAY, addDays, diffDays, parse, setPricesMasked, weekStart, cmpDate } from '../lib/format';
 import { validLogin } from '../lib/portalAccess';
 
 export interface State {
@@ -215,7 +215,8 @@ export type Action =
       supplierId: string;
       title: string;
       etd: ISODate;
-      eta: ISODate;
+      /** Absente : ETD + délai de transit (etaFromEtd) — toute commande créée a une ETA */
+      eta?: ISODate;
       lines: ImportLine[];
       /** Commande JONAS : origine des articles et fichier importé */
       order?: {
@@ -466,6 +467,16 @@ export type Action =
 const nowStamp = () => `${TODAY}T${new Date().toTimeString().slice(0, 5)}`;
 
 const hist = (user: string, text: string): HistoryEntry => ({ date: TODAY, user, text });
+
+/** Délai de transit retenu sans autre information (départ → arrivée), comme le formulaire « Nouvelle commande » */
+export const TRANSIT_DAYS = 35;
+/** ETA d'une commande d'après son ETD : ETD + délai de transit (une seule règle pour toutes les créations) */
+export const etaFromEtd = (etd: ISODate): ISODate => addDays(etd, TRANSIT_DAYS);
+/** Nouvelle ETA quand l'ETD change : même décalage ; ETA absente : recalculée d'après le nouvel ETD */
+export const etaAfterEtd = (pf: Pick<Proforma, 'etd' | 'eta'>, etd: ISODate): ISODate => {
+  const shift = diffDays(etd, pf.etd);
+  return pf.eta && shift !== null ? (addDays(pf.eta, shift) ?? etaFromEtd(etd)) : etaFromEtd(etd);
+};
 
 function mapP(s: State, id: string, f: (p: Product) => Product): State {
   return { ...s, products: s.products.map((p) => (p.id === id ? f(p) : p)) };
@@ -2059,7 +2070,7 @@ function withMaterialized(
 export function purchasePrice(s: State, productId: string): { price: number; currency: Currency; from?: string } {
   const prod = s.products.find((x) => x.id === productId);
   if (prod?.paSupplier) return { ...prod.paSupplier };
-  const withLine = s.proformas.filter((p) => p.lines.some((l) => l.productId === productId)).sort((a, b) => b.date.localeCompare(a.date));
+  const withLine = s.proformas.filter((p) => p.lines.some((l) => l.productId === productId)).sort((a, b) => cmpDate(b.date, a.date));
   const pf = withLine.find((p) => p.status !== 'a_signer') ?? withLine[0];
   if (pf) return { price: pf.lines.find((x) => x.productId === productId)!.price, currency: pf.currency ?? supplierTerms(s, pf.supplierId).currency, from: pf.id };
   const p = s.products.find((x) => x.id === productId);
@@ -2142,7 +2153,7 @@ export function landedCost(s: State, p: Product): LandedCost {
 
 export function lastPricePaid(s: State, productId: string, currency: Currency): { price: number; from?: string; date?: ISODate } {
   const fx = (c: Currency) => s.settings.fx[c] ?? 1;
-  const withLine = s.proformas.filter((p) => p.lines.some((l) => l.productId === productId)).sort((a, b) => b.date.localeCompare(a.date));
+  const withLine = s.proformas.filter((p) => p.lines.some((l) => l.productId === productId)).sort((a, b) => cmpDate(b.date, a.date));
   const pf = withLine.find((p) => p.status !== 'a_signer') ?? withLine[0];
   // 4 décimales : les petits articles se négocient au dixième de centime
   const round = (n: number) => Math.round(n * 10000) / 10000;
@@ -2347,7 +2358,7 @@ function applySplit(s: State, pfId: string, me: string): State {
     lines: laterLines,
     status: pf.status === 'en_dev' ? 'en_dev' : 'en_production',
     etd: r.etdLater,
-    eta: addDays(pf.eta, shift),
+    eta: etaAfterEtd(pf, r.etdLater),
     balanceDue: addDays(pf.balanceDue, Math.max(0, shift)),
     depositAmount: round(deposit * share),
     balancePaid: false,
@@ -2717,7 +2728,7 @@ function applyTrusted(s: State, a: Action): State {
         date: TODAY,
         status: 'a_signer',
         etd: a.etd,
-        eta: a.eta,
+        eta: a.eta || etaFromEtd(a.etd),
         lines: mat.lines,
         depositPct: terms.depositPct,
         depositPaid: false,
@@ -3121,13 +3132,12 @@ function applyTrusted(s: State, a: Action): State {
       return mapPF(s, a.id, (pf) => {
         const doc = pendingVersion(pf)!;
         const prev = signedVersion(pf);
-        const shift = diffDays(a.etdWanted, pf.etd);
         return {
           ...pf,
           lines: prev && doc.lines?.length ? doc.lines : pf.lines,
           status: pf.status === 'a_signer' ? 'en_dev' : pf.status,
           etd: a.etdWanted,
-          eta: addDays(pf.eta, shift),
+          eta: etaAfterEtd(pf, a.etdWanted),
           balanceDue: pf.balancePaid || realDeparture(s, pf) ? pf.balanceDue : addDays(a.etdWanted, balanceDaysOf(s, pf)),
           versions: pf.versions!.map((v) =>
             v.version === doc.version
@@ -3173,7 +3183,7 @@ function applyTrusted(s: State, a: Action): State {
       const next = mapPF(s, a.id, (pf) => ({
         ...pf,
         etd: a.etd,
-        eta: addDays(pf.eta, delta),
+        eta: etaAfterEtd(pf, a.etd),
         balanceDue: pf.balancePaid || realDeparture(s, pf) ? pf.balanceDue : addDays(a.etd, balanceDaysOf(s, pf)),
         reschedules: [...(pf.reschedules ?? []), { at: nowStamp(), by: me, from: pf.etd, to: a.etd, reason: a.reason.trim() }],
         history: [...pf.history, hist(me, `Nouvelle date de départ donnée par le fournisseur : ${pf.etd} → ${a.etd} · motif : ${a.reason.trim()}`)],
@@ -3379,12 +3389,11 @@ function applyTrusted(s: State, a: Action): State {
     }
     case 'setProformaEtd':
       return mapPF(s, a.id, (pf) => {
-        const shift = diffDays(a.etd, pf.etd);
         const balanceDue = pf.balancePaid || realDeparture(s, pf) ? pf.balanceDue : addDays(a.etd, balanceDaysOf(s, pf));
         return {
           ...pf,
           etd: a.etd,
-          eta: addDays(pf.eta, shift),
+          eta: etaAfterEtd(pf, a.etd),
           balanceDue,
           history: [...pf.history, hist(me, `Semaine d’expédition : ${weekLabelOf(pf.etd)} → ${weekLabelOf(a.etd)} (départ ${a.etd})`)],
         };
@@ -5917,7 +5926,7 @@ export function payments(s: State): Payment[] {
       paidCur: paymentPaid(pf, 'balance'),
     });
   }
-  return out.sort((a, b) => a.due.localeCompare(b.due));
+  return out.sort((a, b) => cmpDate(a.due, b.due));
 }
 
 // ---------------------------------------------------------------------------

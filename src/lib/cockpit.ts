@@ -158,8 +158,8 @@ export function development(s: State, today: ISODate) {
   };
 }
 
-/** Mois (AAAA-MM) d'une date ISO */
-const monthKey = (d: ISODate) => d.slice(0, 7);
+/** Mois (AAAA-MM) d'une date ISO ; date vide : clé vide (jamais d'exception) */
+const monthKey = (d: ISODate | null | undefined) => (typeof d === 'string' ? d.slice(0, 7) : '');
 const addMonths = (key: string, n: number) => {
   const [y, m] = key.split('-').map(Number);
   const d = new Date(Date.UTC(y, m - 1 + n, 1));

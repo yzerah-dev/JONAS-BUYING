@@ -1,6 +1,6 @@
 import { useRef, useState } from 'react';
 import { Loader2, Plus, Send, X } from 'lucide-react';
-import { currentUser, importLinesProblem, manualCodes, nextProformaId, supplierTerms, UNASSIGNED, useAuth, useStore } from '../data/store';
+import { currentUser, etaFromEtd, importLinesProblem, manualCodes, nextProformaId, supplierTerms, UNASSIGNED, useAuth, useStore } from '../data/store';
 import { isSupplier } from '../data/permissions';
 import { takenProformaIds } from '../data/supabaseSync';
 import { newFileId, putBlob, supplierScope } from '../lib/files';
@@ -53,7 +53,7 @@ function NewProformaDialog({ onClose, onCreated }: { onClose: () => void; onCrea
   const [recapOn, setRecap] = useState(false);
   const [title, setTitle] = useState('');
   const [etd, setEtd] = useState(addDays(TODAY, 70));
-  const [eta, setEta] = useState(addDays(TODAY, 105));
+  const [eta, setEta] = useState(etaFromEtd(addDays(TODAY, 70)));
   const [lines, setLines] = useState<EditLine[]>([emptyLine()]);
   // Nouveaux produits : marque et designer du pack choisis ici (sinon « À définir » / « À attribuer »)
   const [newBrand, setNewBrand] = useState('');
@@ -98,7 +98,7 @@ function NewProformaDialog({ onClose, onCreated }: { onClose: () => void; onCrea
       setTitle([h.piNumber ? `PI ${h.piNumber}` : '', h.orderNumber && h.orderNumber !== h.piNumber ? `commande ${h.orderNumber}` : ''].filter(Boolean).join(' · '));
     if (h.shipDate && h.shipDate >= TODAY) {
       setEtd(h.shipDate);
-      setEta(addDays(h.shipDate, 35));
+      setEta(etaFromEtd(h.shipDate));
     }
     setRead(Object.values(h).some((v) => v !== undefined) || ex.currency ? { header: h, currency: ex.currency, matched: found?.id } : null);
     const extra = [found && 'fournisseur', h.piNumber && 'n° de PI', h.shipDate && h.shipDate >= TODAY && 'date d’expédition'].filter(Boolean);
@@ -262,7 +262,7 @@ function NewProformaDialog({ onClose, onCreated }: { onClose: () => void; onCrea
               value={etd}
               onChange={(e) => {
                 setEtd(e.target.value);
-                if (e.target.value) setEta(addDays(e.target.value, 35));
+                if (e.target.value) setEta(etaFromEtd(e.target.value));
               }}
             />
           </label>

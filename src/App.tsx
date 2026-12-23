@@ -1,4 +1,5 @@
 import { lazy, Suspense, type ReactNode } from 'react';
+import PageErrorBoundary from './components/PageErrorBoundary';
 import { HashRouter, MemoryRouter, Navigate, Route, Routes } from 'react-router-dom';
 import { StoreProvider } from './data/StoreProvider';
 import Layout from './components/Layout';
@@ -47,7 +48,12 @@ const PortalContainers = portal('PortalContainers');
 const PortalFinance = portal('PortalFinance');
 const PortalProfile = portal('PortalProfile');
 
-const page = (el: ReactNode) => <Suspense fallback={<div className="page-loading">Chargement…</div>}>{el}</Suspense>;
+// Chaque page : chargement à la demande, et un message (jamais une page blanche) si une donnée la fait planter
+const page = (el: ReactNode) => (
+  <PageErrorBoundary>
+    <Suspense fallback={<div className="page-loading">Chargement…</div>}>{el}</Suspense>
+  </PageErrorBoundary>
+);
 
 export default function App() {
   return (
