@@ -20,6 +20,7 @@ import { TODAY, dec, diffDays, fshort, num, weekLabel } from '../lib/format';
 import { pressable } from '../lib/a11y';
 import { Pill, ProductThumb, SupplierLogo } from './ui';
 import { toast } from './ui-shared';
+import ContainerTrack from './ContainerTrack';
 
 /** Couleur de pastille par compagnie maritime (repère visuel, pas un logo officiel) */
 const CARRIER_COLOR: Record<string, string> = {
@@ -209,6 +210,7 @@ export default function ContainerCard({ s, c, selected, onOpen, actions }: { s: 
           <div className="ct-title">
             <span className="ct-num">
               {c.number ? <strong>{c.number}</strong> : <strong className="ct-num-wait">N° à venir</strong>}
+              <ContainerTrack number={c.number} carrier={c.carrier} compact />
               <span className="ct-type">{c.type}</span>
               <span className="ct-ref">{c.bookingNo ? `Booking ${c.bookingNo}` : c.id}</span>
             </span>

@@ -27,6 +27,7 @@ import { CONTAINER_STATUSES, FORWARDERS, FORWARDER_OPTIONS, type Container, type
 import ReceptionDialog from '../components/ReceptionDialog';
 import { can } from '../data/permissions';
 import ContainerCard, { ContainerNote, CtnChecked } from '../components/ContainerCard';
+import ContainerTrack from '../components/ContainerTrack';
 import ContainerDuplicates from '../components/ContainerDuplicates';
 import { ContainerStatusPill, Pill, ProductThumb, Progress, Seg, SupplierLogo } from '../components/ui';
 import { toast } from '../components/ui-shared';
@@ -366,6 +367,7 @@ function ContainerDetail({ c, onClose }: { c: Container; onClose: () => void }) 
         </div>
         <ContainerStatusPill status={c.status} />
         <CtnChecked c={c} />
+        <ContainerTrack number={c.number} carrier={c.carrier} />
         {editPf && (
           <Link className="btn sm" to={`/proformas/${editPf}?onglet=logistique&c=${c.id}`} title="Ajouter ou retirer des lignes de ce conteneur (toutes les proformas du fournisseur)">
             <Pencil size={14} /> Modifier le contenu
