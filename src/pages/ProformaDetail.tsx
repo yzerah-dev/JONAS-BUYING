@@ -1,4 +1,5 @@
 import { DriveDocsBulkButton } from '../components/DriveDocs';
+import { SupplierAskButton } from '../components/SupplierAsk';
 import ImportedTag from '../components/ImportedTag';
 import ProformaTitle from '../components/ProformaTitle';
 import ProformaSource from '../components/ProformaSource';
@@ -378,6 +379,7 @@ function ProductsTab({ pf, state, mode }: { pf: Proforma; state: State; mode: 'g
         />
         <AddProformaLines pf={pf} />
         <AskNewProformaButton pf={pf} />
+        <SupplierAskButton products={all.map((r) => r.p)} pfId={pf.id} />
         {canAssign && rows.length > 0 && (
           <label className="row small" style={{ gap: 6, marginLeft: 'auto', cursor: 'pointer' }}>
             <input
@@ -402,6 +404,7 @@ function ProductsTab({ pf, state, mode }: { pf: Proforma; state: State; mode: 'g
       </button>
       <AssignDesigner ids={[...sel]} onDone={() => setSel(new Set())} dark />
       <DriveDocsBulkButton products={rows.filter((r) => sel.has(r.p.id)).map((r) => r.p)} />
+      <SupplierAskButton products={rows.filter((r) => sel.has(r.p.id)).map((r) => r.p)} pfId={pf.id} label="Demander die cut + photos HD de la sélection" />
     </div>
   );
   const Who = ({ p }: { p: Product }) => (

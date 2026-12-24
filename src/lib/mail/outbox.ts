@@ -1,11 +1,11 @@
 // E-mails automatiques aux fournisseurs : on compare l'état avant / après une action locale de JONAS et on
 // prépare un e-mail par événement (commande, signature, die cut, acompte, pack validé), avec ses pièces jointes.
 // En base partagée : envoi par la fonction serveur /api/envoi-mail. En démo : e-mail préparé, consultable, non envoyé.
-import { byId, containerCapacity, containerCbm, currentUser, missingCarton, proformaTotals, type State } from '../../data/store';
+import { byId, containerCapacity, containerCbm, currentUser, missingCarton, proformaTotals, supplierAskItems, type State } from '../../data/store';
 import type { Product, Proforma, Supplier } from '../../data/types';
 import { getBlob } from '../files';
 import { money, weekLabel } from '../format';
-import { mailHtml, mailSubject, type MailData, type MailKind, type MailLang } from './templates';
+import { askLine, mailHtml, mailSubject, type MailData, type MailKind, type MailLang } from './templates';
 
 export const APP_URL = 'https://jonas-buying.vercel.app';
 /** Limite des pièces jointes par e-mail (la fonction serveur accepte ~4,5 Mo) : au-delà, le document reste sur la plateforme */
@@ -77,8 +77,22 @@ export function detectMailEvents(prev: State, next: State): MailEvent[] {
     }
     for (const [supplierId, productIds] of by) out.push({ kind, supplierId, productIds });
   };
-  group('diecut', (p, o) => p.pack.dieCut === 'requested' && o.pack.dieCut !== 'requested' && !p.pack.existing);
+  // Nouvelle demande de mise à jour des articles (die cut, photos HD, informations) : n° de demande changé
+  const askedNow = (p: Product, o: Product) => !!p.infoAsked && p.infoAsked.seq !== o.infoAsked?.seq;
+  // (die cut demandé dans cette demande : un seul e-mail, celui de la demande)
+  group('diecut', (p, o) => p.pack.dieCut === 'requested' && o.pack.dieCut !== 'requested' && !p.pack.existing && !askedNow(p, o));
   group('pack', (p, o) => (p.pack.sentToSupplier && !o.pack.sentToSupplier) || (!!p.pack.resentAt && p.pack.resentAt !== o.pack.resentAt));
+  // Die cut, photos HD et informations manquantes : un e-mail par fournisseur (et par commande d'où part la demande)
+  const asks = new Map<string, MailEvent>();
+  for (const p of next.products) {
+    const o = prevP.get(p.id);
+    if (!o || !askedNow(p, o)) continue;
+    const k = `${p.supplierId}|${p.infoAsked!.pfId ?? ''}`;
+    const ev = asks.get(k) ?? { kind: 'infos' as const, supplierId: p.supplierId, proformaId: p.infoAsked!.pfId, productIds: [] };
+    ev.productIds!.push(p.id);
+    asks.set(k, ev);
+  }
+  out.push(...asks.values());
   // Demandes de prix : un e-mail par fournisseur interrogé
   const prevQ = new Set((prev.quotations ?? []).map((q) => q.id));
   const newRfq = new Map<string, string[]>();
@@ -125,6 +139,15 @@ function quoteItems(s: State, ids: (string | undefined)[], counter = false): { r
   ];
 }
 
+/** Demande de mise à jour : chaque article avec ce qui lui manque encore (parmi ce qui a été demandé), dans chaque langue */
+function askItems(s: State, prods: Product[]) {
+  return prods.flatMap((p) => {
+    const it = supplierAskItems(s, p, { what: p.infoAsked?.what, photosAll: p.infoAsked?.photosAll });
+    if (!it.length) return [];
+    return [{ ref: p.supplierRef ? `${p.supplierRef} · ${p.ref}` : p.ref, name: p.name, subs: { fr: askLine(it, 'fr'), en: askLine(it, 'en'), zh: askLine(it, 'zh') } }];
+  });
+}
+
 const proformaOf = (s: State, productIds: string[]) => s.proformas.find((pf) => pf.lines.some((l) => productIds.includes(l.productId)));
 
 /** Prépare l'e-mail (texte, HTML, pièces jointes) d'un événement */
@@ -132,7 +155,12 @@ export async function prepareMail(s: State, ev: MailEvent): Promise<PreparedMail
   const sup = byId(s.suppliers, ev.supplierId);
   const to = mailRecipients(sup);
   const lang = supplierLang(sup);
-  const pf: Proforma | undefined = ev.proformaId ? s.proformas.find((p) => p.id === ev.proformaId) : ev.productIds ? proformaOf(s, ev.productIds) : undefined;
+  // (demande de mise à jour des articles hors commande : aucune commande citée)
+  const pf: Proforma | undefined = ev.proformaId
+    ? s.proformas.find((p) => p.id === ev.proformaId)
+    : ev.productIds && ev.kind !== 'infos'
+      ? proformaOf(s, ev.productIds)
+      : undefined;
   const ctx = { supplier: sup, products: s.products, company: s.settings.company, fx: s.settings.fx };
   const files: { filename: string; blob: Blob | null | undefined | Promise<Blob | null | undefined> }[] = [];
   const t = pf ? proformaTotals(s, pf) : undefined;
@@ -170,6 +198,9 @@ export async function prepareMail(s: State, ev: MailEvent): Promise<PreparedMail
     if (pf.depositProof) files.push({ filename: pf.depositProof.name, blob: getBlob(pf.depositProof.fileId) });
   } else if (ev.kind === 'diecut') {
     link = `${APP_URL}/#/portail/packs?vue=diecut`;
+  } else if (ev.kind === 'infos') {
+    // Un seul article : sa fiche ; sinon « Mes produits » (de la commande)
+    link = `${APP_URL}/#/portail/produits${prods.length === 1 ? `/${encodeURIComponent(prods[0].id)}` : pf ? `?pf=${encodeURIComponent(pf.id)}` : ''}`;
   } else if (ev.kind === 'loading' && ev.containerIds?.length) {
     link = `${APP_URL}/#/portail/chargement${pf ? `?pf=${encodeURIComponent(pf.id)}` : ''}`;
     const list = ev.containerIds.map((id) => s.containers.find((x) => x.id === id)).filter((c): c is NonNullable<typeof c> => !!c);
@@ -226,12 +257,19 @@ export async function prepareMail(s: State, ev: MailEvent): Promise<PreparedMail
     contactName: to[0]?.name || undefined,
     pfId: pf?.id,
     pfTitle: pf?.title,
-    amount: t && ev.kind !== 'loading' ? (ev.kind === 'deposit' ? money(Math.round(t.depositCur), t.currency) : money(Math.round(t.amountCur), t.currency)) : undefined,
+    amount: t && ev.kind !== 'loading' && ev.kind !== 'infos' ? (ev.kind === 'deposit' ? money(Math.round(t.depositCur), t.currency) : money(Math.round(t.amountCur), t.currency)) : undefined,
     note: ev.kind === 'revise' ? pf?.newProformaAsked?.reason : undefined,
     // Commande avec des articles sans m³/carton : demandés dans le même e-mail
     cartonItems: ev.kind === 'order' && pf ? missingCarton(s, pf).map((p) => ({ ref: p.supplierRef ? `${p.supplierRef} · ${p.ref}` : p.ref, name: p.name })) : undefined,
     loading: pf && (ev.kind === 'order' || ev.kind === 'signed' || ev.kind === 'revise') ? `${weekLabel(pf.etd)} · ${pf.etd}` : undefined,
-    items: ev.kind === 'deposit' ? undefined : ev.kind === 'quote' || ev.kind === 'counter' ? quoteItems(s, ev.quoteIds ?? [ev.quoteId], ev.kind === 'counter') : items,
+    items:
+      ev.kind === 'deposit'
+        ? undefined
+        : ev.kind === 'quote' || ev.kind === 'counter'
+          ? quoteItems(s, ev.quoteIds ?? [ev.quoteId], ev.kind === 'counter')
+          : ev.kind === 'infos'
+            ? askItems(s, prods)
+            : items,
     container: ev.containerIds?.length
       ? `${pf?.id ?? ''} · ${ev.containerIds.length} × ${s.containers.find((x) => x.id === ev.containerIds![0])?.type ?? '40HC'}`.trim()
       : ctn

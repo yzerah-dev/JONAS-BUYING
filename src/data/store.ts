@@ -4,7 +4,8 @@ import * as seed from './seed';
 import { FOB_SALE } from './types';
 import type { PriceGridData, PriceParams } from '../lib/priceGrid';
 import type { PpwrCompany, PpwrData, PpwrDoc } from '../lib/ppwr';
-import { REQUEST_ITEMS, applyAnswer, reqItem, type Area, type ComplianceData } from '../lib/compliance';
+import { REQUEST_ITEMS, applyAnswer, complianceTodo, reqItem, type Area, type ComplianceData } from '../lib/compliance';
+import { fieldFilled, matrixView } from '../lib/matrix';
 import type {
   DocFacts,
   LineChangeRequest,
@@ -30,6 +31,7 @@ import type {
   ISODate,
   CustomsStatus,
   Product,
+  SupplierAskKind,
   ProductPhoto,
   ProductVisuals,
   ProductCustoms,
@@ -287,6 +289,8 @@ export type Action =
   | { type: 'validateLegal'; productId: string; via: 'ia' | 'force' }
   | { type: 'rejectPack'; productId: string; /** Demande de modification écrite */ reason?: string; target?: PackTarget }
   | { type: 'requestDieCut'; productId: string; target?: PackTarget }
+  /** Demande au fournisseur (e-mail type) : die cut, photos HD et informations manquantes des articles, à mettre à jour dans son espace */
+  | { type: 'askSupplierInfo'; productIds: string[]; what: SupplierAskKind[]; photosAll?: boolean; pfId?: string }
   | { type: 'receiveDieCut'; productId: string; target?: PackTarget }
   | { type: 'uploadArtwork'; productId: string }
   | { type: 'forwardPack'; productId: string; target?: PackTarget }
@@ -960,6 +964,14 @@ export function isAllowed(s: State, a: Action): boolean {
       const p = s.products.find((x) => x.id === a.productId);
       if (isSupplier(u)) return !!p && p.supplierId === u.supplierId;
       return can(u, 'pack.design');
+    }
+    case 'askSupplierInfo': {
+      // Équipe JONAS seulement (fiches produit : Pilote, Direction, Acheteur ; packs : designers) ; au moins un article où il manque quelque chose
+      if (isSupplier(u) || isForwarder(u) || !(canEditProduct(u) || can(u, 'pack.design'))) return false;
+      if (!a.what.length || a.what.some((k) => !SUPPLIER_ASK_KINDS.includes(k))) return false;
+      if (a.pfId && !s.proformas.some((pf) => pf.id === a.pfId)) return false;
+      const ps = a.productIds.map((id) => s.products.find((p) => p.id === id));
+      return ps.length > 0 && ps.every((p) => !!p) && ps.some((p) => supplierAskItems(s, p!, a).length > 0);
     }
     case 'setProformaEtd': {
       const pf = s.proformas.find((x) => x.id === a.id);
@@ -3399,6 +3411,26 @@ function applyTrusted(s: State, a: Action): State {
       });
     case 'requestDieCut':
       return mapP(s, a.productId, (p) => putTrack(p, a.target, { dieCut: 'requested' }));
+    case 'askSupplierInfo': {
+      const ids = new Set(a.productIds);
+      return {
+        ...s,
+        products: s.products.map((p) => {
+          const items = ids.has(p.id) ? supplierAskItems(s, p, a) : [];
+          if (!items.length) return p;
+          let q: Product = {
+            ...p,
+            infoAsked: { at: nowStamp(), by: me, seq: (p.infoAsked?.seq ?? 0) + 1, what: items.map((i) => i.kind), photosAll: a.photosAll || undefined, pfId: a.pfId },
+          };
+          // Die cut demandé : l'article passe en « Die cut demandé » (dépôt ouvert dans l'espace du fournisseur, même e-mail)
+          if (items.some((i) => i.kind === 'dieCut')) {
+            if (q.pack.dieCut === 'none' && trackStatus(q, 'pack').dieCutMissing) q = putTrack(q, 'pack', { dieCut: 'requested' });
+            if (q.display?.dieCut === 'none' && trackStatus(q, 'display').dieCutMissing) q = putTrack(q, 'display', { dieCut: 'requested' });
+          }
+          return q;
+        }),
+      };
+    }
     case 'receiveDieCut':
       return mapP(s, a.productId, (p) => putTrack(p, a.target, { dieCut: 'received' }));
     case 'setDisplay':
@@ -4753,6 +4785,14 @@ function describe(s: State, a: Action): { target?: string; text: string } | null
       };
     case 'requestDieCut':
       return { target: ref(a.productId), text: a.target === 'display' ? 'Die cut du display demandé' : 'Die cut demandé' };
+    case 'askSupplierInfo': {
+      const asked = a.productIds.map((id) => s.products.find((p) => p.id === id)).filter((p): p is Product => !!p && supplierAskItems(s, p, a).length > 0);
+      const what = SUPPLIER_ASK_KINDS.filter((k) => a.what.includes(k)).map((k) => SUPPLIER_ASK_LABELS[k]);
+      return {
+        target: a.pfId ?? (asked.length === 1 ? asked[0].ref : undefined),
+        text: `Demandé au fournisseur par e-mail (${what.join(', ')}${a.photosAll ? ', photos HD de tous les articles' : ''}) : ${asked.map((p) => p.ref).join(', ')}`,
+      };
+    }
     case 'receiveDieCut':
       return { target: ref(a.productId), text: a.target === 'display' ? 'Die cut du display reçu' : 'Die cut reçu' };
     case 'uploadArtwork':
@@ -5472,6 +5512,51 @@ export type TrackFilter = 'all' | 'diecut' | 'diecut_req' | PackTrack;
 /** Die cut réclamé au fournisseur : demandé, pas reçu, et pas pour un pack existant (produit déjà développé) */
 export const dieCutAsked = (p: Product, t: PackTarget = 'pack') => (t === 'pack' ? p.pack.dieCut === 'requested' && !p.pack.existing : p.display?.dieCut === 'requested');
 export const dieCutRequested = (p: Product) => dieCutAsked(p) || dieCutAsked(p, 'display');
+
+/** Demande au fournisseur : ce qu'il met à jour dans son espace, dans l'ordre de l'e-mail */
+export const SUPPLIER_ASK_KINDS: SupplierAskKind[] = ['dieCut', 'photos', 'carton', 'fields', 'compliance'];
+export const SUPPLIER_ASK_LABELS: Record<SupplierAskKind, string> = {
+  dieCut: 'Die cut',
+  photos: 'Photos HD',
+  carton: 'm³ et dimensions carton',
+  fields: 'Fiche technique',
+  compliance: 'Conformité',
+};
+export interface SupplierAskItem {
+  kind: SupplierAskKind;
+  /** Fiche technique, conformité : nombre d'informations manquantes */
+  n?: number;
+  /** Fiche technique : libellés des informations manquantes */
+  fields?: { fr: string; en: string }[];
+}
+/** Dimensions du carton : couvertes par la ligne « m³ et dimensions carton », pas répétées dans la fiche technique */
+const ASK_CARTON_CODES = new Set(['CT03', 'CT04', 'CT05']);
+/** Vraie photo du produit (pas un visuel créé automatiquement) */
+export const hasProductPhoto = (p: Product) => allPhotos(p).some((x) => !x.kind);
+
+/**
+ * Ce qui manque sur un article et que le fournisseur peut mettre à jour dans son espace (règle unique : bouton, e-mail, journal) :
+ * die cut (pack à faire, sans die cut reçu, pack existant exclu), photos HD (aucune photo, ou toutes si `photosAll`),
+ * m³/carton, champs obligatoires de la fiche technique à sa charge, éléments de conformité. Rien d'inventé : seulement ce qui est vide.
+ */
+export function supplierAskItems(s: State, p: Product, opts: { what?: SupplierAskKind[]; photosAll?: boolean } = {}): SupplierAskItem[] {
+  const want = new Set(opts.what ?? SUPPLIER_ASK_KINDS);
+  const out: SupplierAskItem[] = [];
+  if (want.has('dieCut') && !packDone(p) && packTrack(p).dieCutMissing) out.push({ kind: 'dieCut' });
+  if (want.has('photos') && (opts.photosAll || !hasProductPhoto(p))) out.push({ kind: 'photos' });
+  const carton = want.has('carton') && !(p.cbmCarton > 0);
+  if (carton) out.push({ kind: 'carton' });
+  if (want.has('fields')) {
+    const v = matrixView(p, s.suppliers.find((x) => x.id === p.supplierId), brandOf(s.brands, p.brandId).name);
+    const miss = v.fields.filter((f) => f.req && f.who !== 'a' && f.who !== 'j' && !fieldFilled(f, v.values) && !(carton && ASK_CARTON_CODES.has(f.code)));
+    if (miss.length) out.push({ kind: 'fields', n: miss.length, fields: miss.map((f) => ({ fr: f.fr, en: f.en })) });
+  }
+  if (want.has('compliance')) {
+    const n = complianceTodo(p).length;
+    if (n) out.push({ kind: 'compliance', n });
+  }
+  return out;
+}
 export const TRACK_ORDER: Record<PackTrack, number> = { a_refaire: 0, attente: 1, a_faire: 2, valide: 3 };
 /** Filtres « Suivi pack » (avec compteurs) */
 export const TRACK_CHIPS: readonly (readonly [TrackFilter, string, string])[] = [

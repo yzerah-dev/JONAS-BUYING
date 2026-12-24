@@ -130,6 +130,8 @@ export function shownSteps(v: Record<ValidationStep, Validation>): ValidationSte
 }
 
 export type DieCutState = 'none' | 'requested' | 'received';
+/** Ce que le fournisseur met à jour dans son espace : die cut, photos HD, m³ et dimensions carton, fiche technique, conformité */
+export type SupplierAskKind = 'dieCut' | 'photos' | 'carton' | 'fields' | 'compliance';
 
 export interface Pack {
   type: string;
@@ -297,6 +299,19 @@ export interface Product {
   visuals?: ProductVisuals;
   /** Autres photos (galerie : dos, détail, packaging…) */
   photos?: ProductPhoto[];
+  /** Demande au fournisseur de mettre à jour l'article dans son espace (die cut, photos HD, informations manquantes) : un e-mail type à chaque demande */
+  infoAsked?: {
+    at: string;
+    by: string;
+    /** n° de la demande (1, 2… à chaque relance) */
+    seq: number;
+    /** Ce qui manquait et a été demandé */
+    what: SupplierAskKind[];
+    /** Photos HD redemandées même si l'article a déjà une photo */
+    photosAll?: boolean;
+    /** Commande d'où part la demande */
+    pfId?: string;
+  };
   /** Prix d'achat dans la devise du fournisseur, tel que sur la proforma (jamais converti) */
   paSupplier?: { price: number; currency: Currency; /** Proforma d'où vient le prix (sinon saisi sur la fiche) */ from?: string };
   /** Description : anglais tel que reçu du fournisseur, français retravaillé par JONAS */

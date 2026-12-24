@@ -19,6 +19,7 @@ const FAMILIES: { id: string; label: string; types: string[]; role?: string }[] 
       'validatePack',
       'rejectPack',
       'requestDieCut',
+      'askSupplierInfo',
       'receiveDieCut',
       'uploadArtwork',
       'forwardPack',

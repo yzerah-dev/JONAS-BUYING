@@ -1,5 +1,6 @@
 import { getBlob, openIfDrive, saveBlob, zipBlobs } from '../lib/files';
 import { DriveDocsBulkButton, DriveDocsButton } from '../components/DriveDocs';
+import { SupplierAskButton } from '../components/SupplierAsk';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import {
@@ -513,6 +514,7 @@ function DesignPage() {
                 </button>
               )}
               <DriveDocsBulkButton products={chosen} />
+              <SupplierAskButton products={chosen} />
               {canPush && (
                 <button
                   className="btn sm danger"

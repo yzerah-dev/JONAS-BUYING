@@ -1,13 +1,16 @@
 // E-mails aux fournisseurs : textes (langue du fournisseur + anglais) et mise en page HTML aux couleurs de JONAS BUYING.
 // Mise en page en tableaux et styles en ligne : lisible dans Gmail, Outlook, Apple Mail et les messageries chinoises.
+import type { SupplierAskItem } from '../../data/store';
 
 export type MailLang = 'fr' | 'en' | 'zh';
-export type MailKind = 'order' | 'signed' | 'diecut' | 'deposit' | 'pack' | 'loading' | 'quote' | 'counter' | 'revise' | 'carton';
+export type MailKind = 'order' | 'signed' | 'diecut' | 'deposit' | 'pack' | 'loading' | 'quote' | 'counter' | 'revise' | 'carton' | 'infos';
 
 export interface MailItem {
   ref: string;
   name: string;
   sub?: string;
+  /** Sous-titre dans chaque langue de l'e-mail (ex. ce qui manque sur l'article) */
+  subs?: Partial<Record<MailLang, string>>;
 }
 
 export interface MailData {
@@ -59,6 +62,8 @@ const T: Record<
     auto: string;
     /** Demande du m³/carton et des dimensions carton (dans l'e-mail de commande) */
     cartonAsk: string;
+    /** Demande de mise à jour des articles : ce qui manque (die cut, photos HD, carton, fiche technique, conformité) */
+    ask: { dieCut: string; photos: string; carton: string; fields: (n: number, names: string) => string; compliance: (n: number) => string };
     kinds: Record<MailKind, Copy>;
   }
 > = {
@@ -75,6 +80,13 @@ const T: Record<
     linkHelp: 'Le bouton ouvre directement la bonne page de votre espace fournisseur JONAS BUYING.',
     auto: 'E-mail envoyé automatiquement par JONAS BUYING.',
     cartonAsk: 'À nous communiquer dès que possible (sur votre proforma ou dans la fiche technique de chaque article) : le volume d’un carton (m³) et les dimensions du carton (L × l × H en cm) de ces articles',
+    ask: {
+      dieCut: 'Die cut (gabarit de découpe)',
+      photos: 'Photos HD du produit',
+      carton: 'm³ et dimensions du carton',
+      fields: (n, names) => `Fiche technique : ${n} information(s) à compléter (${names})`,
+      compliance: (n) => `Conformité : ${n} élément(s) à fournir`,
+    },
     kinds: {
       order: {
         subject: (d) => `Nouvelle commande ${d.pfId} – merci d’envoyer votre proforma`,
@@ -139,6 +151,13 @@ const T: Record<
           `Pour préparer le chargement de la commande ${d.pfId}, il nous manque le volume d’un carton (m³) et les dimensions du carton (L × l × H en cm) des articles ci-dessous. Merci de les renseigner dans votre espace fournisseur, sur la page de la commande.`,
         button: 'Renseigner les cartons',
       },
+      infos: {
+        subject: (d) => `${d.pfId ? `Commande ${d.pfId} – ` : ''}die cut, photos HD et informations à mettre à jour (${d.items?.length ?? 0} article(s))`,
+        title: 'Articles à mettre à jour',
+        intro: (d) =>
+          `Pour avancer sur les packagings et les fiches produit${d.pfId ? ` de la commande ${d.pfId}` : ''}, merci de mettre à jour dans votre espace fournisseur JONAS BUYING ce qui manque pour chaque article ci-dessous : die cut (gabarit de découpe), photos HD du produit et informations manquantes. Les photos peuvent être déposées toutes en une fois depuis « Mes produits » : nommez chaque fichier avec la référence de l’article (référence JONAS, EAN ou votre référence).`,
+        button: 'Mettre à jour mes articles',
+      },
     },
   },
   en: {
@@ -154,6 +173,13 @@ const T: Record<
     linkHelp: 'The button opens the right page of your JONAS BUYING supplier space.',
     auto: 'E-mail sent automatically by JONAS BUYING.',
     cartonAsk: 'Please send us as soon as possible (on your proforma or in the technical sheet of each item): the volume of one carton (m³) and the carton dimensions (L × W × H in cm) of these items',
+    ask: {
+      dieCut: 'Die cut (cutting template)',
+      photos: 'HD product photos',
+      carton: 'Carton volume (m³) and dimensions',
+      fields: (n, names) => `Technical sheet: ${n} missing field(s) (${names})`,
+      compliance: (n) => `Compliance: ${n} item(s) to provide`,
+    },
     kinds: {
       order: {
         subject: (d) => `New order ${d.pfId} – please send your proforma`,
@@ -218,6 +244,13 @@ const T: Record<
           `To prepare the loading of order ${d.pfId}, we still need the volume of one carton (m³) and the carton dimensions (L × W × H in cm) of the items below. Please enter them in your supplier space, on the order page.`,
         button: 'Enter the carton details',
       },
+      infos: {
+        subject: (d) => `${d.pfId ? `Order ${d.pfId} – ` : ''}die cut, HD photos and information to update (${d.items?.length ?? 0} item(s))`,
+        title: 'Items to update',
+        intro: (d) =>
+          `To move forward with the packaging and the product sheets${d.pfId ? ` of order ${d.pfId}` : ''}, please update in your JONAS BUYING supplier space what is missing for each item below: die cut (cutting template), HD product photos and missing information. You can upload all the photos at once from “My products”: name each file with the item reference (JONAS reference, EAN or your own reference).`,
+        button: 'Update my items',
+      },
     },
   },
   zh: {
@@ -233,6 +266,13 @@ const T: Record<
     linkHelp: '点击按钮可直接打开您在 JONAS BUYING 供应商门户中的相应页面。',
     auto: '此邮件由 JONAS BUYING 自动发送。',
     cartonAsk: '请尽快告知以下产品的单箱体积（立方米）和外箱尺寸（长 × 宽 × 高，厘米），可写在形式发票上或填写在每个产品的技术资料中',
+    ask: {
+      dieCut: '刀模（切割模板）',
+      photos: '高清产品图片',
+      carton: '外箱体积（立方米）和尺寸',
+      fields: (n, names) => `产品技术资料：${n} 项待填写（${names}）`,
+      compliance: (n) => `合规资料：${n} 项待提供`,
+    },
     kinds: {
       order: {
         subject: (d) => `新订单 ${d.pfId} – 请提交形式发票`,
@@ -294,6 +334,13 @@ const T: Record<
         intro: (d) => `为安排订单 ${d.pfId} 的装柜，我们还缺少以下产品的单箱体积（立方米）和外箱尺寸（长 × 宽 × 高，厘米）。请在您的供应商门户的订单页面中填写。`,
         button: '填写外箱信息',
       },
+      infos: {
+        subject: (d) => `${d.pfId ? `订单 ${d.pfId} – ` : ''}请更新刀模、高清图片和缺失资料（${d.items?.length ?? 0} 个产品）`,
+        title: '请更新产品资料',
+        intro: (d) =>
+          `为推进${d.pfId ? `订单 ${d.pfId} 的` : ''}包装设计和产品资料，请在您的 JONAS BUYING 供应商门户中补充以下每个产品缺少的内容：刀模（切割模板）、高清产品图片以及缺失的资料。图片可在“我的产品”中一次性上传：请用产品编号（JONAS 编号、EAN 或贵司编号）命名每个文件。`,
+        button: '更新我的产品',
+      },
     },
   },
 };
@@ -325,7 +372,23 @@ const ACCENT: Record<MailKind, string> = {
   counter: '#e0701a',
   revise: '#e0701a',
   carton: '#e0701a',
+  infos: '#e0701a',
 };
+
+/** Ce qui manque sur un article, dans la langue de l'e-mail (fiche technique : les 4 premières informations, puis « … ») */
+export function askLine(items: SupplierAskItem[], l: MailLang) {
+  const a = T[l].ask;
+  return items
+    .map((i) => {
+      if (i.kind === 'fields') {
+        const names = (i.fields ?? []).map((f) => (l === 'fr' ? f.fr : f.en));
+        return a.fields(i.n ?? names.length, names.slice(0, 4).join(', ') + (names.length > 4 ? '…' : ''));
+      }
+      if (i.kind === 'compliance') return a.compliance(i.n ?? 1);
+      return a[i.kind];
+    })
+    .join(' · ');
+}
 
 function section(d: MailData, l: MailLang, first: boolean) {
   const t = T[l];
@@ -357,7 +420,7 @@ function section(d: MailData, l: MailLang, first: boolean) {
         ? `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="border:1px solid ${LINE};border-radius:12px;margin:0 0 14px 0;"><tr><td style="padding:10px 16px 4px 16px;font-size:12px;font-weight:700;color:${MUTED};text-transform:uppercase;">${esc(t.items)}</td></tr>${items
             .map(
               (i) =>
-                `<tr><td style="padding:6px 16px;border-top:1px solid ${LINE};font-size:14px;color:${INK};"><b style="color:${GREEN_DARK};">${esc(i.ref)}</b> &nbsp;${esc(i.name)}${i.sub ? `<br><span style="font-size:12px;color:${MUTED};">${esc(i.sub)}</span>` : ''}</td></tr>`,
+                `<tr><td style="padding:6px 16px;border-top:1px solid ${LINE};font-size:14px;color:${INK};"><b style="color:${GREEN_DARK};">${esc(i.ref)}</b> &nbsp;${esc(i.name)}${(i.subs?.[l] ?? i.sub) ? `<br><span style="font-size:12px;color:${MUTED};">${esc(i.subs?.[l] ?? i.sub ?? '')}</span>` : ''}</td></tr>`,
             )
             .join('')}${(d.items?.length ?? 0) > items.length ? `<tr><td style="padding:6px 16px;font-size:12px;color:${MUTED};">+ ${(d.items?.length ?? 0) - items.length}</td></tr>` : ''}</table>`
         : ''

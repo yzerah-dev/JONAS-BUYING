@@ -16,6 +16,7 @@ import { PriceGridImport } from '../components/PriceGrid';
 import ProductSheetImport from '../components/ProductSheetImport';
 import { RfqDialog } from '../components/QuoteDialogs';
 import { DriveDocsBulkButton } from '../components/DriveDocs';
+import { SupplierAskButton } from '../components/SupplierAsk';
 
 const NO_FILTER = {
   brand: 'all',
@@ -436,6 +437,7 @@ export default function Products() {
           </button>
           <span className="grow" />
           <DriveDocsBulkButton products={state.products.filter((p) => selected.has(p.id))} className="btn" />
+          <SupplierAskButton products={state.products.filter((p) => selected.has(p.id))} className="btn" />
           {canAsk && (
             <button type="button" className="btn primary" onClick={() => setRfq(true)}>
               <FileQuestion size={16} /> Demander un prix ({selected.size})
