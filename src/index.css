@@ -19764,3 +19764,24 @@ td > .cbm-tag {
 .auto-banner {
   border-left: 4px solid #f59e0b;
 }
+
+/* Fournisseurs : titres par pays (tri par pays) et vue liste */
+.sup-group {
+  margin: 18px 0 10px;
+  font-size: 17px;
+}
+.sup-group:first-of-type {
+  margin-top: 0;
+}
+.sup-group-row td {
+  background: #f4f8f6;
+  font-weight: 700;
+  font-size: 14px;
+}
+.sup-list-name {
+  gap: 10px;
+  min-width: 220px;
+}
+.sup-list td {
+  vertical-align: middle;
+}

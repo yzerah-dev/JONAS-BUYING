@@ -66,6 +66,7 @@ import { MATRIX_FIELDS } from './matrixData';
 import { LINKED_CARTON, PALLET_CODES, isAutoCode, isJonasCode, matrixErrors } from './matrixRules';
 import { ROLE_DEFS, can, canSee, canValidateStep, isForwarder, isSupplier, type Module, type Perm } from './permissions';
 import { addCur, type CurSum } from '../lib/curr';
+import { matchesKeywords } from '../lib/search';
 import { CONTAINER_CAPACITY, DEV_STAGES, REAPPRO_TYPES, VALIDATION_LABELS, VALIDATION_STEPS, MOINARD_OFF } from './types';
 import { TODAY, addDays, diffDays, parse, setPricesMasked, weekStart, cmpDate } from '../lib/format';
 import { validLogin } from '../lib/portalAccess';
@@ -5948,6 +5949,44 @@ export function supplierStats(s: State, supplierId: string) {
   }
   const cbm = cs.reduce((sum, c) => sum + containerCbm(s, c), 0);
   return { prods, pfs, cs, amount, depositPaid, balanceOpen, amountCur, depositPaidCur, balanceOpenCur, cbm };
+}
+
+/** Pays d'un fournisseur pour les filtres ; vide ou inconnu : « À préciser » */
+export const NO_COUNTRY = 'À préciser';
+export const supplierCountry = (sup: Pick<Supplier, 'country'>) => sup.country?.trim() || NO_COUNTRY;
+/** Texte de recherche d'un fournisseur : nom, nom court, pays, ville, port, contacts (nom, fonction, e-mail, WeChat) ; un champ par ligne */
+export function supplierSearchText(sup: Supplier): string {
+  const contacts = [sup.contact, ...(sup.contacts ?? [])].filter(Boolean).map((c) => [c.name, c.role, c.email, c.wechat].filter(Boolean).join(' '));
+  return [sup.name, sup.shortName, supplierCountry(sup), sup.city, sup.port, ...contacts].filter(Boolean).join('\n');
+}
+export type SupplierSort = 'nom' | 'pays' | 'montant' | 'proformas' | 'produits' | 'cbm';
+/**
+ * Page Fournisseurs : recherche par mot-clé, filtre par pays ('all' : tous), tri.
+ * Pays : ordre alphabétique, « À préciser » à la fin, puis nom ; montant, proformas, produits, CBM : du plus grand au plus petit, puis nom.
+ */
+export function supplierRows(s: State, opts: { q?: string; country?: string; sort?: SupplierSort }) {
+  const byName = (a: Supplier, b: Supplier) => a.name.localeCompare(b.name, 'fr', { sensitivity: 'base' });
+  const countryKey = (x: Supplier) => (supplierCountry(x) === NO_COUNTRY ? '\uffff' : supplierCountry(x));
+  const rows = s.suppliers
+    .filter((x) => !opts.country || opts.country === 'all' || supplierCountry(x) === opts.country)
+    .filter((x) => !opts.q?.trim() || matchesKeywords(supplierSearchText(x), opts.q))
+    .map((sup) => ({ sup, st: supplierStats(s, sup.id) }));
+  const num = (r: (typeof rows)[number]) =>
+    opts.sort === 'montant' ? r.st.amount : opts.sort === 'proformas' ? r.st.pfs.length : opts.sort === 'produits' ? r.st.prods.length : opts.sort === 'cbm' ? r.st.cbm : 0;
+  return rows.sort((a, b) =>
+    opts.sort === 'pays' ? countryKey(a.sup).localeCompare(countryKey(b.sup), 'fr') || byName(a.sup, b.sup) : num(b) - num(a) || byName(a.sup, b.sup),
+  );
+}
+/** Pays présents dans les fournisseurs (avec drapeau et nombre), dans l'ordre alphabétique, « À préciser » à la fin */
+export function supplierCountries(s: State): { country: string; flag: string; n: number }[] {
+  const m = new Map<string, { country: string; flag: string; n: number }>();
+  for (const x of s.suppliers) {
+    const c = supplierCountry(x);
+    const cur = m.get(c) ?? { country: c, flag: c === NO_COUNTRY ? '' : x.flag, n: 0 };
+    cur.n++;
+    m.set(c, cur);
+  }
+  return [...m.values()].sort((a, b) => (a.country === NO_COUNTRY ? 1 : b.country === NO_COUNTRY ? -1 : a.country.localeCompare(b.country, 'fr')));
 }
 
 /** Montant d'une échéance (acompte ou solde) dans la devise de la proforma */
