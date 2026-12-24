@@ -19823,6 +19823,19 @@ td > .cbm-tag {
 .ska-dialog {
   width: min(760px, 96vw);
 }
+/* Une seule colonne dans la fenêtre (le formulaire des fenêtres est sur deux colonnes) */
+.ska-dialog .bk-form > * {
+  grid-column: 1 / -1;
+}
+.ska-dialog .bk-form label.ska-kind {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-weight: 500;
+}
+.ska-dialog .bk-form label.ska-kind input {
+  margin: 0;
+}
 .ska-kinds {
   display: flex;
   flex-wrap: wrap;
