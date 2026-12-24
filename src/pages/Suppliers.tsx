@@ -3,7 +3,18 @@ import { useNavigate, useSearchParams } from 'react-router-dom';
 import { NewSupplierButton } from '../components/NewSupplier';
 import FilterChip from '../components/FilterChip';
 import { Check, LayoutGrid, List, Mail, Search, User, X } from 'lucide-react';
-import { NO_COUNTRY, supplierCountries, supplierCountry, supplierRows, useStore, type SupplierSort } from '../data/store';
+import {
+  NO_COUNTRY,
+  SUPPLIER_SORT_DESC,
+  supplierAmountRanks,
+  supplierCountries,
+  supplierCountry,
+  supplierRows,
+  useStore,
+  type SupplierColFilters,
+  type SupplierSort,
+} from '../data/store';
+import ColumnHead, { ChoiceColFilter, RangeColFilter, TextColFilter, parseRange, rangeParam } from '../components/ColumnHead';
 import { usePricesHidden } from '../data/usePricesHidden';
 import type { Supplier } from '../data/types';
 import { Pill, SupplierLogo } from '../components/ui';
@@ -15,11 +26,17 @@ const VIEW_KEY = 'jonas-buying-fournisseurs-vue';
 const SORTS: { id: SupplierSort; label: string; money?: boolean }[] = [
   { id: 'nom', label: 'Tri : nom' },
   { id: 'pays', label: 'Tri : pays' },
+  { id: 'contact', label: 'Tri : contact' },
   { id: 'montant', label: 'Tri : montant commandes', money: true },
   { id: 'proformas', label: 'Tri : nombre de proformas' },
   { id: 'produits', label: 'Tri : nombre de produits' },
+  { id: 'conteneurs', label: 'Tri : nombre de conteneurs' },
   { id: 'cbm', label: 'Tri : CBM' },
+  { id: 'statut', label: 'Tri : statut' },
 ];
+/** Filtres des en-têtes de colonnes, dans l'adresse (le bouton Retour d'une fiche les retrouve) */
+const COL_KEYS = ['c_nom', 'c_lieu', 'c_contact', 'c_produits', 'c_proformas', 'c_conteneurs', 'c_cbm', 'c_top', 'c_statut'] as const;
+const TOPS = [5, 10, 20];
 const place = (s: Supplier) => `${supplierCountry(s)}${s.city ? ` – ${s.city}` : ''}`;
 
 export default function Suppliers() {
@@ -31,7 +48,10 @@ export default function Suppliers() {
   const q = params.get('q') ?? '';
   const country = params.get('pays') ?? 'all';
   const sorts = SORTS.filter((x) => !x.money || !noPrices);
-  const sort = sorts.find((x) => x.id === params.get('tri'))?.id ?? 'nom';
+  // Tri : « montant » dans le sens habituel de la colonne, « -montant » dans l'autre sens (deuxième clic sur l'en-tête)
+  const triParam = params.get('tri') ?? '';
+  const sort = sorts.find((x) => x.id === triParam.replace(/^-/, ''))?.id ?? 'nom';
+  const reverse = sort === triParam.replace(/^-/, '') && triParam.startsWith('-');
   const view = (params.get('vue') ?? localStorage.getItem(VIEW_KEY)) === 'liste' ? 'liste' : 'galerie';
   const setParam = (k: string, v: string | null) =>
     setParams(
@@ -49,8 +69,58 @@ export default function Suppliers() {
   };
 
   const countries = useMemo(() => supplierCountries(state), [state]);
-  const rows = useMemo(() => supplierRows(state, { q, country, sort }), [state, q, country, sort]);
-  const filtered = !!q.trim() || country !== 'all';
+  const colOn = (k: (typeof COL_KEYS)[number]) => !!params.get(k) && !(k === 'c_top' && noPrices);
+  const statutParam = params.get('c_statut');
+  const cols: SupplierColFilters = {
+    nom: params.get('c_nom') ?? undefined,
+    lieu: params.get('c_lieu') ?? undefined,
+    contact: params.get('c_contact') ?? undefined,
+    produits: parseRange(params.get('c_produits')),
+    proformas: parseRange(params.get('c_proformas')),
+    conteneurs: parseRange(params.get('c_conteneurs')),
+    cbm: parseRange(params.get('c_cbm')),
+    // Sans droit de voir les montants : pas de classement par montant
+    top: noPrices ? undefined : TOPS.find((n) => String(n) === params.get('c_top')),
+    statut: statutParam === 'actif' || statutParam === 'inactif' ? statutParam : undefined,
+  };
+  const colsKey = COL_KEYS.map((k) => params.get(k) ?? '').join('|');
+  const rows = useMemo(
+    () => supplierRows(state, { q, country, sort, reverse, cols }),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [state, q, country, sort, reverse, colsKey, noPrices],
+  );
+  const ranks = useMemo(() => (noPrices ? new Map<string, number>() : supplierAmountRanks(state)), [state, noPrices]);
+  const filtered = !!q.trim() || country !== 'all' || COL_KEYS.some(colOn);
+  // Clic sur un en-tête : tri dans le sens habituel, puis dans l'autre sens, puis retour au tri par nom
+  const sortBy = (k: SupplierSort) => setParam('tri', sort !== k ? (k === 'nom' ? null : k) : reverse ? null : `-${k}`);
+  const sortedOf = (k: SupplierSort): false | 'asc' | 'desc' => (sort !== k ? false : (SUPPLIER_SORT_DESC.includes(k) || k === 'statut') !== reverse ? 'desc' : 'asc');
+  const topBadge = (id: string) => {
+    const r = ranks.get(id);
+    return r ? (
+      <span className="sup-top" title={`N°${r} en montant de commandes, tous fournisseurs (contre-valeur en euros)`}>
+        Top {r}
+      </span>
+    ) : null;
+  };
+  const textHead = (label: string, k: SupplierSort, param: 'c_nom' | 'c_contact', placeholder: string) => (
+    <ColumnHead
+      label={label}
+      sorted={sortedOf(k)}
+      onSort={() => sortBy(k)}
+      filterActive={colOn(param)}
+      renderFilter={() => <TextColFilter value={params.get(param) ?? ''} placeholder={placeholder} onChange={(v) => setParam(param, v || null)} />}
+    />
+  );
+  const rangeHead = (label: string, k: SupplierSort, param: 'c_produits' | 'c_proformas' | 'c_conteneurs' | 'c_cbm') => (
+    <ColumnHead
+      label={label}
+      numeric
+      sorted={sortedOf(k)}
+      onSort={() => sortBy(k)}
+      filterActive={colOn(param)}
+      renderFilter={() => <RangeColFilter value={parseRange(params.get(param))} onChange={(r) => setParam(param, rangeParam(r))} />}
+    />
+  );
   // Tri par pays : un titre par pays
   const groups = useMemo(() => {
     if (sort !== 'pays') return [{ key: '', title: '', items: rows }];
@@ -104,6 +174,7 @@ export default function Suppliers() {
                     const next = new URLSearchParams(cur);
                     next.delete('q');
                     next.delete('pays');
+                    for (const k of COL_KEYS) next.delete(k);
                     return next;
                   },
                   { replace: true },
@@ -118,7 +189,7 @@ export default function Suppliers() {
         </div>
       </div>
 
-      {rows.length === 0 && <div className="card empty">Aucun fournisseur ne correspond à cette recherche.</div>}
+      {rows.length === 0 && view === 'galerie' && <div className="card empty">Aucun fournisseur ne correspond à cette recherche.</div>}
 
       {view === 'galerie'
         ? groups.map((g) => (
@@ -175,6 +246,7 @@ export default function Suppliers() {
                       <div className="row small">
                         <span className="muted">Montant commandes</span>
                         <div className="grow" />
+                        {topBadge(s.id)}
                         <b>{curSumLabel(st.amountCur)}</b>
                       </div>
                     )}
@@ -183,23 +255,95 @@ export default function Suppliers() {
               </div>
             </Fragment>
           ))
-        : rows.length > 0 && (
+        : (
             <div className="card tbl-wrap">
               <table className="tbl sup-list" aria-label="Liste des fournisseurs">
                 <thead>
                   <tr>
-                    <th>Fournisseur</th>
-                    <th>Pays – ville</th>
-                    <th>Contact</th>
-                    <th className="num">Produits</th>
-                    <th className="num">Proformas</th>
-                    <th className="num">Conteneurs</th>
-                    <th className="num">CBM</th>
-                    {!noPrices && <th className="num">Montant commandes</th>}
-                    <th>Statut</th>
+                    {textHead('Fournisseur', 'nom', 'c_nom', 'Nom contient…')}
+                    <ColumnHead
+                      label="Pays – ville"
+                      sorted={sortedOf('pays')}
+                      onSort={() => sortBy('pays')}
+                      filterActive={colOn('c_lieu') || country !== 'all'}
+                      renderFilter={() => (
+                        <>
+                          <TextColFilter value={params.get('c_lieu') ?? ''} placeholder="Pays, ville ou port contient…" onChange={(v) => setParam('c_lieu', v || null)} />
+                          <ChoiceColFilter
+                            value={country === 'all' ? '' : country}
+                            allLabel="Tous les pays"
+                            options={countries.map((c) => ({ id: c.country, label: `${c.flag ? `${c.flag} ` : ''}${c.country}`, sub: `${c.n} fournisseur(s)` }))}
+                            onChange={(v) => setParam('pays', v || null)}
+                          />
+                        </>
+                      )}
+                    />
+                    {textHead('Contact', 'contact', 'c_contact', 'Nom, fonction ou e-mail contient…')}
+                    {rangeHead('Produits', 'produits', 'c_produits')}
+                    {rangeHead('Proformas', 'proformas', 'c_proformas')}
+                    {rangeHead('Conteneurs', 'conteneurs', 'c_conteneurs')}
+                    {rangeHead('CBM', 'cbm', 'c_cbm')}
+                    {!noPrices && (
+                      <ColumnHead
+                        label="Montant commandes"
+                        numeric
+                        sorted={sortedOf('montant')}
+                        onSort={() => sortBy('montant')}
+                        filterActive={colOn('c_top')}
+                        renderFilter={(close) => (
+                          <ChoiceColFilter
+                            value={params.get('c_top') ?? ''}
+                            allLabel="Tous les montants"
+                            options={TOPS.map((n) => ({ id: String(n), label: `Top ${n}`, sub: `les ${n} plus gros montants de commandes` }))}
+                            onChange={(v) => {
+                              setParams(
+                                (cur) => {
+                                  const next = new URLSearchParams(cur);
+                                  if (v) {
+                                    next.set('c_top', v);
+                                    // Top N : classés du plus gros au plus petit
+                                    next.set('tri', 'montant');
+                                  } else next.delete('c_top');
+                                  return next;
+                                },
+                                { replace: true },
+                              );
+                              close();
+                            }}
+                          />
+                        )}
+                      />
+                    )}
+                    <ColumnHead
+                      label="Statut"
+                      sorted={sortedOf('statut')}
+                      onSort={() => sortBy('statut')}
+                      filterActive={colOn('c_statut')}
+                      renderFilter={(close) => (
+                        <ChoiceColFilter
+                          value={statutParam === 'actif' || statutParam === 'inactif' ? statutParam : ''}
+                          allLabel="Tous"
+                          options={[
+                            { id: 'actif', label: 'Actifs' },
+                            { id: 'inactif', label: 'Inactifs' },
+                          ]}
+                          onChange={(v) => {
+                            setParam('c_statut', v || null);
+                            close();
+                          }}
+                        />
+                      )}
+                    />
                   </tr>
                 </thead>
                 <tbody>
+                  {rows.length === 0 && (
+                    <tr>
+                      <td colSpan={noPrices ? 8 : 9} className="muted">
+                        Aucun fournisseur ne correspond à cette recherche.
+                      </td>
+                    </tr>
+                  )}
                   {groups.map((g) => (
                     <Fragment key={g.key}>
                       {g.title && (
@@ -228,7 +372,12 @@ export default function Suppliers() {
                           <td className="num">{st.pfs.length}</td>
                           <td className="num">{st.cs.length}</td>
                           <td className="num">{num(st.cbm)}</td>
-                          {!noPrices && <td className="num nowrap">{curSumLabel(st.amountCur)}</td>}
+                          {!noPrices && (
+                            <td className="num nowrap">
+                              {topBadge(s.id)}
+                              {curSumLabel(st.amountCur)}
+                            </td>
+                          )}
                           <td>
                             {s.active ? (
                               <Pill color="green" icon={<Check size={12} />}>

@@ -6022,6 +6022,8 @@ export function supplierStats(s: State, supplierId: string) {
   const depositPaidCur: CurSum = {};
   const balanceOpenCur: CurSum = {};
   for (const pf of pfs) {
+    // Une proforma annulée reste dans la liste du fournisseur mais ne compte ni dans le montant des commandes ni dans le reste à payer
+    if (pf.cancelled) continue;
     const t = proformaTotals(s, pf);
     amount += t.amount;
     addCur(amountCur, t.currency, t.amountCur);
@@ -6044,23 +6046,109 @@ export function supplierSearchText(sup: Supplier): string {
   const contacts = [sup.contact, ...(sup.contacts ?? [])].filter(Boolean).map((c) => [c.name, c.role, c.email, c.wechat].filter(Boolean).join(' '));
   return [sup.name, sup.shortName, supplierCountry(sup), sup.city, sup.port, ...contacts].filter(Boolean).join('\n');
 }
-export type SupplierSort = 'nom' | 'pays' | 'montant' | 'proformas' | 'produits' | 'cbm';
+export type SupplierSort = 'nom' | 'pays' | 'contact' | 'produits' | 'proformas' | 'conteneurs' | 'cbm' | 'montant' | 'statut';
+/** Colonnes triées du plus grand au plus petit au premier clic (les autres : de A à Z ; statut : actifs d'abord) */
+export const SUPPLIER_SORT_DESC: readonly SupplierSort[] = ['produits', 'proformas', 'conteneurs', 'cbm', 'montant'];
+/** Bornes d'un filtre numérique (comprises) ; vide : pas de borne */
+export interface NumRange {
+  min?: number;
+  max?: number;
+}
+/** Filtres posés sur les en-têtes de la liste des fournisseurs ; un filtre vide ne filtre rien */
+export interface SupplierColFilters {
+  /** Nom ou nom court contient */
+  nom?: string;
+  /** Pays, ville ou port contient */
+  lieu?: string;
+  /** Nom, fonction ou e-mail d'un contact contient */
+  contact?: string;
+  produits?: NumRange;
+  proformas?: NumRange;
+  conteneurs?: NumRange;
+  cbm?: NumRange;
+  /** Seulement les N plus gros montants de commandes de la liste (contre-valeur en euros au taux des paramètres) */
+  top?: number;
+  statut?: 'actif' | 'inactif';
+}
+const inRange = (v: number, r?: NumRange) => !r || ((r.min === undefined || v >= r.min) && (r.max === undefined || v <= r.max));
+const contactText = (sup: Supplier) =>
+  [sup.contact, ...(sup.contacts ?? [])]
+    .filter(Boolean)
+    .map((c) => [c.name, c.role, c.email, c.wechat].filter(Boolean).join(' '))
+    .join('\n');
 /**
- * Page Fournisseurs : recherche par mot-clé, filtre par pays ('all' : tous), tri.
- * Pays : ordre alphabétique, « À préciser » à la fin, puis nom ; montant, proformas, produits, CBM : du plus grand au plus petit, puis nom.
+ * Page Fournisseurs : recherche par mot-clé, filtre par pays ('all' : tous), filtres des en-têtes de colonnes, tri.
+ * Pays : ordre alphabétique, « À préciser » à la fin, puis nom ; produits, proformas, conteneurs, CBM, montant : du plus grand au plus petit, puis nom ;
+ * statut : actifs d'abord, puis nom. `reverse` inverse l'ordre (deuxième clic sur l'en-tête).
+ * Montant : contre-valeur en euros au taux des paramètres (une liste qui mélange USD et euros se classe sur la même base).
  */
-export function supplierRows(s: State, opts: { q?: string; country?: string; sort?: SupplierSort }) {
+export function supplierRows(s: State, opts: { q?: string; country?: string; sort?: SupplierSort; reverse?: boolean; cols?: SupplierColFilters }) {
   const byName = (a: Supplier, b: Supplier) => a.name.localeCompare(b.name, 'fr', { sensitivity: 'base' });
   const countryKey = (x: Supplier) => (supplierCountry(x) === NO_COUNTRY ? '\uffff' : supplierCountry(x));
-  const rows = s.suppliers
+  const f = opts.cols ?? {};
+  let rows = s.suppliers
     .filter((x) => !opts.country || opts.country === 'all' || supplierCountry(x) === opts.country)
     .filter((x) => !opts.q?.trim() || matchesKeywords(supplierSearchText(x), opts.q))
-    .map((sup) => ({ sup, st: supplierStats(s, sup.id) }));
+    .filter((x) => !f.nom?.trim() || matchesKeywords([x.name, x.shortName].filter(Boolean).join('\n'), f.nom))
+    .filter((x) => !f.lieu?.trim() || matchesKeywords([supplierCountry(x), x.city, x.port].filter(Boolean).join('\n'), f.lieu))
+    .filter((x) => !f.contact?.trim() || matchesKeywords(contactText(x), f.contact))
+    .filter((x) => !f.statut || (f.statut === 'actif') === !!x.active)
+    .map((sup) => ({ sup, st: supplierStats(s, sup.id) }))
+    .filter(
+      (r) => inRange(r.st.prods.length, f.produits) && inRange(r.st.pfs.length, f.proformas) && inRange(r.st.cs.length, f.conteneurs) && inRange(r.st.cbm, f.cbm),
+    );
+  if (f.top && f.top > 0) {
+    const keep = new Set(
+      rows
+        .filter((r) => r.st.amount > 0)
+        .sort((a, b) => b.st.amount - a.st.amount || byName(a.sup, b.sup))
+        .slice(0, f.top)
+        .map((r) => r.sup.id),
+    );
+    rows = rows.filter((r) => keep.has(r.sup.id));
+  }
+  const sort = opts.sort ?? 'nom';
   const num = (r: (typeof rows)[number]) =>
-    opts.sort === 'montant' ? r.st.amount : opts.sort === 'proformas' ? r.st.pfs.length : opts.sort === 'produits' ? r.st.prods.length : opts.sort === 'cbm' ? r.st.cbm : 0;
-  return rows.sort((a, b) =>
-    opts.sort === 'pays' ? countryKey(a.sup).localeCompare(countryKey(b.sup), 'fr') || byName(a.sup, b.sup) : num(b) - num(a) || byName(a.sup, b.sup),
-  );
+    sort === 'montant'
+      ? r.st.amount
+      : sort === 'proformas'
+        ? r.st.pfs.length
+        : sort === 'produits'
+          ? r.st.prods.length
+          : sort === 'conteneurs'
+            ? r.st.cs.length
+            : sort === 'cbm'
+              ? r.st.cbm
+              : sort === 'statut'
+                ? r.sup.active
+                  ? 1
+                  : 0
+                : 0;
+  const contactKey = (x: Supplier) => x.contact?.name?.trim() || '\uffff';
+  const dir = opts.reverse ? -1 : 1;
+  return rows.sort((a, b) => {
+    const k =
+      sort === 'pays'
+        ? countryKey(a.sup).localeCompare(countryKey(b.sup), 'fr')
+        : sort === 'contact'
+          ? contactKey(a.sup).localeCompare(contactKey(b.sup), 'fr', { sensitivity: 'base' })
+          : sort === 'nom'
+            ? byName(a.sup, b.sup)
+            : num(b) - num(a);
+    return dir * k || byName(a.sup, b.sup);
+  });
+}
+/**
+ * Rang des fournisseurs en montant de commandes (1 = le plus gros), parmi tous les fournisseurs qui ont des commandes ;
+ * seuls les `n` premiers sont rendus. Montant : contre-valeur en euros au taux des paramètres.
+ */
+export function supplierAmountRanks(s: State, n = 5): Map<string, number> {
+  const ranked = s.suppliers
+    .map((sup) => ({ sup, amount: supplierStats(s, sup.id).amount }))
+    .filter((r) => r.amount > 0)
+    .sort((a, b) => b.amount - a.amount || a.sup.name.localeCompare(b.sup.name, 'fr', { sensitivity: 'base' }))
+    .slice(0, n);
+  return new Map(ranked.map((r, i) => [r.sup.id, i + 1]));
 }
 /** Pays présents dans les fournisseurs (avec drapeau et nombre), dans l'ordre alphabétique, « À préciser » à la fin */
 export function supplierCountries(s: State): { country: string; flag: string; n: number }[] {
