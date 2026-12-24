@@ -5491,6 +5491,23 @@ export function trackStatus(p: Product, t: PackTarget = 'pack'): { dieCutMissing
   else if (hasPack && VALIDATION_STEPS.some((st) => tr.validations[st].state !== 'todo')) status = 'attente';
   return { dieCutMissing, status };
 }
+/** Circuit en attente de validation : l'étape qui doit valider maintenant (Direction, Moinard ou fournisseur) ; null s'il n'est pas en attente */
+export function trackWaitingStep(p: Product, t: PackTarget = 'pack'): ValidationStep | null {
+  if (trackStatus(p, t).status !== 'attente') return null;
+  return VALIDATION_STEPS.find((st) => trackOf(p, t).validations[st].state !== 'done') ?? null;
+}
+/** Produit en attente de validation : l'étape attendue pour le pack, sinon pour le display */
+export function packWaitingStep(p: Product): ValidationStep | null {
+  return trackWaitingStep(p, 'pack') ?? (p.display ? trackWaitingStep(p, 'display') : null);
+}
+/** Le fournisseur peut-il valider un pack ? Il lui faut un accès actif à son espace, ou au moins une adresse e-mail pour être prévenu */
+export function supplierCanBeAsked(s: State, supplierId: string): { account: boolean; email: boolean } {
+  const sup = s.suppliers.find((x) => x.id === supplierId);
+  const account = s.users.some((u) => u.active && u.role === 'fournisseur' && u.supplierId === supplierId);
+  const email = !!sup && [sup.contact, ...(sup.contacts ?? [])].some((c) => c && c.mail !== false && /^[^@\s]+@[^@\s]+\.[^@\s]+$/.test((c.email ?? '').trim()));
+  return { account, email };
+}
+
 /** Suivi du produit : pack et display réunis (le plus en retard l'emporte) */
 export function packTrack(p: Product): { dieCutMissing: boolean; status: PackTrack } {
   const pk = trackStatus(p, 'pack');
