@@ -19979,3 +19979,88 @@ td > .cbm-tag {
   font-weight: 700;
   vertical-align: 1px;
 }
+/* Tableau de bord › Départs sous 7 jours : liste détaillée */
+.db-note {
+  font-size: 12.5px;
+  font-weight: 700;
+  color: var(--ink-2);
+}
+.db-note.red {
+  color: var(--red);
+}
+.dep-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  padding: 0 16px 12px;
+}
+.dep-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 12px;
+  border-radius: 999px;
+  border: 1px solid var(--line);
+  background: #fff;
+  font: inherit;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--ink-2);
+  cursor: pointer;
+}
+.dep-chip.red b {
+  color: var(--red);
+}
+.dep-chip.orange b {
+  color: #c96a0a;
+}
+.dep-chip.green b {
+  color: var(--green-dark);
+}
+.dep-chip.on {
+  background: var(--green);
+  border-color: var(--green);
+  color: #fff;
+}
+.dep-chip.on b {
+  color: #fff;
+}
+.dep-tbl td,
+.dep-tbl th[scope='row'] {
+  vertical-align: top;
+  font-size: 13px;
+}
+.dep-tbl .xs {
+  margin-top: 3px;
+  line-height: 1.3;
+}
+.dep-name {
+  max-width: 220px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-weight: 500;
+}
+.dep-orders {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px 8px;
+}
+.dep-bk .pill {
+  padding: 3px 9px;
+}
+.dep-ok {
+  color: var(--green-dark);
+  font-weight: 600;
+}
+.dep-warn-t {
+  color: #c96a0a;
+  font-weight: 600;
+}
+.dep-bad {
+  color: var(--red);
+  font-weight: 600;
+}
+.dep-tbl tr.dep-warn {
+  background: #fffaf2;
+}

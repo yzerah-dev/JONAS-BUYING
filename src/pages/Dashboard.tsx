@@ -4,6 +4,7 @@ import { Link } from 'react-router-dom';
 import { AlertTriangle, Anchor, ArrowRight, CalendarClock, ClipboardCheck, Euro, Layers, PenLine, Ship, Wrench } from 'lucide-react';
 import { useAuth, useStore } from '../data/store';
 import { dashboard, type DashGroup } from '../lib/dashboard';
+import DeparturesTable from '../components/DeparturesTable';
 import { TODAY, amount, fdate, num } from '../lib/format';
 
 const ICONS: Record<string, typeof Layers> = {
@@ -64,6 +65,7 @@ export default function Dashboard() {
               </span>
               <b className="db-n">{num(t.items.length)}</b>
               {m && <span className="db-amount">{m}</span>}
+              {t.note && <span className={`db-note ${t.tone}`}>{t.note}</span>}
             </button>
           );
         })}
@@ -79,6 +81,8 @@ export default function Dashboard() {
         </div>
         {items.length === 0 ? (
           <div className="empty pad">{g.items.length ? 'Aucun résultat pour ce filtre.' : 'Rien ici : tout est à jour.'}</div>
+        ) : g.key === 'departs' ? (
+          <DeparturesTable rows={d.departureRows.filter((r) => items.some((i) => i.id === `d-${r.id}`))} />
         ) : (
           <div className="tbl-wrap">
             <table className="tbl db-tbl">

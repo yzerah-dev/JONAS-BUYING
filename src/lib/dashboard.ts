@@ -1,6 +1,6 @@
 // Tableau de bord JONAS : UNE fonction calcule tous les chiffres et toutes les listes qui les composent.
 // Mêmes règles que le portail fournisseur (retards, documents, échéances par conteneur) : un chiffre cliqué ouvre exactement sa liste.
-import type { Container, ISODate, Proforma } from '../data/types';
+import type { Container, Forwarder, ISODate, Proforma } from '../data/types';
 import {
   balanceSchedule,
   bookingStage,
@@ -44,6 +44,142 @@ export interface DashGroup {
   items: DashItem[];
   /** Montants par devise (finance) */
   amounts?: Record<string, number>;
+  /** Précision sous le chiffre (ex. « dont 5 pas bookés ») */
+  note?: string;
+}
+
+/** Booking d'un départ : booké (confirmé), demandé (pas encore confirmé), pas booké */
+export type DepartBooking = 'booke' | 'demande' | 'a_booker';
+/** Date de chargement : validée (fournisseur et JONAS), confirmée par le booking, proposée (en attente du fournisseur ou du transitaire), donnée par le fournisseur (à valider par JONAS) */
+export type LoadingState = 'validee' | 'booking' | 'proposee' | 'a_valider';
+export const LOADING_LABEL: Record<LoadingState, string> = { validee: 'validée', booking: 'confirmée au booking', proposee: 'proposée, à confirmer', a_valider: 'du fournisseur, à valider' };
+
+/** Une ligne de la liste des départs : tout ce qu'il faut voir d'un conteneur qui part dans les 7 jours */
+export interface DepartureRow {
+  id: string;
+  c: Container;
+  name?: string;
+  number?: string;
+  type: Container['type'];
+  supplierId: string;
+  supplier: string;
+  orders: { id: string; title?: string }[];
+  booking: DepartBooking;
+  bookingNo?: string;
+  /** Booking confirmé le */
+  bookedAt?: ISODate;
+  /** Booking demandé le, et relances au transitaire */
+  requestedAt?: ISODate;
+  reminders: number;
+  forwarder?: Forwarder;
+  loading?: { date: ISODate; state: LoadingState };
+  /** Marchandise prête le (indiquée par le fournisseur à la demande de booking) */
+  readyDate?: ISODate;
+  etd: ISODate;
+  etdReal: boolean;
+  /** Jours avant le départ (0 : aujourd'hui) */
+  inDays: number;
+  carrier?: string;
+  vessel?: string;
+  cutoff?: ISODate;
+  portFrom: string;
+  portTo: string;
+  eta: ISODate;
+  cbm: number;
+  capacity: number;
+  /** Ce qui manque ou ne va pas, du plus urgent au moins urgent */
+  alerts: DepartAlert[];
+}
+export type DepartAlertKey = 'booking' | 'forwarder' | 'loading' | 'loading_after_etd' | 'loading_after_cutoff' | 'orders';
+export interface DepartAlert {
+  k: DepartAlertKey;
+  text: string;
+}
+
+const minDate = (ds: (ISODate | undefined)[]) => ds.filter((d): d is ISODate => !!d).sort()[0];
+
+/** Conteneur booké (confirmé) ou parti */
+const ctnBooked = (c: Container) => ['booke', 'en_transit', 'arrive'].includes(c.status);
+
+/** Date de chargement d'un conteneur : la sienne, sinon (conteneur booké) celle du booking de ses commandes, sinon celle proposée ; jamais inventée */
+export function containerLoading(c: Container, pfs: Proforma[]): DepartureRow['loading'] {
+  if (c.loading?.date) return { date: c.loading.date, state: c.loading.status === 'validated' ? 'validee' : c.loading.status === 'supplier' ? 'a_valider' : 'proposee' };
+  const booked = ctnBooked(c) ? minDate(pfs.map((pf) => (pf.booking?.answeredAt ? pf.booking.loadingDate : undefined))) : undefined;
+  if (booked) return { date: booked, state: 'booking' };
+  const proposed = minDate(pfs.map((pf) => (pf.booking && !pf.booking.answeredAt ? pf.booking.proposal?.loadingDate : undefined)));
+  return proposed ? { date: proposed, state: 'proposee' } : undefined;
+}
+
+/** Les départs sous 7 jours (conteneurs pas encore partis, ETD d'aujourd'hui à J+7), triés par date de départ */
+export function departureRows(s: State, today: ISODate = TODAY): DepartureRow[] {
+  const week = addDays(today, 7);
+  return s.containers
+    .filter((c) => !ctnShipped(c, today) && c.status !== 'arrive' && ctnEtd(c) >= today && ctnEtd(c) <= week)
+    .sort((a, b) => ctnEtd(a).localeCompare(ctnEtd(b)) || a.id.localeCompare(b.id, 'fr', { numeric: true }))
+    .map((c) => {
+      const pfs = [...new Set(c.allocations.map((a) => a.proformaId))].map((id) => s.proformas.find((p) => p.id === id)).filter((p): p is Proforma => !!p);
+      const booking: DepartBooking = ctnBooked(c) ? 'booke' : c.status === 'booking_demande' ? 'demande' : 'a_booker';
+      // Booking confirmé d'une de ses commandes : complète le n°, la compagnie, le navire et le cut-off d'un conteneur booké seulement
+      const bk = booking === 'booke' ? pfs.map((pf) => pf.booking).find((b) => b?.answeredAt) : undefined;
+      const loading = containerLoading(c, pfs);
+      const etd = ctnEtd(c);
+      const inDays = diffDays(etd, today);
+      const cutoff = c.booking?.cutoff ?? bk?.cutoff;
+      const forwarder = c.forwarder ?? pfs.map((pf) => pf.booking?.forwarder).find(Boolean);
+      const when = inDays === 0 ? "aujourd'hui" : inDays === 1 ? 'demain' : `dans ${inDays} j`;
+      const alerts = (
+        [
+          ['booking', booking === 'a_booker' ? `Pas booké : départ ${when}` : ''],
+          ['booking', booking === 'demande' ? `Booking demandé, pas encore confirmé${c.booking?.reminders?.length ? ` (${c.booking.reminders.length} relance(s))` : ''}` : ''],
+          ['forwarder', !forwarder ? 'Transitaire à choisir' : ''],
+          [
+            'loading',
+            !loading
+              ? 'Date de chargement non renseignée'
+              : loading.state === 'a_valider'
+                ? 'Date de chargement du fournisseur à valider'
+                : loading.state === 'proposee'
+                  ? 'Date de chargement à confirmer'
+                  : '',
+          ],
+          ['loading_after_etd', loading && loading.date > etd ? 'Chargement prévu après le départ' : ''],
+          ['loading_after_cutoff', loading && cutoff && loading.date > cutoff ? 'Chargement prévu après le cut-off' : ''],
+          ['orders', !pfs.length ? 'Aucune commande liée (contenu à renseigner)' : ''],
+        ] as [DepartAlertKey, string][]
+      )
+        .filter(([, text]) => text)
+        .map(([k, text]) => ({ k, text }));
+      return {
+        id: c.id,
+        c,
+        name: c.label,
+        number: c.number,
+        type: c.type,
+        supplierId: c.supplierId,
+        supplier: s.suppliers.find((x) => x.id === c.supplierId)?.shortName ?? c.supplierId,
+        orders: pfs.map((pf) => ({ id: pf.id, title: pf.title })),
+        booking,
+        bookingNo: c.bookingNo ?? bk?.bookingNo,
+        bookedAt: (c.booking?.confirmedAt ?? c.fwdConfirmedAt ?? bk?.answeredAt)?.slice(0, 10),
+        requestedAt: (c.booking?.requestedAt ?? pfs.map((pf) => pf.booking?.requestedAt).find(Boolean))?.slice(0, 10),
+        reminders: c.booking?.reminders?.length ?? 0,
+        forwarder,
+        loading,
+        readyDate: minDate(pfs.map((pf) => pf.booking?.readyDate)),
+        etd,
+        etdReal: !!c.etdReal,
+        inDays,
+        carrier: c.carrier ?? bk?.carrier,
+        vessel: c.booking?.vessel ?? c.bl?.vessel ?? bk?.vessel,
+        cutoff,
+        portFrom: c.portFrom,
+        portTo: c.portTo,
+        eta: containerEta(c),
+        cbm: containerCbm(s, c),
+        capacity: containerCapacity(c),
+        alerts,
+      };
+    });
 }
 
 const daysLate = (d: ISODate, today: ISODate) => Math.max(0, diffDays(today, d));
@@ -265,23 +401,39 @@ export function dashboard(s: State, today: ISODate = TODAY) {
   const payWeek: DashGroup = { key: 'payer7', title: 'À payer sous 7 jours', tone: 'orange', items: dueWeek.map(payItem), amounts: sumBy(dueWeek.map((x) => ({ cur: x.cur, v: x.v }))) };
 
   // ---- Cette semaine : départs et arrivées
+  const departureList = departureRows(s, today);
+  const notBooked = departureList.filter((r) => r.booking !== 'booke').length;
   const departures: DashGroup = {
     key: 'departs',
     title: 'Départs sous 7 jours',
-    tone: 'blue',
-    items: ctns
-      .filter((c) => !ctnShipped(c, today) && c.status !== 'arrive' && ctnEtd(c) >= today && ctnEtd(c) <= week)
-      .sort((a, b) => ctnEtd(a).localeCompare(ctnEtd(b)))
-      .map((c) => ({
-        id: `d-${c.id}`,
-        label: c.number ?? c.id,
-        detail: `${sup(c.supplierId)} · ${c.status === 'booke' ? 'booké' : 'pas encore booké'}`,
-        date: ctnEtd(c),
-        supplierId: c.supplierId,
-        who: 'Logistique',
-        to: `/conteneurs?c=${c.id}`,
-        action: 'Voir le conteneur',
-      })),
+    tone: notBooked ? 'red' : 'blue',
+    note: notBooked ? `dont ${notBooked} pas booké(s)` : departureList.length ? 'tous bookés' : undefined,
+    items: departureList.map((r) => ({
+      id: `d-${r.id}`,
+      label: r.number ?? r.id,
+      // Texte de recherche : tout ce qui est affiché dans la liste détaillée
+      detail: [
+        r.id,
+        r.name,
+        r.number,
+        r.supplier,
+        r.booking === 'booke' ? 'booké' : r.booking === 'demande' ? 'booking demandé' : 'pas booké',
+        r.bookingNo,
+        r.forwarder,
+        r.carrier,
+        r.vessel,
+        r.portFrom,
+        r.portTo,
+        ...r.orders.flatMap((o) => [o.id, o.title]),
+      ]
+        .filter(Boolean)
+        .join(' · '),
+      date: r.etd,
+      supplierId: r.supplierId,
+      who: 'Logistique',
+      to: `/conteneurs?c=${r.id}`,
+      action: 'Voir le conteneur',
+    })),
   };
   const arrivals: DashGroup = {
     key: 'arrivees',
@@ -367,5 +519,5 @@ export function dashboard(s: State, today: ISODate = TODAY) {
     ],
   };
 
-  return { inProgress, atSea, decide, late, payLate, payWeek, departures, arrivals, data, lateOrders: lateOrders.length };
+  return { inProgress, atSea, decide, late, payLate, payWeek, departures, departureRows: departureList, arrivals, data, lateOrders: lateOrders.length };
 }
