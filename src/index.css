@@ -20064,3 +20064,20 @@ td > .cbm-tag {
 .dep-tbl tr.dep-warn {
   background: #fffaf2;
 }
+.sea-docs {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  font-size: 12px;
+  white-space: nowrap;
+}
+.sea-docs span {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+}
+.sea-act {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}

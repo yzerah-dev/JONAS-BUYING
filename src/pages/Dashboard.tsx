@@ -1,11 +1,14 @@
 // Tableau de bord : tout ce qui compte sur une page. Chaque chiffre ouvre la liste exacte qui le compose (fonction unique lib/dashboard).
 import { useMemo, useState } from 'react';
-import { Link } from 'react-router-dom';
-import { AlertTriangle, Anchor, ArrowRight, CalendarClock, ClipboardCheck, Euro, Layers, PenLine, Ship, Wrench } from 'lucide-react';
+import { AlertTriangle, Anchor, CalendarClock, ClipboardCheck, Euro, Layers, PenLine, Ship, Wrench } from 'lucide-react';
 import { useAuth, useStore } from '../data/store';
 import { dashboard, type DashGroup } from '../lib/dashboard';
 import DeparturesTable from '../components/DeparturesTable';
-import { TODAY, amount, fdate, num } from '../lib/format';
+import DashItemsTable from '../components/DashItemsTable';
+import OrdersTable from '../components/OrdersTable';
+import PaymentsTable from '../components/PaymentsTable';
+import SeaTable from '../components/SeaTable';
+import { TODAY, amount, num } from '../lib/format';
 
 const ICONS: Record<string, typeof Layers> = {
   decider: PenLine,
@@ -39,7 +42,8 @@ export default function Dashboard() {
   const [q, setQ] = useState('');
   const g = tiles.find((t) => t.key === sel) ?? first;
   const k = q.trim().toLowerCase();
-  const items = g.items.filter((i) => !k || `${i.label} ${i.detail} ${i.who}`.toLowerCase().includes(k));
+  const items = g.items.filter((i) => !k || `${i.label} ${i.kind ?? ''} ${i.supplier ?? ''} ${i.detail} ${i.who}`.toLowerCase().includes(k));
+  const shown = new Set(items.map((i) => i.id));
   const day = new Date(`${TODAY}T12:00:00`).toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
 
   return (
@@ -82,38 +86,19 @@ export default function Dashboard() {
         {items.length === 0 ? (
           <div className="empty pad">{g.items.length ? 'Aucun résultat pour ce filtre.' : 'Rien ici : tout est à jour.'}</div>
         ) : g.key === 'departs' ? (
-          <DeparturesTable rows={d.departureRows.filter((r) => items.some((i) => i.id === `d-${r.id}`))} />
+          <DeparturesTable rows={d.departureRows.filter((r) => shown.has(`d-${r.id}`))} />
+        ) : g.key === 'arrivees' ? (
+          <SeaTable rows={d.arrivalRows.filter((r) => shown.has(`a-${r.id}`))} scope="arrivees" label={g.title} />
+        ) : g.key === 'mer' ? (
+          <SeaTable rows={d.seaRows.filter((r) => shown.has(r.id))} scope="mer" label={g.title} />
+        ) : g.key === 'encours' ? (
+          <OrdersTable rows={d.orderRows.filter((r) => shown.has(r.id))} finance={finance} />
+        ) : g.key === 'impayes' ? (
+          <PaymentsTable rows={d.payLateRows.filter((r) => shown.has(r.id))} label={g.title} />
+        ) : g.key === 'payer7' ? (
+          <PaymentsTable rows={d.payWeekRows.filter((r) => shown.has(r.id))} label={g.title} />
         ) : (
-          <div className="tbl-wrap">
-            <table className="tbl db-tbl">
-              <thead>
-                <tr>
-                  <th>N°</th>
-                  <th>Quoi</th>
-                  <th>Date</th>
-                  <th>Retard</th>
-                  <th>Qui</th>
-                  <th className="right">Action</th>
-                </tr>
-              </thead>
-              <tbody>
-                {items.map((i) => (
-                  <tr key={i.id} className={i.late ? 'late' : ''}>
-                    <th scope="row">{i.label}</th>
-                    <td>{i.detail}</td>
-                    <td className="nowrap">{i.date ? fdate(i.date) : '—'}</td>
-                    <td className="nowrap">{i.late ? <span className="pill red">{i.late} j</span> : '—'}</td>
-                    <td className="nowrap">{i.who}</td>
-                    <td className="right">
-                      <Link to={i.to} className={`btn sm${i.late ? ' primary' : ''}`}>
-                        {i.action} <ArrowRight size={13} />
-                      </Link>
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
+          <DashItemsTable key={g.key} items={items} label={g.title} tone={g.tone} />
         )}
       </section>
       <p className="xs muted mt">
