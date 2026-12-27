@@ -36,6 +36,7 @@ const PortalOffers = lazyLoad(() => import('./portal/PortalOffers'));
 const PortalOrders = lazyLoad(() => import('./portal/PortalFlow'));
 const portal = <K extends keyof typeof import('./portal/PortalPages')>(name: K) => lazyLoad(() => import('./portal/PortalPages').then((m) => ({ default: m[name] as () => ReactNode })));
 const PortalHome = portal('PortalHome');
+const SupplierDashboard = lazyLoad(() => import('./portal/SupplierDashboard'));
 const PortalProducts = portal('PortalProducts');
 const PortalProductDetail = portal('PortalProductDetail');
 const PortalProformas = portal('PortalProformas');
@@ -88,7 +89,8 @@ export default function App() {
           <Route path="mobile" element={page(<Mobile />)} />
           <Route path="validation" element={page(<PackValidation />)} />
           <Route path="portail" element={<PortalLayout />}>
-            <Route index element={page(<PortalHome />)} />
+            <Route index element={page(<SupplierDashboard />)} />
+            <Route path="a-faire" element={page(<PortalHome />)} />
             <Route path="produits" element={page(<PortalProducts />)} />
             <Route path="produits/:id" element={page(<PortalProductDetail />)} />
             <Route path="commandes" element={page(<PortalOrders />)} />

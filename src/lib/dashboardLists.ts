@@ -15,6 +15,8 @@ import {
 import type { Container, CustomsStatus, Forwarder, ISODate, Proforma, ProformaStatus } from '../data/types';
 import { ctnEtd, ctnShipped, pfLate, pfStage, type PfStage } from '../portal/supplierActions';
 import { addDays, cmpDate, diffDays, TODAY } from './format';
+import type { CurSum } from './curr';
+import { ctnGoods, goodsValue, type Goods } from './goods';
 
 const supName = (s: State, id: string) => s.suppliers.find((x) => x.id === id)?.shortName ?? id;
 const ordersOf = (s: State, c: Container) =>
@@ -63,6 +65,9 @@ export interface SeaRow {
   docs: { label: string; ok: boolean }[];
   cbm: number;
   capacity: number;
+  /** Marchandise du conteneur et sa valeur, par devise */
+  goods: Goods;
+  value: CurSum;
   alerts: { k: SeaAlertKey; text: string }[];
 }
 
@@ -116,6 +121,8 @@ export function seaRows(s: State, today: ISODate = TODAY, scope: 'mer' | 'arrive
         docs,
         cbm: containerCbm(s, c),
         capacity: containerCapacity(c),
+        goods: ctnGoods(s, c),
+        value: goodsValue(ctnGoods(s, c)),
         alerts,
       };
     });

@@ -20081,3 +20081,312 @@ td > .cbm-tag {
   align-items: center;
   gap: 8px;
 }
+/* Portail fournisseur › tableau de bord : 5 chiffres à icônes, valorisés, liste au clic */
+.sd-tiles {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+  gap: 12px;
+  margin-bottom: 14px;
+}
+.sd-tile {
+  --c: var(--green);
+  --soft: var(--green-soft);
+  display: flex;
+  gap: 12px;
+  align-items: flex-start;
+  text-align: left;
+  padding: 14px 16px;
+  border-radius: 16px;
+  border: 1px solid var(--line);
+  background: #fff;
+  color: var(--ink);
+  font: inherit;
+  cursor: pointer;
+  box-shadow: var(--shadow);
+}
+.sd-tile.sd-orders {
+  --c: var(--orange);
+  --soft: var(--orange-soft);
+}
+.sd-tile.sd-products {
+  --c: var(--violet);
+  --soft: var(--violet-soft);
+}
+.sd-tile.sd-toBook {
+  --c: var(--blue);
+  --soft: var(--blue-soft);
+}
+.sd-tile.sd-atSea {
+  --c: #0e7490;
+  --soft: #e0f4f8;
+}
+.sd-tile.sd-plan {
+  --c: var(--green-dark);
+  --soft: var(--green-soft);
+}
+.sd-tile.zero {
+  --c: #8a9692;
+  --soft: var(--grey-soft);
+}
+.sd-tile:hover {
+  border-color: var(--c);
+}
+.sd-tile.on {
+  outline: 2px solid var(--c);
+  border-color: var(--c);
+  background: var(--soft);
+}
+.sd-ico {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 48px;
+  height: 48px;
+  border-radius: 14px;
+  background: var(--soft);
+  color: var(--c);
+}
+.sd-tile.on .sd-ico {
+  background: var(--c);
+  color: #fff;
+}
+.sd-txt {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+}
+.sd-n {
+  font-size: 30px;
+  line-height: 1.05;
+  font-family: var(--font-display);
+}
+.sd-label {
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--ink-2);
+}
+.sd-val {
+  font-size: 14px;
+  font-weight: 700;
+  color: var(--c);
+}
+.sd-note {
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--red);
+}
+.sd-others {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 14px;
+}
+.sd-others-t {
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--muted);
+  margin-right: 2px;
+}
+.sd-other,
+.sd-all {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 12px;
+  border-radius: 999px;
+  border: 1px solid var(--line);
+  background: #fff;
+  color: var(--ink);
+  font-size: 13.5px;
+  text-decoration: none;
+}
+.sd-other:hover,
+.sd-all:hover {
+  border-color: var(--green);
+}
+.sd-other.late {
+  border-color: #f5b5b6;
+  background: var(--red-soft);
+}
+.sd-other.late svg {
+  color: var(--red);
+}
+.sd-other-val {
+  font-weight: 700;
+  color: var(--ink-2);
+}
+.sd-all {
+  color: var(--green-dark);
+  font-weight: 600;
+}
+.sd-list-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 16px;
+  padding: 14px 16px;
+}
+.sd-list-head h2 {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0;
+  font-size: 18px;
+}
+.sd-total {
+  margin-left: auto;
+  font-size: 18px;
+}
+.sd-scroll {
+  overflow-x: auto;
+}
+.sd-tbl td {
+  vertical-align: top;
+}
+.sd-prod {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+}
+.sd-pfs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px 8px;
+}
+.sd-you {
+  color: var(--orange);
+}
+tr.sd-late td:first-child {
+  box-shadow: inset 3px 0 0 var(--red);
+}
+/* Tous les tableaux : tri au clic sur l'en-tête, entonnoir de filtre (components/tableTools.ts) */
+th[data-tt='s'] {
+  cursor: pointer;
+  user-select: none;
+}
+th[data-tt='s']:hover {
+  color: var(--ink);
+}
+.tt-ctl {
+  display: inline-flex;
+  align-items: center;
+  gap: 1px;
+  margin-left: 3px;
+  vertical-align: middle;
+  white-space: nowrap;
+}
+.tt-ar::after {
+  content: '↕';
+  font-size: 10px;
+  font-weight: 400;
+  color: var(--muted);
+  opacity: 0.6;
+}
+th[data-tt-sort='asc'] .tt-ar::after {
+  content: '▲';
+  color: var(--green-dark);
+  opacity: 1;
+}
+th[data-tt-sort='desc'] .tt-ar::after {
+  content: '▼';
+  color: var(--green-dark);
+  opacity: 1;
+}
+th[data-tt='f'] .tt-ar {
+  display: none;
+}
+.tt-f {
+  display: inline-grid;
+  place-items: center;
+  width: 20px;
+  height: 20px;
+  padding: 0;
+  border: 0;
+  border-radius: 5px;
+  background: none;
+  color: var(--muted);
+  cursor: pointer;
+  opacity: 0.45;
+}
+th:hover .tt-f,
+.tt-f:focus-visible,
+.tt-f.open {
+  opacity: 1;
+  background: #fff;
+  color: var(--ink);
+}
+.tt-f.on {
+  opacity: 1;
+  background: var(--green-dark);
+  color: #fff;
+}
+tr[data-tt-hide] {
+  display: none !important;
+}
+.tt-pop .tt-search {
+  width: 100%;
+  margin: 0;
+}
+.tt-sortrow {
+  display: flex;
+  gap: 6px;
+}
+.tt-sortrow button {
+  flex: 1;
+  padding: 6px 8px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: #fff;
+  font: inherit;
+  font-size: 13px;
+  cursor: pointer;
+}
+.tt-sortrow button.on {
+  border-color: var(--green-dark);
+  background: var(--green-soft);
+  color: var(--green-dark);
+  font-weight: 700;
+}
+.tt-vals {
+  display: grid;
+  gap: 1px;
+  max-height: 240px;
+  overflow: auto;
+}
+.tt-vals label {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 4px 6px;
+  border-radius: 6px;
+  font-size: 13px;
+  cursor: pointer;
+}
+.tt-vals label:hover {
+  background: var(--grey-soft);
+}
+.tt-vals label span {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.tt-vals small {
+  color: var(--muted);
+}
+.tt-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 12px;
+  color: var(--muted);
+  padding: 2px 4px;
+}
+@media print {
+  .tt-ctl {
+    display: none !important;
+  }
+}

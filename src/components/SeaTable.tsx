@@ -5,13 +5,14 @@ import { Link } from 'react-router-dom';
 import { AlertTriangle, ArrowRight, Check, X } from 'lucide-react';
 import { CUSTOMS_LABEL, FOB_SALE } from '../data/types';
 import { ETA_KIND_LABEL, type SeaRow } from '../lib/dashboardLists';
+import { curSumLabel } from '../lib/curr';
 import { dec, fdate } from '../lib/format';
 import ContainerTrack from './ContainerTrack';
 import { CtnCell, dayLabel, FilterChips, relDays, SupplierOrdersCell, type ChipDef } from './dashParts';
 
 const has = (r: SeaRow, k: SeaRow['alerts'][number]['k']) => r.alerts.some((a) => a.k === k);
 
-export default function SeaTable({ rows, scope, label }: { rows: SeaRow[]; scope: 'mer' | 'arrivees'; label: string }) {
+export default function SeaTable({ rows, scope, label, finance = false }: { rows: SeaRow[]; scope: 'mer' | 'arrivees'; label: string; finance?: boolean }) {
   const [show, setShow] = useState('tous');
   const defs: ChipDef<SeaRow>[] = [
     { k: 'tous', label: 'Tous', test: () => true },
@@ -43,6 +44,7 @@ export default function SeaTable({ rows, scope, label }: { rows: SeaRow[]; scope
                 <th>Livraison entrepôt</th>
                 <th>Documents</th>
                 <th className="right">Remplissage</th>
+                {finance && <th className="right">Valeur</th>}
                 <th className="right">Action</th>
               </tr>
             </thead>
@@ -110,6 +112,9 @@ export default function SeaTable({ rows, scope, label }: { rows: SeaRow[]; scope
                       <span className="muted">—</span>
                     )}
                   </td>
+                  {finance && (
+                    <td className="right nowrap">{Object.keys(r.value).length ? curSumLabel(r.value) : <span className="muted">—</span>}</td>
+                  )}
                   <td className="right">
                     <div className="sea-act">
                       <ContainerTrack number={r.number} carrier={r.carrier} compact />

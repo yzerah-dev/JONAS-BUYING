@@ -15,6 +15,7 @@ test('JONAS écrit sur un produit, le fournisseur le voit dans son portail, rép
 
   // Fournisseur (Tide Living) : carte « message non lu » sur l'accueil (vers la fiche), badge « Mes produits », message reçu, réponse avec photo
   await loginAs(page, 'Mr. Chen');
+  await go(page, 'portail/a-faire');
   const msg = page.locator('.ph-card[data-kind="message"]');
   await expect(msg.locator('.ph-n')).toHaveText('1');
   await expect(msg.locator('a.ph-go')).toHaveAttribute('href', /\/portail\/produits\/CP-T001$/);
@@ -24,7 +25,7 @@ test('JONAS écrit sur un produit, le fournisseur le voit dans son portail, rép
   const ch = page.locator('.ch');
   await expect(ch.locator('.ch-bubble').first()).toContainText('coloris doré');
   // Message lu : la tâche « message non lu » disparaît de l'accueil
-  await go(page, 'portail');
+  await go(page, 'portail/a-faire');
   await expect(page.locator('.ph-card[data-kind="message"]')).toHaveCount(0);
   await go(page, 'portail/produits/CP-T001');
   await ch.locator('textarea').fill('Yes, gold glitter. See photo.');

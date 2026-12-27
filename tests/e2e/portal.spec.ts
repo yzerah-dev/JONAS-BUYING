@@ -9,7 +9,7 @@ test.describe('Portail fournisseur', () => {
     await loginAs(page, 'Mr. Chen');
     await expect(page).toHaveURL(/#\/portail$/);
     const nav = await sidebarItems(page);
-    expect(nav).toEqual(expect.arrayContaining(['À faire', 'Mes commandes', 'Mes produits', 'Factures & paiements']));
+    expect(nav).toEqual(expect.arrayContaining(['Tableau de bord', 'Mes commandes', 'Mes produits', 'Factures & paiements']));
     expect(nav.join(' ')).toContain('Vous ne voyez que les données de Tide Living');
 
     // Isolation : pas de produits d'un autre fournisseur (AB-M026 = Jinfa)
@@ -40,7 +40,8 @@ test.describe('Portail fournisseur', () => {
 test('portail fournisseur : commandes en cours, fiche produit, refus du pack avec motif', async ({ page }) => {
   await resetApp(page);
   await loginAs(page, 'Mr. Chen');
-  // Accueil : une grosse carte par action attendue de JONAS
+  // Toutes les demandes : une grosse carte par action attendue de JONAS
+  await go(page, 'portail/a-faire');
   await expect(page.locator('.ph-card[data-kind="docs"]')).toContainText('conteneur(s) avec documents à déposer');
   // Mes produits : recherche puis fiche
   await go(page, 'portail/produits');

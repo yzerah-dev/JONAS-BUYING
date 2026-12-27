@@ -9,7 +9,8 @@ test('liste : vue « Toutes », recherche et tri retrouvés par la flèche Retou
   await page.getByRole('group', { name: 'Affichage' }).getByRole('button', { name: 'Toutes' }).click();
   await page.getByLabel('Rechercher une proforma').fill('claquettes');
   const table = page.locator('table.pfx').first();
-  const sortBtn = table.getByRole('button', { name: /N° proforma/ });
+  // Bouton de tri de l'écran (l'entonnoir de filtre de la colonne porte aussi le nom de la colonne)
+  const sortBtn = table.getByRole('button', { name: /^N° proforma/ });
   await sortBtn.click();
   await sortBtn.click();
   await expect(page).toHaveURL(/vue=liste/);

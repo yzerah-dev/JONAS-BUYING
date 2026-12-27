@@ -68,6 +68,7 @@ import { MATRIX_FIELDS } from './matrixData';
 import { LINKED_CARTON, PALLET_CODES, isAutoCode, isJonasCode, matrixErrors } from './matrixRules';
 import { ROLE_DEFS, can, canSee, canValidateStep, isForwarder, isSupplier, type Module, type Perm } from './permissions';
 import { addCur, type CurSum } from '../lib/curr';
+import { ctnGoods, goodsValue } from '../lib/goods';
 import { matchesKeywords } from '../lib/search';
 import { CONTAINER_CAPACITY, DEV_STAGES, REAPPRO_TYPES, VALIDATION_LABELS, VALIDATION_STEPS, MOINARD_OFF } from './types';
 import { TODAY, addDays, diffDays, parse, setPricesMasked, weekStart, cmpDate } from '../lib/format';
@@ -5956,13 +5957,7 @@ export function containerQty(c: Container) {
 }
 /** Valeur d'un conteneur par devise (devise de chaque proforma, sans conversion) */
 export function containerValueCur(s: State, c: Container): CurSum {
-  const m: CurSum = {};
-  for (const a of c.allocations) {
-    const pf = byId(s.proformas, a.proformaId);
-    const line = pf.lines.find((l) => l.productId === a.productId);
-    addCur(m, pf.currency ?? 'EUR', a.qty * (line?.price ?? 0));
-  }
-  return m;
+  return goodsValue(ctnGoods(s, c));
 }
 
 export function containerValue(s: State, c: Container) {

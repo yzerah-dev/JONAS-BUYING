@@ -74,7 +74,8 @@ test.describe('Commande JONAS en attente de proforma', () => {
 
     // Le fournisseur la voit, télécharge le bon de commande et dépose sa proforma
     await loginAs(page, 'Tide');
-    await expect(page.locator('main')).toContainText('proforma(s) à déposer');
+    // Tableau de bord fournisseur : la commande est dans « Commandes non validées », proforma à déposer par lui
+    await expect(page.getByRole('region', { name: 'Commandes non validées' }).locator('tr[data-id="PF-2026-0154"]')).toContainText('Proforma à déposer');
     await go(page, 'portail/proformas?pf=PF-2026-0154');
     const box = page.locator('.po-box');
     await expect(box).toContainText('JONAS vous a passé cette commande');

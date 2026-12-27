@@ -83,7 +83,8 @@ test.describe('Nouvelle proforma', () => {
     await expect(page.locator('.page-head')).toContainText('À signer');
 
     await loginAs(page, 'Tide');
-    await expect(page.locator('main')).toContainText('proforma(s) à déposer');
+    // Tableau de bord fournisseur : la commande est dans « Commandes non validées », proforma à déposer par lui
+    await expect(page.getByRole('region', { name: 'Commandes non validées' }).locator('tr[data-id="PF-2026-0154"]')).toContainText('Proforma à déposer');
     await go(page, 'portail/proformas?pf=PF-2026-0154');
     await expect(page.locator('main')).toContainText('PF-2026-0154');
     await page.getByLabel('Déposer la proforma').setInputFiles({ name: 'PI-TIDE.pdf', mimeType: 'application/pdf', buffer: await pdf() });

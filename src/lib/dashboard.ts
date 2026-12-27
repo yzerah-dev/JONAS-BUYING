@@ -16,6 +16,8 @@ import {
 } from '../data/store';
 import { ctnEtd, ctnShipped, docsDue, pfLate, pfStage } from '../portal/supplierActions';
 import { orderRows, paymentRows, seaRows, BOOKING_STAGE_LABEL, ORDER_STAGE_LABEL } from './dashboardLists';
+import type { CurSum } from './curr';
+import { ctnGoods, goodsValue, pfGoods, productGoods, type Goods } from './goods';
 import { addDays, diffDays, fdate, isPricesMasked, TODAY } from './format';
 
 /** Une ligne de liste : quoi, pour quelle commande / quel conteneur, pour quand, qui agit, où cliquer */
@@ -36,6 +38,9 @@ export interface DashItem {
   supplier?: string;
   to: string;
   action: string;
+  /** Marchandise concernée (lignes de commande) et sa valeur, par devise : colonne « Valeur » (finance) */
+  goods?: Goods;
+  value?: CurSum;
 }
 
 /** Un chiffre du tableau de bord et la liste exacte qui le compose */
@@ -89,6 +94,9 @@ export interface DepartureRow {
   eta: ISODate;
   cbm: number;
   capacity: number;
+  /** Marchandise du conteneur et sa valeur, par devise */
+  goods: Goods;
+  value: CurSum;
   /** Ce qui manque ou ne va pas, du plus urgent au moins urgent */
   alerts: DepartAlert[];
 }
@@ -179,12 +187,20 @@ export function departureRows(s: State, today: ISODate = TODAY): DepartureRow[] 
         eta: containerEta(c),
         cbm: containerCbm(s, c),
         capacity: containerCapacity(c),
+        goods: ctnGoods(s, c),
+        value: goodsValue(ctnGoods(s, c)),
         alerts,
       };
     });
 }
 
 const daysLate = (d: ISODate, today: ISODate) => Math.max(0, diffDays(today, d));
+/** Valeur de chaque ligne et du chiffre : la marchandise concernée, sans doublon (montant déjà calculé : gardé) */
+function valued(g: DashGroup): DashGroup {
+  for (const i of g.items) if (i.goods) i.value = goodsValue(i.goods);
+  if (!g.amounts && g.items.some((i) => i.goods)) g.amounts = goodsValue(...g.items.map((i) => i.goods));
+  return g;
+}
 const sumBy = (rows: { cur: string; v: number }[]) => rows.reduce<Record<string, number>>((o, r) => ((o[r.cur] = (o[r.cur] ?? 0) + r.v), o), {});
 
 export function dashboard(s: State, today: ISODate = TODAY) {
@@ -232,6 +248,7 @@ export function dashboard(s: State, today: ISODate = TODAY) {
     who: 'Logistique',
     to: `/conteneurs?c=${r.id}`,
     action,
+    goods: r.goods,
   });
   const etaPassed = seaList.filter((r) => r.inDays < 0).length;
   const atSea: DashGroup = {
@@ -262,6 +279,7 @@ export function dashboard(s: State, today: ISODate = TODAY) {
           who: 'Direction',
           to: `/proformas/${pf.id}`,
           action: block.length ? 'Voir les écarts' : 'Signer la PI',
+          goods: pfGoods(pf),
         };
       }),
       ...live.flatMap((pf) =>
@@ -278,6 +296,7 @@ export function dashboard(s: State, today: ISODate = TODAY) {
             who: 'Achats',
             to: `/proformas/${pf.id}`,
             action: 'Accepter ou refuser',
+            goods: pfGoods(pf, r.productId),
           })),
       ),
       ...live.filter(shortNoticePending).map((pf) => ({
@@ -291,6 +310,7 @@ export function dashboard(s: State, today: ISODate = TODAY) {
         who: 'Direction',
         to: '/booking',
         action: 'Valider la date',
+        goods: pfGoods(pf),
       })),
       ...ctns
         .filter((c) => c.loading?.status === 'supplier')
@@ -305,6 +325,7 @@ export function dashboard(s: State, today: ISODate = TODAY) {
           who: 'Logistique',
           to: `/conteneurs?c=${c.id}`,
           action: 'Valider la date',
+          goods: ctnGoods(s, c),
         })),
       ...pendingQuotes(s).map((q) => ({
         id: `q-${q.id}`,
@@ -339,6 +360,7 @@ export function dashboard(s: State, today: ISODate = TODAY) {
         who: 'Logistique',
         to: `/proformas/${pf.id}`,
         action: 'Donner une date',
+        goods: pfGoods(pf),
       })),
       ...live
         .filter((pf) => bookingStage(pf) === 'fournisseur' && daysLate(pf.booking!.requestedAt.slice(0, 10), today) >= 5)
@@ -354,6 +376,7 @@ export function dashboard(s: State, today: ISODate = TODAY) {
           who: 'Logistique',
           to: '/booking',
           action: 'Relancer',
+          goods: pfGoods(pf),
         })),
       ...ctns
         .map((c) => ({ c, d: docsDue(c, today) }))
@@ -370,6 +393,7 @@ export function dashboard(s: State, today: ISODate = TODAY) {
           who: 'Logistique',
           to: `/conteneurs?c=${c.id}`,
           action: 'Voir le conteneur',
+          goods: ctnGoods(s, c),
         })),
       ...ctns
         .filter((c) => c.status !== 'arrive' && ctnShipped(c, today) && containerEta(c) < today)
@@ -385,6 +409,7 @@ export function dashboard(s: State, today: ISODate = TODAY) {
           who: 'Logistique',
           to: `/conteneurs?c=${c.id}`,
           action: 'Mettre à jour',
+          goods: ctnGoods(s, c),
         })),
       ...s.products
         .filter((p) => packLate(p))
@@ -400,6 +425,7 @@ export function dashboard(s: State, today: ISODate = TODAY) {
           who: 'Studio',
           to: `/produits/${p.id}`,
           action: 'Voir le pack',
+          goods: productGoods(open, p.id),
         })),
     ].sort((a, b) => (b.late ?? 0) - (a.late ?? 0)),
   };
@@ -457,6 +483,7 @@ export function dashboard(s: State, today: ISODate = TODAY) {
       who: 'Logistique',
       to: `/conteneurs?c=${r.id}`,
       action: 'Voir le conteneur',
+      goods: r.goods,
     })),
   };
   const arrivalList = seaRows(s, today, 'arrivees');
@@ -489,6 +516,7 @@ export function dashboard(s: State, today: ISODate = TODAY) {
           who: 'Achats',
           to: `/proformas/${pf.id}`,
           action: 'Compléter les prix',
+          goods: pfGoods(pf),
         })),
       ...ctns
         .filter((c) => c.status !== 'arrive' && !c.allocations.length)
@@ -515,6 +543,7 @@ export function dashboard(s: State, today: ISODate = TODAY) {
           who: 'Logistique',
           to: `/conteneurs?c=${c.id}`,
           action: 'Vérifier le plan',
+          goods: ctnGoods(s, c),
         })),
       ...ctns
         .filter((c) => c.status === 'en_transit' && !c.etdReal && !c.bl?.shippedOnBoard)
@@ -528,6 +557,7 @@ export function dashboard(s: State, today: ISODate = TODAY) {
           who: 'Logistique',
           to: `/conteneurs?c=${c.id}`,
           action: 'Saisir le départ',
+          goods: ctnGoods(s, c),
         })),
       ...open
         .filter((pf) => pfStage(s, pf, today).stage === 'atSea' && pf.etd > today)
@@ -541,6 +571,7 @@ export function dashboard(s: State, today: ISODate = TODAY) {
           who: 'Logistique',
           to: `/proformas/${pf.id}`,
           action: 'Corriger la date',
+          goods: pfGoods(pf),
         })),
     ],
   };
@@ -548,19 +579,19 @@ export function dashboard(s: State, today: ISODate = TODAY) {
   return {
     inProgress,
     orderRows: orderList,
-    atSea,
+    atSea: valued(atSea),
     seaRows: seaList,
-    decide,
-    late,
+    decide: valued(decide),
+    late: valued(late),
     payLate,
     payLateRows: overdue,
     payWeek,
     payWeekRows: dueWeek,
-    departures,
+    departures: valued(departures),
     departureRows: departureList,
-    arrivals,
+    arrivals: valued(arrivals),
     arrivalRows: arrivalList,
-    data,
+    data: valued(data),
     lateOrders: lateOrders.length,
   };
 }

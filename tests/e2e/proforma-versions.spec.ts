@@ -51,7 +51,7 @@ test.describe('Proforma déposée par le fournisseur', () => {
 
     // Le fournisseur dépose sa proforma
     await loginAs(page, 'Li Qiang');
-    await expect(page.locator('main')).toContainText('proforma(s) à déposer');
+    await expect(page.getByRole('region', { name: 'Commandes non validées' }).locator('tr[data-id="PF-2026-0150"]')).toContainText('Proforma à déposer');
     await go(page, 'portail/proformas?pf=PF-2026-0150');
     await page.getByLabel('Déposer la proforma').setInputFiles({ name: 'PI-WZ-2026-118.pdf', mimeType: 'application/pdf', buffer: await supplierPdf('PROFORMA WENZHOU TEX') });
     await expect(toast(page)).toContainText('Proforma v1 déposée');

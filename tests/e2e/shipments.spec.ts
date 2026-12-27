@@ -68,6 +68,7 @@ test.describe('Expéditions partielles', () => {
     await expect(page.locator('.sp-request')).toContainText('En attente du fournisseur');
 
     await loginAs(page, 'Wang Lei');
+    await go(page, 'portail/a-faire');
     const split = page.locator('.ph-card[data-kind="split"]');
     await expect(split).toContainText('expédition(s) partielle(s) à accepter');
     await expect(split.locator('.ph-items')).toContainText('PF-2026-0148');

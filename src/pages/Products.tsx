@@ -2,7 +2,8 @@ import ErpTag from '../components/ErpTag';
 import { productSize } from '../lib/productSize';
 import { CartButton, CartQty } from '../components/Cart';
 import { useCanOrder } from '../lib/cart';
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
+import { TT_ACTIVE } from '../components/tableTools';
 import { usePricesHidden } from '../data/usePricesHidden';
 import { useNavigate } from 'react-router-dom';
 import { FileQuestion, LayoutGrid, List, RefreshCw, Search, X } from 'lucide-react';
@@ -42,6 +43,12 @@ export default function Products() {
   const [mode, setMode] = useState<'galerie' | 'liste'>('galerie');
   const [q, setQ] = useState('');
   const [limit, setLimit] = useState(60);
+  // Tri ou filtre posé sur une colonne du tableau : il porte sur tous les produits, on les affiche donc tous
+  useEffect(() => {
+    const all = () => setLimit(Number.MAX_SAFE_INTEGER);
+    document.addEventListener(TT_ACTIVE, all);
+    return () => document.removeEventListener(TT_ACTIVE, all);
+  }, []);
   const [f, setF] = useState(NO_FILTER);
   const [sortBy, setSortBy] = useState<'ref' | 'pack'>('ref');
   // Base article : les produits commandés (proforma / commande en cours, en transit ou en stock) ; les autres à part

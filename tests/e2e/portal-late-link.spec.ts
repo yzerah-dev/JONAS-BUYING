@@ -36,7 +36,7 @@ test('« Mettre à jour les dates » : seulement les commandes en retard, puis �
     },
     [STORAGE_KEY, late, past] as const,
   );
-  await setUser(page, 'sup-tide', 'portail');
+  await setUser(page, 'sup-tide', 'portail/a-faire');
   const row = page.locator('.ph-row[data-kind="late"]');
   await expect(row).toContainText('2 commande(s) en retard');
   await row.getByRole('link', { name: 'Mettre à jour les dates' }).click();

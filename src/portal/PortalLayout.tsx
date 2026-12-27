@@ -1,7 +1,7 @@
 import { useEffect, useRef } from 'react';
 import { UploadProgress } from '../components/UploadProgress';
 import { Navigate, NavLink, Outlet, useLocation } from 'react-router-dom';
-import { Bell, Boxes, Container, Euro, FileText, Home, Truck } from 'lucide-react';
+import { Bell, Boxes, Container, Euro, FileText, LayoutDashboard, Truck } from 'lucide-react';
 import { isSupplier } from '../data/permissions';
 import { useTableLabels } from '../components/useTableLabels';
 import { Toaster } from '../components/ui';
@@ -58,10 +58,11 @@ function PortalShell() {
   const ctnTodo = actions.filter((a) => a.kind === 'docs').length;
   const loadingTodo = actions.filter((a) => LOADING_KINDS.includes(a.kind)).length;
 
-  // Menu : À faire, Commandes, Produits, Conteneurs, Plan de chargement (booking compris), Paiements. Les autres écrans
-  // (packs, devis, conformité…) s'ouvrent depuis une ligne « À faire » ; le menu reste allumé sur la page mère.
+  // Menu : Tableau de bord (chiffres clés ; la liste complète des demandes est sur /portail/a-faire, ouverte aussi par la cloche),
+  // Commandes, Produits, Conteneurs, Plan de chargement (booking compris), Paiements. Les autres écrans (packs, devis,
+  // conformité…) s'ouvrent depuis le tableau de bord ou une demande ; le menu reste allumé sur la page mère.
   const NAV = [
-    { to: '/portail', label: t('nav.todo'), icon: Home, badge: todo, also: [] as string[] },
+    { to: '/portail', label: t('nav.home'), icon: LayoutDashboard, badge: 0, also: ['/portail/a-faire'] },
     { to: '/portail/commandes', label: t('nav.orders'), icon: FileText, badge: orderTodo, also: ['/portail/proformas'] },
     {
       to: '/portail/produits',
@@ -75,7 +76,7 @@ function PortalShell() {
     { to: '/portail/chargement', label: t('nav.loading'), icon: Truck, badge: loadingTodo, also: ['/portail/booking'] },
     { to: '/portail/finance', label: t('nav.finance'), icon: Euro, badge: 0, also: [] },
   ];
-  const on = (n: (typeof NAV)[number]) => (n.to === '/portail' ? location.pathname === '/portail' : [n.to, ...n.also].some((x) => location.pathname === x || location.pathname.startsWith(x + '/')));
+  const on = (n: (typeof NAV)[number]) => (n.to === '/portail' ? ['/portail', '/portail/a-faire'].includes(location.pathname) : [n.to, ...n.also].some((x) => location.pathname === x || location.pathname.startsWith(x + '/')));
 
   return (
     <div className="app portal">
@@ -91,8 +92,8 @@ function PortalShell() {
         <div className="grow" />
         <div className="top-actions">
           <LangToggle />
-          {/* Cloche : ouvre la liste « À faire » (les tâches en attente) */}
-          <NavLink to="/portail" className="icon-btn" title={t('layout.pending', { n: todo })} aria-label={t('bell.title')}>
+          {/* Cloche : ouvre la liste complète des demandes (les tâches en attente) */}
+          <NavLink to="/portail/a-faire" className="icon-btn" title={t('layout.pending', { n: todo })} aria-label={t('bell.title')}>
             <Bell size={22} />
             {todo > 0 && <span className="dot" />}
           </NavLink>

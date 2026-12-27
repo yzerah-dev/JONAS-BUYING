@@ -26,6 +26,7 @@ test('demande de prix à deux fournisseurs, réponse dans le portail, offre acce
 
   // Fournisseur Tide : badge, demande à chiffrer (photo recopiée dans son espace), prix envoyé
   await loginAs(page, 'Mr. Chen');
+  await go(page, 'portail/a-faire');
   await expect(page.locator('.ph-card[data-kind="rfq"] .ph-n')).toHaveText('2');
   await go(page, 'portail/quotations');
   const card = page.locator('.qt-card', { hasText: 'Lampe solaire jardin LED' });
@@ -33,7 +34,7 @@ test('demande de prix à deux fournisseurs, réponse dans le portail, offre acce
   await card.locator('input.qt-price-in').fill('1,15');
   await card.locator('.qt-actions .btn.primary').click();
   await expect(card.locator('.qt-actions .btn.primary')).toHaveCount(0);
-  await go(page, 'portail');
+  await go(page, 'portail/a-faire');
   await expect(page.locator('.ph-card[data-kind="rfq"] .ph-n')).toHaveText('1');
 
   // JONAS : offre en attente, acceptée → produit créé, panier
@@ -169,6 +170,7 @@ test('suivi des prix reçus : tableau par demande, contre-offre depuis le tablea
 
   // Portail : « Demandes de quotation » (demandes JONAS) et « Mes offres » (contre-offre sur son offre spontanée)
   await loginAs(page, 'Mr. Chen');
+  await go(page, 'portail/a-faire');
   await expect(page.locator('.ph-card[data-kind="rfq"]')).toContainText('demande(s) de prix à chiffrer');
   await expect(page.locator('.ph-card[data-kind="rfq"] .ph-n')).toHaveText('1');
   await expect(page.locator('.ph-card[data-kind="offer"] .ph-n')).toHaveText('1');
@@ -181,7 +183,7 @@ test('suivi des prix reçus : tableau par demande, contre-offre depuis le tablea
   await mine.locator('input.qt-price-in').fill('1,78');
   await mine.locator('.qt-actions .btn:has-text("Proposer")').click();
   await expect(mine.locator('.qt-actions .btn:has-text("Proposer")')).toHaveCount(0);
-  await go(page, 'portail');
+  await go(page, 'portail/a-faire');
   await expect(page.locator('.ph-card[data-kind="offer"]')).toHaveCount(0);
 });
 

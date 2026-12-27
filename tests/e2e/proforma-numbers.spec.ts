@@ -22,7 +22,8 @@ test('proformas : n° proforma, commande fournisseur et commande TCI en colonnes
   await expect(row).toContainText('1000059999');
   // Tri décroissant sur le n° de proforma : ZZ-PI-999 en tête de son groupe
   const table = row.locator('xpath=ancestor::table');
-  const sortBtn = table.getByRole('button', { name: /N° proforma/ });
+  // Bouton de tri de l'écran (l'entonnoir de filtre de la colonne porte aussi le nom de la colonne)
+  const sortBtn = table.getByRole('button', { name: /^N° proforma/ });
   await sortBtn.click();
   await sortBtn.click();
   await expect(table.locator('tbody tr').first()).toContainText('ZZ-PI-999');

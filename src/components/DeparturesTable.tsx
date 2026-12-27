@@ -5,6 +5,7 @@ import { Link } from 'react-router-dom';
 import { AlertTriangle, ArrowRight, CheckCircle2, Clock, XCircle } from 'lucide-react';
 import { FOB_SALE } from '../data/types';
 import { LOADING_LABEL, type DepartAlertKey, type DepartureRow } from '../lib/dashboard';
+import { curSumLabel } from '../lib/curr';
 import { dec, fdate } from '../lib/format';
 
 type Show = 'tous' | 'a_booker' | 'demande' | 'booke' | 'chargement' | 'verifier';
@@ -23,7 +24,7 @@ const day = (d: string) => `${new Date(`${d.slice(0, 10)}T12:00:00Z`).toLocaleDa
 const when = (n: number) => (n <= 0 ? "Aujourd'hui" : n === 1 ? 'Demain' : `Dans ${n} jours`);
 const has = (r: DepartureRow, k: DepartAlertKey) => r.alerts.find((a) => a.k === k);
 
-export default function DeparturesTable({ rows }: { rows: DepartureRow[] }) {
+export default function DeparturesTable({ rows, finance = false }: { rows: DepartureRow[]; finance?: boolean }) {
   const [show, setShow] = useState<Show>('tous');
   const f = SHOW.find((x) => x.k === show)!;
   const list = rows.filter(f.test);
@@ -56,6 +57,7 @@ export default function DeparturesTable({ rows }: { rows: DepartureRow[] }) {
                 <th>Compagnie · navire</th>
                 <th>Trajet · arrivée</th>
                 <th className="right">Remplissage</th>
+                {finance && <th className="right">Valeur</th>}
                 <th className="right">Action</th>
               </tr>
             </thead>
@@ -161,6 +163,9 @@ export default function DeparturesTable({ rows }: { rows: DepartureRow[] }) {
                       <span className="muted">—</span>
                     )}
                   </td>
+                  {finance && (
+                    <td className="right nowrap">{Object.keys(r.value).length ? curSumLabel(r.value) : <span className="muted">—</span>}</td>
+                  )}
                   <td className="right">
                     <Link to={`/conteneurs?c=${r.id}`} className={`btn sm${r.booking === 'a_booker' ? ' primary' : ''}`} aria-label={`Voir le conteneur ${r.id}`}>
                       Voir <ArrowRight size={13} />

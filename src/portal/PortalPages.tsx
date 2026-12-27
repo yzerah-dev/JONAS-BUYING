@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import SupplierProfileCard from '../components/SupplierProfileCard';
 import { Link, Navigate, useNavigate, useSearchParams } from 'react-router-dom';
 import { PriceCell, QtyCell } from '../components/OrderLineEdit';
@@ -55,6 +55,7 @@ import { PortalCompliance as ComplianceList } from './SupplierCompliance';
 import PackDecision, { LastPackRejection } from './PackDecision';
 import { amount, money } from '../lib/format';
 import { PortalCartonForm } from '../components/CartonAlert';
+import { TT_ACTIVE } from '../components/tableTools';
 
 /** Montants par devise (jamais convertis) : « 12 000,00 USD + 3 000,00 € » */
 function sumByCurrency(items: { cur: string; v: number }[]) {
@@ -790,6 +791,12 @@ export function PortalContainers() {
   const [q, setQ] = useState('');
   const [open, setOpen] = useState<string | null>(null);
   const [allArrived, setAllArrived] = useState(false);
+  // Tri ou filtre posé sur une colonne : il porte sur tous les conteneurs arrivés, on les affiche donc tous
+  useEffect(() => {
+    const all = () => setAllArrived(true);
+    document.addEventListener(TT_ACTIVE, all);
+    return () => document.removeEventListener(TT_ACTIVE, all);
+  }, []);
   const addRef = useRef<AddFiles | null>(null);
   const pickRef = useRef<HTMLInputElement>(null);
   const target = useRef<{ id: string; docs: string[] } | null>(null);

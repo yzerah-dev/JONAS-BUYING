@@ -86,11 +86,11 @@ export default function Dashboard() {
         {items.length === 0 ? (
           <div className="empty pad">{g.items.length ? 'Aucun résultat pour ce filtre.' : 'Rien ici : tout est à jour.'}</div>
         ) : g.key === 'departs' ? (
-          <DeparturesTable rows={d.departureRows.filter((r) => shown.has(`d-${r.id}`))} />
+          <DeparturesTable rows={d.departureRows.filter((r) => shown.has(`d-${r.id}`))} finance={finance} />
         ) : g.key === 'arrivees' ? (
-          <SeaTable rows={d.arrivalRows.filter((r) => shown.has(`a-${r.id}`))} scope="arrivees" label={g.title} />
+          <SeaTable rows={d.arrivalRows.filter((r) => shown.has(`a-${r.id}`))} scope="arrivees" label={g.title} finance={finance} />
         ) : g.key === 'mer' ? (
-          <SeaTable rows={d.seaRows.filter((r) => shown.has(r.id))} scope="mer" label={g.title} />
+          <SeaTable rows={d.seaRows.filter((r) => shown.has(r.id))} scope="mer" label={g.title} finance={finance} />
         ) : g.key === 'encours' ? (
           <OrdersTable rows={d.orderRows.filter((r) => shown.has(r.id))} finance={finance} />
         ) : g.key === 'impayes' ? (
@@ -98,7 +98,7 @@ export default function Dashboard() {
         ) : g.key === 'payer7' ? (
           <PaymentsTable rows={d.payWeekRows.filter((r) => shown.has(r.id))} label={g.title} />
         ) : (
-          <DashItemsTable key={g.key} items={items} label={g.title} tone={g.tone} />
+          <DashItemsTable key={g.key} items={items} label={g.title} tone={g.tone} finance={finance} />
         )}
       </section>
       <p className="xs muted mt">
