@@ -18,6 +18,7 @@ import {
   containerCapacity,
   defaultForwarder,
   payments,
+  pfTitleNumbers,
   proformaTotals,
   brandOf,
   hasDeposit,
@@ -274,7 +275,24 @@ export function PortalProformas() {
       <Link to="/portail/commandes" className="small muted row" style={{ gap: 4, marginBottom: 8 }}>
         ‹ {tr('nav.orders')}
       </Link>
-      <h1 className="pf-title">{openId}</h1>
+      {(() => {
+        // N° du fournisseur en premier et en gros, puis le nôtre
+        const pf = shown[0];
+        const n = pf ? pfTitleNumbers(pf) : { supplier: '', ours: openId };
+        return (
+          <h1 className="pf-title pf-nos">
+            <span className="pf-no-sup" title={tr('orders.col.pi')}>
+              {n.supplier || n.ours}
+            </span>
+            {n.supplier && (
+              <span className="pf-no-ours" title={tr('orders.col.jonas')}>
+                {' '}
+                // {n.ours}
+              </span>
+            )}
+          </h1>
+        );
+      })()}
       {!shown.length && <div className="card empty">{tr('pfl.none')}</div>}
       {groups.map((g) => (
         <div key={g.key} className="pfl-group">
@@ -285,6 +303,7 @@ export function PortalProformas() {
           )}
           {g.items.map((pf) => {
             const t = proformaTotals(state, pf);
+            const nos = pfTitleNumbers(pf);
             const open = openId === pf.id;
             return (
               <div key={pf.id} className="card week">
@@ -301,9 +320,11 @@ export function PortalProformas() {
                     <FileText size={22} />
                   </div>
                   <div style={{ minWidth: 170 }}>
-                    <div style={{ fontSize: 18, fontWeight: 800 }}>{pf.id}</div>
+                    <div style={{ fontSize: 18, fontWeight: 800 }}>{nos.supplier || nos.ours}</div>
                     <div className="muted small">
-                      {pf.poNumber} · {fdate(pf.date)}
+                      {nos.supplier && <>JONAS {nos.ours} · </>}
+                      {pf.id !== nos.ours && <>{pf.id} · </>}
+                      {fdate(pf.date)}
                     </div>
                   </div>
                   <StageBadge pf={pf} />

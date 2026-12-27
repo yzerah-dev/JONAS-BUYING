@@ -20390,3 +20390,11 @@ tr[data-tt-hide] {
     display: none !important;
   }
 }
+/* Portail › commande : n° du fournisseur en gros, puis le nôtre */
+.pf-nos .pf-no-ours {
+  font-size: 0.55em;
+  font-weight: 600;
+  color: var(--muted);
+  letter-spacing: 0;
+  white-space: nowrap;
+}

@@ -2353,6 +2353,12 @@ export function pfNumbers(p: Pick<Proforma, 'id' | 'title' | 'poNumber' | 'piNum
   return { pi: p.piNumber ?? piGuess, four: p.supplierOrder ?? (p.poNumber?.startsWith('PO-') ? p.poNumber : ''), tci: p.tciOrder ?? tciGuess };
 }
 
+/** Numéros à afficher en titre : celui du fournisseur (n° de sa proforma, sinon sa commande) en premier, puis le nôtre (commande TCI, sinon n° JONAS) */
+export function pfTitleNumbers(p: Pick<Proforma, 'id' | 'title' | 'poNumber' | 'piNumber' | 'supplierOrder' | 'tciOrder'>): { supplier: string; ours: string } {
+  const n = pfNumbers(p);
+  return { supplier: n.pi || p.supplierOrder || '', ours: n.tci || p.id };
+}
+
 /**
  * Texte de recherche d'une proforma : n° JONAS, n° de proforma fournisseur, n° de commande fournisseur / TCI, intitulé,
  * fournisseur, produits (réf., désignation, réf. fournisseur, EAN) et conteneurs (n°, booking, nom) ; un champ par ligne
