@@ -122,7 +122,7 @@ export function AmendmentBanner({ pf }: { pf: Proforma }) {
           <div key={r.id} className="alert-line" data-amend={r.id}>
             <span className="bold">{ref}</span>
             <span>
-              {r.qty !== undefined && `${t('amd.qty', { from: fmt.num(r.qtyBefore), to: fmt.num(r.qty) })} · `}
+              {r.qty !== undefined && `${t(r.qty === 0 ? 'amd.cancel' : 'amd.qty', { from: fmt.num(r.qtyBefore), to: fmt.num(r.qty) })} · `}
               {r.price !== undefined && `${t('amd.price', { from: money(r.priceBefore, cur), to: money(r.price, cur) })} · `}
               {t('amd.reason', { reason: r.reason })}
             </span>

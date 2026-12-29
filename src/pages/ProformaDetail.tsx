@@ -3,6 +3,7 @@ import { SupplierAskButton } from '../components/SupplierAsk';
 import ImportedTag from '../components/ImportedTag';
 import ProformaTitle from '../components/ProformaTitle';
 import ProformaSource from '../components/ProformaSource';
+import { DeliveredButton, DeliveredPill } from '../components/ProformaDelivered';
 import { useMemo, useState } from 'react';
 import { usePricesHidden } from '../data/usePricesHidden';
 import { Link, useLocation, useNavigate, useParams, useSearchParams } from 'react-router-dom';
@@ -145,6 +146,7 @@ export default function ProformaDetail() {
         </h1>
         {shipmentLabel(state, pf) && <span className="pill violet">{shipmentLabel(state, pf)}</span>}
         {pf.order?.draft ? <span className="pill orange">Brouillon · non envoyée</span> : <ProformaStatusPill status={pf.status} />}
+        <DeliveredPill pf={pf} />
         <ImportedTag tag={pf.imported} />
         <PfNumberChips pf={pf} />
         <div className="grow" />
@@ -843,7 +845,7 @@ function ChangeRequestsBanner({ pf }: { pf: Proforma }) {
         <div key={r.id} className="alert-line">
           <span className="bold">{state.products.find((x) => x.id === r.productId)?.ref ?? r.productId}</span>
           <span>
-            {r.qty !== undefined && `Qté ${num(r.qtyBefore)} → ${num(r.qty)} · `}
+            {r.qty !== undefined && (r.qty === 0 ? `Produit annulé (${num(r.qtyBefore)} pcs → 0) · ` : `Qté ${num(r.qtyBefore)} → ${num(r.qty)} · `)}
             {r.price !== undefined && `Prix ${money(r.priceBefore, cur)} → ${money(r.price, cur)} · `}« {r.reason} » · {r.by}
           </span>
         </div>
@@ -865,7 +867,7 @@ function ChangeRequestsBanner({ pf }: { pf: Proforma }) {
             <div key={r.id} className="alert-line">
               <span className="bold">{p?.ref ?? r.productId}</span>
               <span>
-                {r.qty !== undefined && `Qté ${num(r.qtyBefore)} → ${num(r.qty)} · `}
+                {r.qty !== undefined && (r.qty === 0 ? `Produit annulé (${num(r.qtyBefore)} pcs → 0) · ` : `Qté ${num(r.qtyBefore)} → ${num(r.qty)} · `)}
                 {r.price !== undefined && `Prix ${money(r.priceBefore, cur)} → ${money(r.price, cur)} · `}« {r.reason} » · {r.by}
               </span>
               <span className="grow" />
@@ -1004,7 +1006,7 @@ const TRACK_STEPS: { label: string; reached: (pf: Proforma) => boolean; date: (p
   { label: 'Prêt à charger', reached: (p) => ['en_transit', 'arrive'].includes(p.status), date: (p, { fmt }) => fmt.fshort(addDays(p.etd, -3)) },
   { label: 'En transit', reached: (p) => ['en_transit', 'arrive'].includes(p.status), date: (p, { fmt, t }) => t('track.since', { date: fmt.fshort(p.etd) }) },
   { label: 'Arrivée port', reached: (p) => p.status === 'arrive', date: (p, { fmt }) => fmt.fshort(p.eta) },
-  { label: 'Réception', reached: (p) => p.status === 'arrive', date: (p, { fmt }) => fmt.weekLabel(addDays(p.eta, 3)) },
+  { label: 'Réception', reached: (p) => p.status === 'arrive', date: (p, { fmt }) => (p.delivered ? fmt.fshort(p.delivered.on) : fmt.weekLabel(addDays(p.eta, 3))) },
 ];
 
 /** En-tête : les 3 numéros (proforma fournisseur, commande fournisseur, commande TCI) bien visibles */
@@ -1187,6 +1189,13 @@ export function LogisticsTab({ pf, portal }: { pf: Proforma; portal?: boolean })
           <span className="bold" style={{ fontSize: 16 }}>
             {t('log.tracking')}
           </span>
+          {!portal && (
+            <>
+              <div className="grow" />
+              <DeliveredPill pf={pf} />
+              <DeliveredButton pf={pf} />
+            </>
+          )}
         </div>
         <div className="stepper">
           {TRACK_STEPS.map((s, i) => (

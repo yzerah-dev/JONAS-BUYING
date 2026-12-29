@@ -71,7 +71,7 @@ import { addCur, type CurSum } from '../lib/curr';
 import { ctnGoods, goodsValue } from '../lib/goods';
 import { matchesKeywords } from '../lib/search';
 import { CONTAINER_CAPACITY, DEV_STAGES, REAPPRO_TYPES, VALIDATION_LABELS, VALIDATION_STEPS, MOINARD_OFF } from './types';
-import { TODAY, addDays, diffDays, parse, setPricesMasked, weekStart, cmpDate } from '../lib/format';
+import { TODAY, addDays, diffDays, fdate, parse, setPricesMasked, weekStart, cmpDate } from '../lib/format';
 import { validLogin } from '../lib/portalAccess';
 
 export interface State {
@@ -280,6 +280,7 @@ export type Action =
   /** Prix proposé par le fournisseur sur sa proforma : validé (appliqué à la commande et à la fiche) ou refusé (prix de la commande gardé) */
   | { type: 'reviewPrice'; id: string; productIds: string[]; accept: boolean }
   | { type: 'setProformaStatus'; id: string; status: ProformaStatus }
+  | { type: 'markProformaDelivered'; id: string; date: ISODate }
   | { type: 'payDeposit'; id: string }
   | { type: 'payBalance'; id: string }
   /** Règlement partiel ou total (plusieurs virements possibles) */
@@ -646,6 +647,8 @@ function syncProformaStatuses(s: State): State {
   return {
     ...s,
     proformas: s.proformas.map((pf) => {
+      // Livrée à la main : reste « Arrivé », quels que soient ses conteneurs
+      if (pf.delivered) return pf;
       const cs = s.containers.filter((c) => c.allocations.some((a) => a.proformaId === pf.id));
       if (!cs.length) return pf;
       // statut = le moins avancé des conteneurs, si tout est affecté
@@ -1217,6 +1220,11 @@ export function isAllowed(s: State, a: Action): boolean {
       const t = a.title.trim();
       return !!pf && !!t && t.length <= TITLE_MAX && t !== (pf.title ?? '').trim() && !isSupplier(u) && !isForwarder(u) && can(u, 'proforma.edit');
     }
+    case 'markProformaDelivered': {
+      // Réception : droit « Bookings, départ, réception, ETA » (Logistique, Direction, Pilote) ; date valide, pas dans le futur
+      const pf = s.proformas.find((x) => x.id === a.id);
+      return !!pf && !pf.cancelled && !pf.order?.draft && !isSupplier(u) && !isForwarder(u) && can(u, 'logistics.booking') && !deliveryDateError(a.date) && a.date !== pf.delivered?.on;
+    }
     case 'validateAutoCreation': {
       const pf = s.proformas.find((x) => x.id === a.id);
       // Acheteur / pilote, ou droit donné en plus « Valider les créations auto » (sans pouvoir modifier la proforma)
@@ -1296,7 +1304,8 @@ export function isAllowed(s: State, a: Action): boolean {
         if (pf.supplierId !== u.supplierId || !pfLocked(pf) || shipped(pf) || pf.cancelled) return false;
       } else if (!canProposeAmendment(u, pf)) return false;
       if (a.qty === undefined && a.price === undefined) return false;
-      if (a.qty !== undefined && !(Number.isFinite(a.qty) && a.qty > 0)) return false;
+      // Quantité 0 : annulation du produit (une fois acceptée, la ligne passe « ANNULÉ »)
+      if (a.qty !== undefined && !(Number.isFinite(a.qty) && a.qty >= 0)) return false;
       if (a.price !== undefined && !(Number.isFinite(a.price) && a.price >= 0)) return false;
       return a.reason.trim().length >= 3 && !pf.changeRequests?.some((r) => r.productId === a.productId && r.status === 'pending');
     }
@@ -3304,10 +3313,12 @@ function applyTrusted(s: State, a: Action): State {
           hist(me, `${r.side === 'jonas' ? 'Avenant' : 'Demande de modification'} ${a.accept ? 'accepté(e)' : 'refusé(e)'} (${r.productId})${a.answer?.trim() ? ` : ${a.answer.trim()}` : ''}`),
         ],
       }));
+      if (!a.accept) return next;
+      // Quantité 0 acceptée : le produit est annulé (ligne « ANNULÉ », sortie des conteneurs prévisionnels)
+      if (r.qty === 0)
+        return applyTrusted(next, { type: 'cancelLine', id: a.id, productId: r.productId, reason: `${r.side === 'jonas' ? 'Avenant accepté par le fournisseur' : 'Demande du fournisseur acceptée'} : ${r.reason}` });
       // Acceptée : appliquée comme une modification JONAS de la ligne
-      return a.accept
-        ? applyTrusted(next, { type: 'setProformaLine', id: a.id, productId: r.productId, ...(r.qty !== undefined ? { qty: r.qty } : {}), ...(r.price !== undefined ? { price: r.price } : {}) })
-        : next;
+      return applyTrusted(next, { type: 'setProformaLine', id: a.id, productId: r.productId, ...(r.qty !== undefined ? { qty: r.qty } : {}), ...(r.price !== undefined ? { price: r.price } : {}) });
     }
     case 'refuseProformaVersion':
       return mapPF(s, a.id, (pf) => {
@@ -3341,10 +3352,26 @@ function applyTrusted(s: State, a: Action): State {
         };
       });
     case 'setProformaStatus':
+      return mapPF(s, a.id, (pf) => {
+        // Statut forcé hors « Arrivé » : la date de livraison posée à la main ne vaut plus
+        const { delivered, ...rest } = pf;
+        const keep = a.status === 'arrive' && delivered ? { delivered } : {};
+        return { ...rest, ...keep, status: a.status, history: [...pf.history, hist(me, `Statut → ${PROFORMA_STATUS_LABEL[a.status]}`)] };
+      });
+    case 'markProformaDelivered':
       return mapPF(s, a.id, (pf) => ({
         ...pf,
-        status: a.status,
-        history: [...pf.history, hist(me, `Statut → ${PROFORMA_STATUS_LABEL[a.status]}`)],
+        status: 'arrive' as const,
+        delivered: { on: a.date, at: nowStamp(), by: me },
+        history: [
+          ...pf.history,
+          hist(
+            me,
+            pf.delivered
+              ? `Date de livraison : ${fdate(pf.delivered.on)} → ${fdate(a.date)}`
+              : `Marquée livrée le ${fdate(a.date)} · statut ${PROFORMA_STATUS_LABEL[pf.status]} → ${PROFORMA_STATUS_LABEL.arrive}`,
+          ),
+        ],
       }));
     case 'payDeposit':
       return mapPF(s, a.id, (pf) => ({ ...pf, depositPaid: true, history: [...pf.history, hist('Finance', `Acompte ${pf.depositPct} % versé`)] }));
@@ -4762,6 +4789,13 @@ function describe(s: State, a: Action): { target?: string; text: string } | null
       const pf = s.proformas.find((x) => x.id === a.id);
       return { target: a.id, text: `Statut : ${pf ? PROFORMA_STATUS_LABEL[pf.status] : '—'} → ${PROFORMA_STATUS_LABEL[a.status]}` };
     }
+    case 'markProformaDelivered': {
+      const pf = s.proformas.find((x) => x.id === a.id);
+      return {
+        target: a.id,
+        text: pf?.delivered ? `Date de livraison : ${fdate(pf.delivered.on)} → ${fdate(a.date)}` : `Livrée le ${fdate(a.date)} · statut : ${pf ? PROFORMA_STATUS_LABEL[pf.status] : '—'} → ${PROFORMA_STATUS_LABEL.arrive}`,
+      };
+    }
     case 'payDeposit':
     case 'payBalance': {
       // Paiement : montant et devise notés (non payé → payé)
@@ -5272,6 +5306,14 @@ export function useStore() {
 
 // ---------------------------------------------------------------------------
 // Libellés
+/** Date de livraison d'une proforma : jour qui existe (AAAA-MM-JJ), pas après aujourd'hui (heure de Paris). Renvoie le problème, sinon null */
+export function deliveryDateError(date: string, today: ISODate = TODAY): string | null {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) return 'Date de livraison à saisir';
+  const d = new Date(`${date}T12:00:00Z`);
+  if (Number.isNaN(d.getTime()) || d.toISOString().slice(0, 10) !== date) return 'Date de livraison invalide';
+  if (date > today) return 'La date de livraison ne peut pas être dans le futur';
+  return null;
+}
 export const PROFORMA_STATUS_LABEL: Record<ProformaStatus, string> = {
   a_signer: 'À signer',
   en_dev: 'En dev',

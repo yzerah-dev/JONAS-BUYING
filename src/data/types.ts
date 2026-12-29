@@ -474,6 +474,8 @@ export interface Proforma {
   cartonAsked?: { at: string; by: string; n: number; /** demandé dans l'e-mail de commande */ withOrder?: boolean; /** n° de la demande (1, 2… à chaque relance) */ seq?: number };
   /** Proforma reprise d'un ancien fichier (tableau de suivi, ERP TCI) : tag « Importé » */
   imported?: ImportTag;
+  /** Marquée livrée à la main (marchandise reçue), avec la date de livraison : statut « Arrivé », gardé même si ses conteneurs ne suivent pas */
+  delivered?: { on: ISODate; at: string; by: string };
 }
 
 /** Origine d'une donnée reprise d'un fichier existant (tag « Importé ») */
