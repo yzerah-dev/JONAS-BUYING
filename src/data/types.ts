@@ -542,6 +542,8 @@ export interface LineChangeRequest {
   decidedAt?: string;
   decidedBy?: string;
   answer?: string;
+  /** Avenant JONAS décidé par la Direction / le Pilote pour le fournisseur : comment son accord (ou refus) a été reçu (e-mail, WeChat…) */
+  forSupplier?: string;
 }
 
 export interface BookingRequest {
@@ -629,6 +631,8 @@ export interface ProformaDoc {
   lines?: ProformaLine[];
   /** PI générée par JONAS depuis les lignes de la commande (le fichier du fournisseur différait des lignes) */
   generated?: { by: string; at: string; replaces: number };
+  /** Signature retirée (posée par erreur, ex. par un traitement automatique) : qui, quand, motif et signature d'avant */
+  unsigned?: { at: string; by: string; reason: string; signature?: ProformaSignature };
 }
 
 /** Ligne de proforma à enregistrer : un produit existant, ou un produit à créer (lu sur la proforma) */
@@ -1147,17 +1151,24 @@ export interface Quotation {
   mailPending?: boolean;
 }
 
-/** Langues des packs (en plus du français et de l'anglais) */
-export type PackLang = 'de' | 'es' | 'it' | 'pl' | 'pt' | 'ro' | 'et' | 'ar';
+/** Langues des packs (en plus du français) */
+export type PackLang = 'en' | 'nl' | 'de' | 'es' | 'it' | 'pl' | 'pt' | 'ro' | 'et' | 'ar';
+/** Langues de la désignation courte : le français en plus */
+export type ShortLang = 'fr' | PackLang;
 export interface ProductDesignations {
   /** Désignation française traduite (si elle change, les traductions sont refaites) */
   source: string;
+  /** Désignation complète, par langue */
   texts: Partial<Record<PackLang, string>>;
+  /** Désignation courte (étiquette, ticket de caisse), par langue, français compris */
+  short?: Partial<Record<ShortLang, string>>;
   status: 'running' | 'done' | 'failed';
   at: string;
   error?: string;
   /** Langues corrigées à la main (gardées tant que la désignation ne change pas) */
   edited?: PackLang[];
+  /** Désignations courtes corrigées à la main */
+  editedShort?: ShortLang[];
 }
 
 /**

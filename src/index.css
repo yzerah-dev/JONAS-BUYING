@@ -14501,6 +14501,22 @@ tr.picked td {
   flex: 1;
   min-width: 0;
 }
+.dsg-texts {
+  flex: 1;
+  min-width: 0;
+  display: grid;
+  gap: 2px;
+}
+.dsg-short {
+  overflow-wrap: anywhere;
+}
+.dsg-edit2 {
+  flex-wrap: wrap;
+  align-items: center;
+}
+.dsg-edit2 .input {
+  flex: 1 1 180px;
+}
 .cl {
   display: grid;
   gap: 10px;

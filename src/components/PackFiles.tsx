@@ -161,9 +161,18 @@ export default function PackFiles({ p, round, onRound }: { p: Product; round?: P
     setBusy(`Envoi de ${picked.length} fichier(s)…`);
     try {
       const metas: { id: string; name: string; path: string; size: number; type: string; docType?: string }[] = [];
+      // Dossier : un fichier refusé (trop lourd, coupure) n'empêche pas d'ajouter les autres
+      const failed: { name: string; error: string }[] = [];
+      const sent: PickedFile[] = [];
       for (const [i, { file, path }] of picked.entries()) {
         const id = newFileId(supplierScope(p.supplierId), `${p.id}-${kind}`, i);
-        await putBlob(id, file);
+        try {
+          await putBlob(id, file);
+        } catch (e) {
+          failed.push({ name: file.name, error: (e as Error)?.message || 'stockage refusé' });
+          continue;
+        }
+        sent.push({ file, path });
         metas.push({
           id,
           name: file.name,
@@ -173,10 +182,11 @@ export default function PackFiles({ p, round, onRound }: { p: Product; round?: P
           ...(kind === 'quality' ? { docType } : {}),
         });
       }
+      if (!metas.length) throw new Error(failed.length === 1 ? failed[0].error : `${failed.length} fichiers refusés (${failed[0].error})`);
       dispatch({ type: 'addPackFiles', productId: p.id, kind, files: metas });
       // Aperçu allégé (pack, die cut, ancien pack), créé en arrière-plan : le dépôt n'attend pas
       if (['pack', 'diecut', 'oldpack'].includes(kind))
-        picked.forEach(({ file }, i) => {
+        sent.forEach(({ file }, i) => {
           const id = metas[i].id;
           if (!isPreviewable({ id, name: file.name, type: file.type })) return;
           void makePreview(file, file.name, file.type).then(async (pb) => {
@@ -196,7 +206,15 @@ export default function PackFiles({ p, round, onRound }: { p: Product; round?: P
           });
         });
       const title = SECTIONS.find((s) => s.kind === kind)!.title;
-      toast(kind === 'pack' ? `Pack V${Math.max(p.pack.artworkVersions, ...packs.map((f) => f.version ?? 0)) + 1} envoyé en validation` : `${metas.length} fichier(s) ajouté(s) : ${title}`);
+      const done = kind === 'pack' ? `Pack V${Math.max(p.pack.artworkVersions, ...packs.map((f) => f.version ?? 0)) + 1} envoyé en validation` : `${metas.length} fichier(s) ajouté(s) : ${title}`;
+      toast(
+        failed.length
+          ? `${done} · ${failed.length} non envoyé(s) : ${failed
+              .slice(0, 3)
+              .map((f) => f.name)
+              .join(', ')}${failed.length > 3 ? '…' : ''} (${failed[0].error})`
+          : done,
+      );
     } catch (e) {
       toast(`Envoi impossible : ${(e as Error)?.message || 'stockage refusé'}`);
     } finally {

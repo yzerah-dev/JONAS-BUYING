@@ -4,6 +4,7 @@ import ImportedTag from '../components/ImportedTag';
 import ProformaTitle from '../components/ProformaTitle';
 import ProformaSource from '../components/ProformaSource';
 import { DeliveredButton, DeliveredPill } from '../components/ProformaDelivered';
+import { SupplierAgreementButton, UnsignButton } from '../components/ProformaSignatureTools';
 import { useMemo, useState } from 'react';
 import { usePricesHidden } from '../data/usePricesHidden';
 import { Link, useLocation, useNavigate, useParams, useSearchParams } from 'react-router-dom';
@@ -435,7 +436,8 @@ function ProductsTab({ pf, state, mode }: { pf: Proforma; state: State; mode: 'g
   const amend = canProposeAmendment(currentUser(state), pf);
   const afterSign = pfLocked(pf) && !['en_transit', 'arrive'].includes(pf.status) && !pf.cancelled && (
     <div className="small muted mb">
-      <Lock size={13} /> Commande signée : prix et quantités verrouillés. Pour les changer, proposez un avenant (colonne « Avenant ») : le fournisseur doit l’accepter.
+      <Lock size={13} /> Commande signée : prix et quantités verrouillés. Pour les changer, proposez un avenant (colonne « Avenant ») : le fournisseur doit l’accepter.{' '}
+      <UnsignButton pf={pf} />
     </div>
   );
   if (mode === 'liste')
@@ -548,6 +550,7 @@ function ProductsTab({ pf, state, mode }: { pf: Proforma; state: State; mode: 'g
     <>
       {bar}
       {bulk}
+      {afterSign}
       <div className="gallery">
         {lines.map((l) => {
           const p = byId(state.products, l.productId);
@@ -840,6 +843,8 @@ function ChangeRequestsBanner({ pf }: { pf: Proforma }) {
     <section className="card pad mb chg-banner" role="region" aria-label="Avenants en attente du fournisseur">
       <div className="card-title">
         <PenLine size={18} className="blue" /> {amendments.length} avenant(s) en attente de l’accord du fournisseur
+        <span className="grow" />
+        <SupplierAgreementButton pf={pf} />
       </div>
       {amendments.map((r) => (
         <div key={r.id} className="alert-line">

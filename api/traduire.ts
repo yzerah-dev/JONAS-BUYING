@@ -37,8 +37,11 @@ Si un message est déjà en ${LANGS[to]}, renvoie-le tel quel. Renvoie {"texts":
   }
 }
 
-// Désignation d'un produit traduite pour ses packs : allemand, espagnol, italien, polonais, portugais, roumain, estonien, arabe
-const PackOut = z.object({ de: z.string(), es: z.string(), it: z.string(), pl: z.string(), pt: z.string(), ro: z.string(), et: z.string(), ar: z.string() });
+// Désignation d'un produit traduite pour ses packs : anglais, néerlandais, allemand, espagnol, italien, polonais, portugais, roumain, estonien, arabe ;
+// complète et courte (étiquette, ticket de caisse : 30 caractères maximum), la courte aussi en français
+const SHORT_MAX = 30;
+const Langs = { en: z.string(), nl: z.string(), de: z.string(), es: z.string(), it: z.string(), pl: z.string(), pt: z.string(), ro: z.string(), et: z.string(), ar: z.string() };
+const PackOut = z.object({ full: z.object(Langs), short: z.object({ fr: z.string(), ...Langs }) });
 
 async function designation(name: string, en: string): Promise<Response> {
   if (!name.trim()) return Response.json({ error: 'bad_request' }, { status: 400 });
@@ -46,16 +49,19 @@ async function designation(name: string, en: string): Promise<Response> {
   try {
     const r = await client.messages.parse({
       model: 'claude-opus-5-5',
-      max_tokens: 2000,
+      max_tokens: 8000,
       output_config: { effort: 'low', format: zodOutputFormat(PackOut) },
       system: `Tu traduis la désignation d'un produit de grande distribution (bazar, cuisine, maison, beauté, textile…) importé par JONAS INTERNATIONAL, pour l'imprimer sur son pack.
-Traduis la désignation française en allemand (de), espagnol (es), italien (it), polonais (pl), portugais (pt), roumain (ro), estonien (et) et arabe (ar) :
-courte, naturelle, comme sur un emballage vendu dans ce pays (pas de mot à mot). Garde tels quels chiffres, dimensions, unités (cm, ml, pcs…), marques et références.
-L'arabe en écriture arabe. Le texte anglais du fournisseur, s'il est donné, sert seulement à comprendre le produit.`,
+Traduis la désignation française en anglais (en), néerlandais (nl), allemand (de), espagnol (es), italien (it), polonais (pl), portugais (pt), roumain (ro), estonien (et) et arabe (ar).
+Pour chaque langue, deux désignations, naturelles, comme sur un emballage vendu dans ce pays (pas de mot à mot) :
+- full : la désignation complète (produit, matière, dimensions, quantité, coloris…) ;
+- short : ${SHORT_MAX} caractères maximum, espaces compris, pour l'étiquette et le ticket de caisse (l'essentiel, abréviations courantes du pays permises) ; donne aussi la courte en français (fr).
+Garde tels quels chiffres, dimensions, unités (cm, ml, pcs…), marques et références. L'arabe en écriture arabe.
+Le texte anglais du fournisseur, s'il est donné, sert seulement à comprendre le produit.`,
       messages: [{ role: 'user', content: `Désignation française : ${name}${en ? `\nTexte anglais du fournisseur : ${en}` : ''}` }],
     });
-    if (!r.parsed_output) return Response.json({ error: 'no_result' }, { status: 502 });
-    return Response.json({ texts: r.parsed_output });
+    if (r.stop_reason === 'refusal' || !r.parsed_output) return Response.json({ error: 'no_result' }, { status: 502 });
+    return Response.json({ texts: r.parsed_output.full, short: r.parsed_output.short });
   } catch (e) {
     if (e instanceof Anthropic.AuthenticationError) return Response.json({ error: 'bad_key' }, { status: 503 });
     return Response.json({ error: 'failed' }, { status: 502 });

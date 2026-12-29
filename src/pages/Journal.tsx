@@ -11,7 +11,7 @@ import { initials } from '../lib/format';
 
 const FAMILIES: { id: string; label: string; types: string[]; role?: string }[] = [
   { id: 'fournisseurs', label: 'Modifications fournisseurs', types: SUPPLIER_EDIT_TYPES, role: 'fournisseur' },
-  { id: 'pf', label: 'Proformas', types: ['signProforma', 'setProformaStatus', 'markProformaDelivered', 'setProformaCurrency'] },
+  { id: 'pf', label: 'Proformas', types: ['signProforma', 'unsignProforma', 'setProformaStatus', 'markProformaDelivered', 'setProformaCurrency'] },
   {
     id: 'pack',
     label: 'Packs',

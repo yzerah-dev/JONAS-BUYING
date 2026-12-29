@@ -39,7 +39,7 @@ import type {
   ClassTree,
   SupplierCart,
   ProductDesignations,
-  PackLang,
+  ShortLang,
   AssortmentItem,
   MarketingAdvice,
   BrandAsset,
@@ -273,7 +273,8 @@ export type Action =
   | { type: 'requestPaymentProof'; id: string; kind: 'deposit' | 'balance' }
   /** Commande signée : le fournisseur demande un changement de prix / quantité ; JONAS l'accepte ou le refuse */
   | { type: 'requestLineChange'; id: string; productId: string; qty?: number; price?: number; reason: string }
-  | { type: 'decideLineChange'; id: string; requestId: string; accept: boolean; answer?: string }
+  | { type: 'decideLineChange'; id: string; requestId: string; accept: boolean; answer?: string; forSupplier?: string }
+  | { type: 'unsignProforma'; id: string; reason: string }
   | { type: 'askNewProforma'; id: string; reason: string }
   /** Demande au fournisseur le m³/carton et les dimensions carton des articles de la commande qui n'en ont pas (e-mail) */
   | { type: 'askCarton'; id: string }
@@ -373,7 +374,7 @@ export type Action =
   /** Visuels créés automatiquement (fond blanc + ambiance), ou échec de la création */
   | { type: 'setVisuals'; productId: string; visuals: ProductVisuals; photos?: ProductPhoto[] }
   | { type: 'setDesignations'; productId: string; designations: ProductDesignations }
-  | { type: 'editDesignation'; productId: string; lang: PackLang; text: string }
+  | { type: 'editDesignation'; productId: string; lang: ShortLang; text?: string; short?: string }
   /** Désignation (français, courte) et description (anglais du fournisseur / français JONAS) */
   | { type: 'setProductText'; productId: string; name: string; description: { en?: string; fr?: string } }
   /** Fiches produit modifiées (formulaire ou import Excel) ; marques créées au passage */
@@ -811,9 +812,13 @@ export function isAllowed(s: State, a: Action): boolean {
     case 'setVisuals':
       return canEditPhotos(s, u, a.productId) && (a.photos ?? []).every((x) => !!x.kind);
     case 'setDesignations':
-    case 'editDesignation':
       // Traductions de la désignation pour les packs : l'équipe qui modifie les fiches et les designers
       return s.products.some((p) => p.id === a.productId) && canDesignations(u);
+    case 'editDesignation':
+      // Complète et / ou courte ; en français, seulement la courte (la complète est la désignation du produit)
+      return (
+        s.products.some((p) => p.id === a.productId) && canDesignations(u) && (a.text !== undefined || a.short !== undefined) && !(a.lang === 'fr' && a.text !== undefined)
+      );
     case 'setProductText':
       return !!a.name.trim() && canEditProduct(u) && s.products.some((p) => p.id === a.productId);
     case 'clearErpUpdate':
@@ -1314,8 +1319,19 @@ export function isAllowed(s: State, a: Action): boolean {
       const pf = s.proformas.find((x) => x.id === a.id);
       const r = pf?.changeRequests?.find((x) => x.id === a.requestId && x.status === 'pending');
       if (!pf || !r || pf.cancelled || shipped(pf)) return false;
-      if (r.side === 'jonas') return isSupplier(u) && pf.supplierId === u.supplierId;
-      return !isSupplier(u) && !isForwarder(u) && (can(u, 'proforma.edit') || can(u, 'proforma.sign'));
+      if (r.side === 'jonas') {
+        if (isSupplier(u)) return pf.supplierId === u.supplierId && a.forSupplier === undefined;
+        // Accord (ou refus) du fournisseur reçu hors portail (e-mail, WeChat…) : enregistré par la Direction / le Pilote, en disant comment
+        return !isForwarder(u) && can(u, 'proforma.sign') && (a.forSupplier?.trim().length ?? 0) >= 3;
+      }
+      return !isSupplier(u) && !isForwarder(u) && (can(u, 'proforma.edit') || can(u, 'proforma.sign')) && a.forSupplier === undefined;
+    }
+    case 'unsignProforma': {
+      // Signature posée par erreur (ex. traitement automatique) : retirée par la Direction / le Pilote, avec un motif, avant le départ
+      const pf = s.proformas.find((x) => x.id === a.id);
+      return (
+        !!pf && !pf.cancelled && !shipped(pf) && !pf.split && !!signedVersion(pf) && !pendingVersion(pf) && !isSupplier(u) && !isForwarder(u) && can(u, 'proforma.sign') && a.reason.trim().length >= 5
+      );
     }
     case 'signProforma':
     case 'refuseProformaVersion': {
@@ -3303,23 +3319,63 @@ function applyTrusted(s: State, a: Action): State {
       });
     case 'decideLineChange': {
       const r = s.proformas.find((x) => x.id === a.id)!.changeRequests!.find((x) => x.id === a.requestId)!;
+      const note = a.forSupplier?.trim();
       const next = mapPF(s, a.id, (pf) => ({
         ...pf,
         changeRequests: pf.changeRequests!.map((x) =>
-          x.id === a.requestId ? { ...x, status: a.accept ? ('accepted' as const) : ('refused' as const), decidedAt: nowStamp(), decidedBy: me, answer: a.answer?.trim() || undefined } : x,
+          x.id === a.requestId
+            ? { ...x, status: a.accept ? ('accepted' as const) : ('refused' as const), decidedAt: nowStamp(), decidedBy: me, answer: a.answer?.trim() || undefined, ...(note ? { forSupplier: note } : {}) }
+            : x,
         ),
         history: [
           ...pf.history,
-          hist(me, `${r.side === 'jonas' ? 'Avenant' : 'Demande de modification'} ${a.accept ? 'accepté(e)' : 'refusé(e)'} (${r.productId})${a.answer?.trim() ? ` : ${a.answer.trim()}` : ''}`),
+          hist(
+            me,
+            note
+              ? `Avenant ${a.accept ? 'accepté' : 'refusé'} par le fournisseur (${r.productId}), enregistré par ${me} : ${note}`
+              : `${r.side === 'jonas' ? 'Avenant' : 'Demande de modification'} ${a.accept ? 'accepté(e)' : 'refusé(e)'} (${r.productId})${a.answer?.trim() ? ` : ${a.answer.trim()}` : ''}`,
+          ),
         ],
       }));
       if (!a.accept) return next;
       // Quantité 0 acceptée : le produit est annulé (ligne « ANNULÉ », sortie des conteneurs prévisionnels)
       if (r.qty === 0)
-        return applyTrusted(next, { type: 'cancelLine', id: a.id, productId: r.productId, reason: `${r.side === 'jonas' ? 'Avenant accepté par le fournisseur' : 'Demande du fournisseur acceptée'} : ${r.reason}` });
+        return applyTrusted(next, {
+          type: 'cancelLine',
+          id: a.id,
+          productId: r.productId,
+          reason: `${r.side === 'jonas' ? `Avenant accepté par le fournisseur${note ? ` (${note})` : ''}` : 'Demande du fournisseur acceptée'} : ${r.reason}`,
+        });
       // Acceptée : appliquée comme une modification JONAS de la ligne
       return applyTrusted(next, { type: 'setProformaLine', id: a.id, productId: r.productId, ...(r.qty !== undefined ? { qty: r.qty } : {}), ...(r.price !== undefined ? { price: r.price } : {}) });
     }
+    case 'unsignProforma':
+      return mapPF(s, a.id, (pf) => {
+        // La version signée redevient « à signer » (fichier gardé) ; la commande repasse « À signer » : prix et quantités modifiables
+        const v = signedVersion(pf)!;
+        const at = nowStamp();
+        const reason = a.reason.trim();
+        const sig = v.signature;
+        const open = (pf.changeRequests ?? []).filter((r) => r.status === 'pending').length;
+        return {
+          ...pf,
+          status: 'a_signer',
+          versions: pf.versions!.map((x) => {
+            if (x.version !== v.version || x.status !== 'signee') return x;
+            const { signature, ...rest } = x;
+            return { ...rest, status: 'a_signer' as const, unsigned: { at, by: me, reason, ...(signature ? { signature } : {}) } };
+          }),
+          // Avenants et demandes en attente : sans objet, la commande se modifie directement
+          changeRequests: pf.changeRequests?.map((r) => (r.status === 'pending' ? { ...r, status: 'refused' as const, decidedAt: at, decidedBy: me, answer: 'Signature retirée : la commande se modifie directement' } : r)),
+          history: [
+            ...pf.history,
+            hist(
+              me,
+              `Signature de la v${v.version} retirée${sig ? ` (signée par ${sig.by}${sig.role ? ` · ${sig.role}` : ''} le ${fdate(sig.date)})` : ''} : ${reason} · statut ${PROFORMA_STATUS_LABEL[pf.status]} → À signer${open ? ` · ${open} avenant(s) / demande(s) en attente clos` : ''}`,
+            ),
+          ],
+        };
+      });
     case 'refuseProformaVersion':
       return mapPF(s, a.id, (pf) => {
         const doc = pendingVersion(pf)!;
@@ -4330,18 +4386,40 @@ function applyTrusted(s: State, a: Action): State {
         if (a.designations.status === 'done' && a.designations.source !== p.name.trim()) return p;
         const prev = p.designations;
         // Corrections à la main gardées tant que la désignation est la même
-        const keep = prev && prev.source === a.designations.source ? (prev.edited ?? []) : [];
+        const same = !!prev && prev.source === a.designations.source;
+        const keep = same ? (prev.edited ?? []) : [];
+        const keepShort = same ? (prev.editedShort ?? []) : [];
         const texts = { ...a.designations.texts };
         for (const l of keep) if (prev?.texts[l]) texts[l] = prev.texts[l];
-        return { ...p, designations: { ...a.designations, texts, ...(keep.length ? { edited: keep } : { edited: undefined }) } };
+        const short = a.designations.short ? { ...a.designations.short } : same ? prev.short && { ...prev.short } : undefined;
+        if (short) for (const l of keepShort) if (prev?.short?.[l]) short[l] = prev.short[l];
+        return {
+          ...p,
+          designations: {
+            ...a.designations,
+            texts,
+            short: short && Object.keys(short).length ? short : undefined,
+            edited: keep.length ? keep : undefined,
+            editedShort: keepShort.length ? keepShort : undefined,
+          },
+        };
       });
     case 'editDesignation':
       return mapP(s, a.productId, (p) => {
         const d = p.designations ?? { source: p.name.trim(), texts: {}, status: 'done' as const, at: nowStamp() };
-        const text = a.text.trim();
-        const texts = { ...d.texts, [a.lang]: text || undefined };
-        const edited = [...new Set([...(d.edited ?? []).filter((l) => l !== a.lang), ...(text ? [a.lang] : [])])];
-        return { ...p, designations: { ...d, texts, edited: edited.length ? edited : undefined } };
+        let next = d;
+        if (a.text !== undefined && a.lang !== 'fr') {
+          const lang = a.lang;
+          const text = a.text.trim();
+          const edited = [...new Set([...(d.edited ?? []).filter((l) => l !== lang), ...(text ? [lang] : [])])];
+          next = { ...next, texts: { ...next.texts, [lang]: text || undefined }, edited: edited.length ? edited : undefined };
+        }
+        if (a.short !== undefined) {
+          const text = a.short.trim();
+          const editedShort = [...new Set([...(d.editedShort ?? []).filter((l) => l !== a.lang), ...(text ? [a.lang] : [])])];
+          next = { ...next, short: { ...next.short, [a.lang]: text || undefined }, editedShort: editedShort.length ? editedShort : undefined };
+        }
+        return { ...p, designations: next };
       });
     case 'setVisuals':
       return mapP(s, a.productId, (p) => {
@@ -4650,7 +4728,15 @@ function describe(s: State, a: Action): { target?: string; text: string } | null
           ? { target: a.productId, text: 'Traduction de la désignation impossible' }
           : null;
     case 'editDesignation':
-      return { target: a.productId, text: `Désignation ${a.lang.toUpperCase()} corrigée : ${a.text.trim()}` };
+      return {
+        target: a.productId,
+        text: [
+          a.text !== undefined ? `Désignation ${a.lang.toUpperCase()} corrigée : ${a.text.trim()}` : '',
+          a.short !== undefined ? `Désignation courte ${a.lang.toUpperCase()} corrigée : ${a.short.trim()}` : '',
+        ]
+          .filter(Boolean)
+          .join(' · '),
+      };
     case 'setVisuals':
       return a.visuals.status === 'done'
         ? { target: a.productId, text: `Visuels créés automatiquement : fond blanc et ambiance${a.visuals.demo ? ' (aperçu démo)' : ''}` }
@@ -4781,7 +4867,14 @@ function describe(s: State, a: Action): { target?: string; text: string } | null
     }
     case 'decideLineChange': {
       const r = s.proformas.find((x) => x.id === a.id)?.changeRequests?.find((x) => x.id === a.requestId);
-      return { target: a.id, text: `${r?.side === 'jonas' ? 'Avenant' : 'Demande de modification'} ${a.accept ? 'accepté(e) et appliqué(e)' : 'refusé(e)'}${r ? ` (${ref(r.productId)})` : ''}` };
+      return {
+        target: a.id,
+        text: `${r?.side === 'jonas' ? 'Avenant' : 'Demande de modification'} ${a.accept ? 'accepté(e) et appliqué(e)' : 'refusé(e)'}${r ? ` (${ref(r.productId)})` : ''}${a.forSupplier?.trim() ? ` · pour le fournisseur, accord reçu : ${a.forSupplier.trim()}` : ''}`,
+      };
+    }
+    case 'unsignProforma': {
+      const v = s.proformas.find((x) => x.id === a.id)?.versions?.find((x) => x.status === 'signee');
+      return { target: a.id, text: `Signature retirée${v ? ` (v${v.version}${v.signature ? `, signée par ${v.signature.by}` : ''})` : ''} · motif : ${a.reason.trim()} · statut → À signer` };
     }
     case 'refuseProformaVersion':
       return { target: a.id, text: `Version de proforma refusée : ${a.reason}` };
